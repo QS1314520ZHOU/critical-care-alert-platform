@@ -8,6 +8,7 @@ from enum import StrEnum
 class AlertSeverity(StrEnum):
     """告警严重度。"""
 
+    UNGRADED = "ungraded"
     INFO = "info"
     WARNING = "warning"
     HIGH = "high"

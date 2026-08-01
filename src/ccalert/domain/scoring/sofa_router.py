@@ -8,6 +8,7 @@ from ..enums import ScoreVariant
 from ..observation import Observation
 from .calculators.sofa import SOFACalculator
 from .calculators.sofa2 import SOFA2Calculator
+from .missing_policy import MissingDataPolicy
 from .organ_support import (
     CeilingOfTreatmentContext,
     DeliriumTreatmentAdministration,
@@ -69,6 +70,7 @@ def calculate_sofa(
     sedation_episodes: list[SedationEpisode] | None = None,
     delirium_administrations: list[DeliriumTreatmentAdministration] | None = None,
     patient_weight_kg: float | None = None,
+    missing_policy: MissingDataPolicy | str = MissingDataPolicy.STRICT_PARTIAL,
     execution_mode: str = "experimental",
 ) -> ScoreResult:
     """SOFA 版本路由入口。
@@ -129,6 +131,7 @@ def calculate_sofa(
             sedation_episodes=sedation_episodes,
             delirium_administrations=delirium_administrations,
             patient_weight_kg=patient_weight_kg,
+            missing_policy=missing_policy,
         )
     else:
         calculator1 = SOFACalculator(rulepack=rulepack)

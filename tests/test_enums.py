@@ -15,6 +15,7 @@ from ccalert.domain.enums import (
 class TestEnumValues:
     def test_alert_severity_values(self):
         assert set(AlertSeverity) == {
+            AlertSeverity.UNGRADED,
             AlertSeverity.INFO,
             AlertSeverity.WARNING,
             AlertSeverity.HIGH,

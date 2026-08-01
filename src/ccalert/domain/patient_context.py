@@ -11,6 +11,16 @@ from .device import DeviceBinding
 from .medication import MedicationAdministration, MedicationOrder
 from .observation import Observation
 from .procedure import ProcedureRecord
+from .scoring.organ_support import (
+    CeilingOfTreatmentContext,
+    DeliriumTreatmentAdministration,
+    GCSAssessment,
+    MechanicalCirculatorySupport,
+    MotorResponseAssessment,
+    RenalReplacementTherapy,
+    RespiratorySupport,
+    SedationEpisode,
+)
 
 
 class PatientContext(BaseModel):
@@ -51,6 +61,16 @@ class PatientContext(BaseModel):
     procedures: list[ProcedureRecord] = []
     device_bindings: list[DeviceBinding] = []
     clinical_events: list[ClinicalEvent] = []
+
+    # 器官支持数据（SOFA-2 等高级评分所需）
+    respiratory_supports: list[RespiratorySupport] = []
+    circulatory_supports: list[MechanicalCirculatorySupport] = []
+    rrt_records: list[RenalReplacementTherapy] = []
+    gcs_assessments: list[GCSAssessment] = []
+    motor_assessments: list[MotorResponseAssessment] = []
+    sedation_episodes: list[SedationEpisode] = []
+    delirium_administrations: list[DeliriumTreatmentAdministration] = []
+    ceiling_contexts: list[CeilingOfTreatmentContext] = []
 
     # 数据质量
     data_quality_issues: list[DataQualityIssue] = []
