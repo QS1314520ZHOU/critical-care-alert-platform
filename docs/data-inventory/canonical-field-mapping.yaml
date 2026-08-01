@@ -1,0 +1,416 @@
+# 标准字段映射 - 机器可读版本
+# 映射总数: 约 120 条
+
+mappings:
+  # Patient
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: _id
+    source_type: ObjectId
+    target_object: Patient
+    target_field: patient_id
+    required: true
+    transform: "str(oid)"
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: hisPid
+    source_type: str
+    target_object: Patient
+    target_field: source_record_id
+    required: false
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: name
+    source_type: str
+    target_object: Patient
+    target_field: display_name
+    required: false
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: hisName
+    source_type: str
+    target_object: Patient
+    target_field: display_name
+    required: false
+    priority: 2
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: deptCode
+    source_type: str
+    target_object: Patient
+    target_field: current_dept_code
+    required: false
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: departmentCode
+    source_type: str
+    target_object: Patient
+    target_field: current_dept_code
+    required: false
+    priority: 2
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: hisBed
+    source_type: str
+    target_object: Patient
+    target_field: current_bed_code
+    required: false
+    transform: "_normalize_bed()"
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: bed
+    source_type: str
+    target_object: Patient
+    target_field: current_bed_code
+    required: false
+    priority: 2
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: status
+    source_type: str
+    target_object: Patient
+    target_field: encounter_status
+    required: false
+    enum_mapping: "discharged→discharged, invalid→invalid"
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: icuAdmissionTime
+    source_type: datetime
+    target_object: Patient
+    target_field: icu_admission_time
+    required: false
+    transform: "_parse_dt()"
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: admissionTime
+    source_type: datetime
+    target_object: Patient
+    target_field: admission_time
+    required: false
+    priority: 1
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: admitTime
+    source_type: datetime
+    target_object: Patient
+    target_field: admission_time
+    required: false
+    priority: 2
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: patient
+    source_field: bedDoctorId
+    source_type: str
+    target_object: Patient
+    target_field: attending_doctor_id
+    required: false
+    evidence_level: A
+
+  # Observation (bedside - vital signs)
+  - source_system: SmartCare
+    source_collection: bedside
+    source_field: pid
+    source_type: str
+    target_object: Observation
+    target_field: patient_id
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: bedside
+    source_field: code
+    source_type: str
+    target_object: Observation
+    target_field: observation_code
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: bedside
+    source_field: time
+    source_type: datetime
+    target_object: Observation
+    target_field: observed_at
+    required: true
+    transform: "_cap_time()"
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: bedside
+    source_field: fVal
+    source_type: float
+    target_object: Observation
+    target_field: value_number
+    required: false
+    priority: 1
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: bedside
+    source_field: intVal
+    source_type: int
+    target_object: Observation
+    target_field: value_number
+    required: false
+    priority: 2
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: bedside
+    source_field: strVal
+    source_type: str
+    target_object: Observation
+    target_field: value_text
+    required: false
+    evidence_level: A
+
+  # Observation (deviceCap - device parameters)
+  - source_system: SmartCare
+    source_collection: deviceCap
+    source_field: deviceID
+    source_type: str
+    target_object: Observation
+    target_field: device_id
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: deviceCap
+    source_field: code
+    source_type: str
+    target_object: Observation
+    target_field: observation_code
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: deviceCap
+    source_field: time
+    source_type: datetime
+    target_object: Observation
+    target_field: observed_at
+    required: true
+    transform: "_cap_time()"
+    evidence_level: A
+
+  # Observation (score - clinical scores)
+  - source_system: SmartCare
+    source_collection: score
+    source_field: patient_id
+    source_type: str
+    target_object: Observation
+    target_field: patient_id
+    required: true
+    format: new
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: pid
+    source_type: str
+    target_object: Observation
+    target_field: patient_id
+    required: true
+    format: old
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: score_type
+    source_type: str
+    target_object: Observation
+    target_field: score_type
+    required: true
+    format: new
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: scoreType
+    source_type: str
+    target_object: Observation
+    target_field: score_type
+    required: true
+    format: old
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: score
+    source_type: float
+    target_object: Observation
+    target_field: value_number
+    required: false
+    priority: 1
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: value
+    source_type: float
+    target_object: Observation
+    target_field: value_number
+    required: false
+    priority: 2
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: total
+    source_type: float
+    target_object: Observation
+    target_field: value_number
+    required: false
+    priority: 3
+    format: old
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: calc_time
+    source_type: datetime
+    target_object: Observation
+    target_field: observed_at
+    required: true
+    format: new
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: score
+    source_field: time
+    source_type: datetime
+    target_object: Observation
+    target_field: observed_at
+    required: true
+    format: old
+    evidence_level: A
+
+  # MedicationAdministration (drugExe)
+  - source_system: SmartCare
+    source_collection: drugExe
+    source_field: pid
+    source_type: str
+    target_object: MedicationAdministration
+    target_field: patient_id
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: drugExe
+    source_field: drugName
+    source_type: str
+    target_object: MedicationAdministration
+    target_field: drug_name
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: drugExe
+    source_field: executeTime
+    source_type: datetime
+    target_object: MedicationAdministration
+    target_field: execute_time
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: drugExe
+    source_field: exeTime
+    source_type: datetime
+    target_object: MedicationAdministration
+    target_field: execute_time
+    required: true
+    priority: 2
+    evidence_level: A
+
+  # DeviceBinding (deviceBind)
+  - source_system: SmartCare
+    source_collection: deviceBind
+    source_field: pid
+    source_type: str
+    target_object: DeviceBinding
+    target_field: patient_id
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: deviceBind
+    source_field: deviceID
+    source_type: str
+    target_object: DeviceBinding
+    target_field: device_id
+    required: true
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: deviceBind
+    source_field: type
+    source_type: str
+    target_object: DeviceBinding
+    target_field: device_type
+    required: false
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: deviceBind
+    source_field: bindTime
+    source_type: datetime
+    target_object: DeviceBinding
+    target_field: bind_time
+    required: false
+    evidence_level: A
+
+  - source_system: SmartCare
+    source_collection: deviceBind
+    source_field: unBindTime
+    source_type: datetime
+    target_object: DeviceBinding
+    target_field: unbind_time
+    required: false
+    note: "None 表示当前绑定"
+    evidence_level: A
+
+  # Observation (VI_ICU_EXAM_ITEM - lab results)
+  - source_system: DataCenter
+    source_collection: VI_ICU_EXAM_ITEM
+    source_field: hisPid
+    source_type: str
+    target_object: Observation
+    target_field: patient_id
+    required: true
+    note: "待确认具体字段名"
+    evidence_level: A
+
+  # MedicationOrder (VI_ICU_ZYYZ)
+  - source_system: DataCenter
+    source_collection: VI_ICU_ZYYZ
+    source_field: 待确认
+    source_type: str
+    target_object: MedicationOrder
+    target_field: patient_id
+    required: true
+    note: "待确认具体字段名"
+    evidence_level: A

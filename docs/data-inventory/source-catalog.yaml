@@ -1,0 +1,819 @@
+# 数据源目录 - 机器可读版本
+# 扫描日期: 2026-08-01
+# 总调用数: 1028
+# SmartCare 集合: 90 (A级: 79, B级: 9, 配置: 2)
+# DataCenter 集合: 6
+
+smartcare_collections:
+  clinical_source:
+    - name: patient
+      calls: 210
+      operations: [find, find_one, update_one, count_documents]
+      access: read_write
+      ownership: clinical_source
+      description: 患者主数据
+      evidence_level: A
+      files: 117
+
+    - name: bedside
+      calls: 58
+      operations: [find, find_one, aggregate, count_documents]
+      access: read_only
+      ownership: device_data
+      description: 床旁监护数据（按患者聚合）
+      evidence_level: A
+      files: 28
+
+    - name: score
+      calls: 217
+      operations: [find, find_one, insert_one, insert_many, update_one, delete_many, count_documents]
+      access: read_write
+      ownership: clinical_source
+      description: 临床评分（GCS/RASS/SOFA 等）
+      evidence_level: A
+      files: 56
+
+    - name: drugExe
+      calls: 28
+      operations: [find, find_one, count_documents]
+      access: read_only
+      ownership: clinical_source
+      description: 用药执行记录
+      evidence_level: A
+      files: 24
+
+    - name: deviceBind
+      calls: 28
+      operations: [find, find_one]
+      access: read_only
+      ownership: device_data
+      description: 设备绑定记录
+      evidence_level: A
+      files: 18
+
+    - name: deviceCap
+      calls: 19
+      operations: [find, aggregate]
+      access: read_only
+      ownership: device_data
+      description: 设备参数采集
+      evidence_level: A
+      files: 14
+
+    - name: deviceOnline
+      calls: 2
+      operations: [find]
+      access: read_only
+      ownership: device_data
+      description: 设备在线状态
+      evidence_level: A
+      files: 2
+
+    - name: deviceInfo
+      calls: 6
+      operations: [find, find_one]
+      access: read_only
+      ownership: device_data
+      description: 设备配置信息
+      evidence_level: A
+      files: 3
+
+    - name: tubeExe
+      calls: 5
+      operations: [find]
+      access: read_only
+      ownership: clinical_source
+      description: 管路/置管记录
+      evidence_level: A
+      files: 4
+
+    - name: nurseRecords
+      calls: 4
+      operations: [find, insert_one]
+      access: read_only
+      ownership: clinical_source
+      description: 护理记录
+      evidence_level: A
+      files: 3
+
+    - name: bGATemp
+      calls: 6
+      operations: [find]
+      access: read_only
+      ownership: clinical_source
+      description: 血气临时数据
+      evidence_level: A
+      files: 4
+
+    - name: bloodSugar
+      calls: 2
+      operations: [find, find_one]
+      access: read_only
+      ownership: clinical_source
+      description: 血糖数据
+      evidence_level: A
+      files: 1
+
+    - name: drug
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: clinical_source
+      description: 药品目录
+      evidence_level: A
+      files: 1
+
+    - name: lab
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: clinical_source
+      description: 检验数据
+      evidence_level: A
+      files: 1
+
+    - name: KJ_DDDS
+      calls: 3
+      operations: [find]
+      access: read_only
+      ownership: clinical_source
+      description: 抗菌药物字典
+      evidence_level: A
+      files: 1
+
+    - name: department
+      calls: 2
+      operations: [find]
+      access: read_only
+      ownership: config
+      description: 科室配置
+      evidence_level: A
+      files: 1
+
+    - name: configDrug
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: config
+      description: 药品配置
+      evidence_level: A
+      files: 1
+
+    - name: configParam
+      calls: 2
+      operations: [find]
+      access: read_only
+      ownership: config
+      description: 参数配置
+      evidence_level: A
+      files: 1
+
+    - name: initSystemConfig
+      calls: 1
+      operations: [find_one]
+      access: read_only
+      ownership: config
+      description: 系统配置
+      evidence_level: A
+      files: 1
+
+  platform_business:
+    - name: alert_records
+      calls: 125
+      operations: [find, find_one, insert_one, update_one, update_many, aggregate, count_documents]
+      access: read_write
+      ownership: platform_business
+      description: 告警记录
+      evidence_level: A
+      files: 55
+
+    - name: alert_outcomes
+      calls: 12
+      operations: [find, find_one, update_one, update_many]
+      access: read_write
+      ownership: platform_business
+      description: 告警结局
+      evidence_level: A
+      files: 4
+
+    - name: alert_adjudications
+      calls: 11
+      operations: [find, find_one, insert_one, aggregate, count_documents]
+      access: read_write
+      ownership: platform_business
+      description: 告警裁决
+      evidence_level: A
+      files: 3
+
+    - name: alert_rules
+      calls: 6
+      operations: [find, find_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 预警规则
+      evidence_level: A
+      files: 2
+
+    - name: alert_feedback
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 告警反馈
+      evidence_level: A
+      files: 1
+
+    - name: clinical_tasks
+      calls: 12
+      operations: [find, find_one, insert_one, update_one, count_documents]
+      access: read_write
+      ownership: platform_business
+      description: 临床任务
+      evidence_level: A
+      files: 4
+
+    - name: nurse_reminders
+      calls: 23
+      operations: [find, find_one, insert_one, update_one, aggregate]
+      access: read_write
+      ownership: platform_business
+      description: 护理提醒
+      evidence_level: A
+      files: 4
+
+    - name: bundle_compliance_daily
+      calls: 3
+      operations: [find_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: Bundle 合规每日汇总
+      evidence_level: A
+      files: 2
+
+    - name: runtime_configs
+      calls: 8
+      operations: [find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 运行时配置
+      evidence_level: A
+      files: 4
+
+    - name: runtime_config_versions
+      calls: 4
+      operations: [find, find_one, insert_one]
+      access: read_write
+      ownership: platform_business
+      description: 配置版本历史
+      evidence_level: A
+      files: 1
+
+    - name: field_mapping
+      calls: 8
+      operations: [find, find_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 字段映射配置
+      evidence_level: A
+      files: 3
+
+    - name: scanner_runs
+      calls: 2
+      operations: [find, insert_one]
+      access: read_write
+      ownership: platform_business
+      description: 扫描器运行日志
+      evidence_level: A
+      files: 2
+
+    - name: pulse_events
+      calls: 8
+      operations: [find_one, insert_one, update_one, count_documents]
+      access: read_write
+      ownership: platform_business
+      description: 心跳事件
+      evidence_level: A
+      files: 1
+
+    - name: followup_cases
+      calls: 11
+      operations: [find, find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 随访病例
+      evidence_level: A
+      files: 1
+
+    - name: followup_tasks
+      calls: 4
+      operations: [find, find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 随访任务
+      evidence_level: A
+      files: 1
+
+    - name: rehab_referrals
+      calls: 4
+      operations: [find, find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 康复转介
+      evidence_level: A
+      files: 1
+
+    - name: airway_plans
+      calls: 4
+      operations: [find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 气道计划
+      evidence_level: A
+      files: 1
+
+    - name: airway_records
+      calls: 3
+      operations: [find, find_one, insert_one]
+      access: read_write
+      ownership: platform_business
+      description: 气道记录
+      evidence_level: A
+      files: 1
+
+    - name: nutrition_tasks
+      calls: 5
+      operations: [find, find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 营养任务
+      evidence_level: A
+      files: 1
+
+    - name: nutrition_detail_cache
+      calls: 2
+      operations: [find_one, update_one]
+      access: read_write
+      ownership: cache
+      description: 营养详情缓存
+      evidence_level: A
+      files: 1
+
+    - name: handover_documents
+      calls: 3
+      operations: [find_one]
+      access: read_only
+      ownership: platform_business
+      description: 交接班文档
+      evidence_level: A
+      files: 1
+
+    - name: rounding_report_versions
+      calls: 6
+      operations: [find, find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 查房报告版本
+      evidence_level: A
+      files: 1
+
+    - name: voice_rounding_drafts
+      calls: 3
+      operations: [find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 语音查房草稿
+      evidence_level: A
+      files: 1
+
+    - name: voice_rounding_logs
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 语音查房日志
+      evidence_level: A
+      files: 1
+
+    - name: voice_rounding_records
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 语音查房记录
+      evidence_level: A
+      files: 1
+
+    - name: mobile_bundle_checks
+      calls: 2
+      operations: [find, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 移动端 Bundle 检查
+      evidence_level: A
+      files: 1
+
+    - name: mobile_review_reminders
+      calls: 6
+      operations: [find, find_one, insert_one, update_one]
+      access: read_write
+      ownership: platform_business
+      description: 移动端复核提醒
+      evidence_level: A
+      files: 1
+
+    - name: mobile_sbar_handoffs
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 移动端 SBAR 交接
+      evidence_level: A
+      files: 1
+
+    - name: account
+      calls: 6
+      operations: [find, find_one]
+      access: read_only
+      ownership: config
+      description: 账号配置
+      evidence_level: A
+      files: 3
+
+    - name: handoff_record
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 交接记录
+      evidence_level: A
+      files: 1
+
+    - name: nursing_task_executions
+      calls: 1
+      operations: [update_one]
+      access: write_only
+      ownership: platform_business
+      description: 护理任务执行
+      evidence_level: A
+      files: 1
+
+    - name: respiratory_task_closures
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 呼吸任务关闭
+      evidence_level: A
+      files: 1
+
+    - name: model_stats_access_audit
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 模型访问审计
+      evidence_level: A
+      files: 1
+
+    - name: audit_log
+      calls: 2
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 审计日志
+      evidence_level: A
+      files: 1
+
+    - name: treatment_policy_feedback
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: platform_business
+      description: 治疗策略反馈
+      evidence_level: A
+      files: 1
+
+  ai_research:
+    - name: integrated_risk_reports
+      calls: 5
+      operations: [find_one, insert_one]
+      access: read_write
+      ownership: ai_derived
+      description: 综合风险报告
+      evidence_level: A
+      files: 3
+
+    - name: kg_causal_candidates
+      calls: 4
+      operations: [find, find_one, update_one]
+      access: read_write
+      ownership: ai_derived
+      description: 知识图谱因果候选
+      evidence_level: A
+      files: 2
+
+    - name: kg_causal_approvals
+      calls: 4
+      operations: [find, find_one, insert_one]
+      access: read_write
+      ownership: ai_derived
+      description: 知识图谱因果审批
+      evidence_level: A
+      files: 2
+
+    - name: ai_monitor_alerts
+      calls: 4
+      operations: [find, update_one]
+      access: read_write
+      ownership: ai_monitoring
+      description: AI 监控告警
+      evidence_level: A
+      files: 1
+
+    - name: ai_monitor_daily_stats
+      calls: 2
+      operations: [find, update_one]
+      access: read_write
+      ownership: ai_monitoring
+      description: AI 每日统计
+      evidence_level: A
+      files: 1
+
+    - name: ai_monitor_logs
+      calls: 2
+      operations: [find, insert_one]
+      access: read_write
+      ownership: ai_monitoring
+      description: AI 监控日志
+      evidence_level: A
+      files: 1
+
+    - name: ai_generation_logs
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: ai_monitoring
+      description: AI 生成日志
+      evidence_level: A
+      files: 1
+
+    - name: ai_prediction_feedback
+      calls: 2
+      operations: [find, insert_one]
+      access: read_write
+      ownership: ai_derived
+      description: AI 预测反馈
+      evidence_level: A
+      files: 2
+
+    - name: llm_call_logs
+      calls: 2
+      operations: [insert_one]
+      access: write_only
+      ownership: ai_monitoring
+      description: LLM 调用日志
+      evidence_level: A
+      files: 2
+
+    - name: model_calibration_runs
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: ai_derived
+      description: 模型校准运行
+      evidence_level: A
+      files: 1
+
+    - name: adaptive_threshold_reviews
+      calls: 1
+      operations: [update_one]
+      access: write_only
+      ownership: ai_derived
+      description: 自适应阈值复核
+      evidence_level: A
+      files: 1
+
+    - name: mdt_workspace
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: ai_derived
+      description: MDT 工作区
+      evidence_level: A
+      files: 1
+
+    - name: mdt_order_release_logs
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: ai_derived
+      description: MDT 医嘱发布日志
+      evidence_level: A
+      files: 1
+
+    - name: whatif_query_log
+      calls: 1
+      operations: [insert_one]
+      access: write_only
+      ownership: ai_derived
+      description: 反事实查询日志
+      evidence_level: A
+      files: 1
+
+    - name: patient_narratives
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: ai_derived
+      description: 患者叙事
+      evidence_level: A
+      files: 1
+
+    - name: score_records
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: ai_derived
+      description: 评分记录（数字孪生）
+      evidence_level: A
+      files: 1
+
+    - name: clinical_trials
+      calls: 8
+      operations: [find, find_one, insert_one, update_one, delete_one]
+      access: read_write
+      ownership: research
+      description: 临床试验
+      evidence_level: A
+      files: 1
+
+    - name: clinical_trial_candidates
+      calls: 8
+      operations: [find, find_one, insert_one, update_one, delete_many]
+      access: read_write
+      ownership: research
+      description: 临床试验候选
+      evidence_level: A
+      files: 1
+
+    - name: research_cohorts
+      calls: 7
+      operations: [find, find_one, insert_one, delete_one]
+      access: read_write
+      ownership: research
+      description: 科研队列
+      evidence_level: A
+      files: 3
+
+    - name: research_projects
+      calls: 5
+      operations: [find, find_one, insert_one, update_one, delete_one]
+      access: read_write
+      ownership: research
+      description: 科研项目
+      evidence_level: A
+      files: 1
+
+    - name: research_topic_suggestions
+      calls: 2
+      operations: [find, insert_one]
+      access: read_write
+      ownership: research
+      description: 科研选题建议
+      evidence_level: A
+      files: 1
+
+    - name: research_analytics_tasks
+      calls: 3
+      operations: [find_one, insert_one]
+      access: read_write
+      ownership: research
+      description: 科研分析任务
+      evidence_level: A
+      files: 1
+
+    - name: research_export_tasks
+      calls: 1
+      operations: [find]
+      access: read_only
+      ownership: research
+      description: 科研导出任务
+      evidence_level: A
+      files: 1
+
+    - name: omop_export_tasks
+      calls: 3
+      operations: [find_one, insert_one]
+      access: read_write
+      ownership: research
+      description: OMOP 导出任务
+      evidence_level: A
+      files: 2
+
+    - name: rounding_export_tasks
+      calls: 2
+      operations: [find_one, insert_one]
+      access: read_write
+      ownership: platform_business
+      description: 查房导出任务
+      evidence_level: A
+      files: 2
+
+  b_level_evidence:
+    - name: infusion
+      evidence: handover/context_service.py 引用
+      ownership: clinical_source
+
+    - name: medication_given
+      evidence: handover/context_service.py 引用
+      ownership: clinical_source
+
+    - name: nursing_record
+      evidence: handover/context_service.py 引用
+      ownership: clinical_source
+
+    - name: orders
+      evidence: handover/context_service.py 引用
+      ownership: clinical_source
+
+    - name: respiratory
+      evidence: handover/context_service.py 引用
+      ownership: clinical_source
+
+    - name: surgery
+      evidence: handover/context_service.py 引用
+      ownership: clinical_source
+
+    - name: ventilator
+      evidence: handover/context_service.py 引用
+      ownership: clinical_source
+
+    - name: nurseOrder
+      evidence: alert_engine/alert_reasoning_agent.py 引用
+      ownership: clinical_source
+
+    - name: nurseOrderExe
+      evidence: alert_engine/alert_reasoning_agent.py 引用
+      ownership: clinical_source
+
+datacenter_collections:
+  - name: VI_ICU_EXAM_ITEM
+    calls: 33
+    operations: [find, find_one, count_documents]
+    access: read_only
+    description: 检验结果
+    evidence_level: A
+    files: 15
+
+  - name: VI_ICU_ZYYZ
+    calls: 7
+    operations: [find]
+    access: read_only
+    description: 住院医嘱
+    evidence_level: A
+    files: 3
+
+  - name: VI_ICU_REPORT
+    calls: 1
+    operations: [find]
+    access: read_only
+    description: 影像报告
+    evidence_level: A
+    files: 1
+
+  - name: VI_ICU_ICD
+    calls: 1
+    operations: [find]
+    access: read_only
+    description: ICD 编码
+    evidence_level: A
+    files: 1
+
+  - name: VI_ICU_HSZ_YYZXJL
+    calls: 1
+    operations: [find]
+    access: read_only
+    description: 护士医嘱执行记录
+    evidence_level: A
+    files: 1
+
+  - name: VI_ICU_report
+    calls: 1
+    operations: [count_documents]
+    access: read_only
+    description: 影像报告（小写变体）
+    evidence_level: A
+    files: 1
+
+redis_usage:
+  - purpose: scanner_task_queue
+    key_pattern: "icu:alert_engine:scan_queue"
+    description: Scanner Worker 消费的任务队列
+
+  - purpose: pubsub_broadcast
+    key_pattern: "icu:alerts:broadcast"
+    description: WebSocket 中继的 PubSub 广播
+
+  - purpose: dedup_lock
+    key_pattern: "icu:alert_engine:scan_queue:dedupe:{scanner}"
+    description: 防止重复扫描的去重锁
