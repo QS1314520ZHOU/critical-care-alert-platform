@@ -7,6 +7,7 @@ rulepack_version: mews-1.0
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from ...observation import Observation
@@ -22,7 +23,7 @@ _SBP_SCORES = [(0, 70, 3), (71, 80, 2), (81, 100, 1), (101, 199, 0), (200, 999, 
 _HR_SCORES = [(0, 40, 2), (41, 50, 1), (51, 100, 0), (101, 110, 1), (111, 129, 2), (130, 999, 3)]
 
 
-def _lookup(value: float, table: list[tuple[float, float, int]]) -> int:
+def _lookup(value: float, table: Sequence[tuple[float, float, int]]) -> int:
     for low, high, score in table:
         if low <= value <= high:
             return score

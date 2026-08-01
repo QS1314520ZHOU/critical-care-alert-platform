@@ -8,6 +8,7 @@ rulepack_version: news2-1.0
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from ...observation import Observation
@@ -46,7 +47,7 @@ _HR_SCORES = [(0, 40, 3), (41, 50, 1), (51, 90, 0), (91, 110, 1), (111, 130, 2),
 _CONSCIOUS_SCORES = {"alert": 0, "CVPU": 0, "confusion": 3, "voice": 3, "pain": 3, "unresponsive": 3}
 
 
-def _lookup_score(value: float, table: list[tuple[float, float, int]]) -> int:
+def _lookup_score(value: float, table: Sequence[tuple[float, float, int]]) -> int:
     for low, high, score in table:
         if low <= value <= high:
             return score

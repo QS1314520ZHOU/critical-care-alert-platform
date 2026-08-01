@@ -17,11 +17,7 @@ def filter_in_window(
 ) -> list[Observation]:
     """按时间窗过滤观测值。左开右闭 (evaluation_time - lookback, evaluation_time]。"""
     window_start = evaluation_time - spec.lookback_window
-    return [
-        obs
-        for obs in observations
-        if obs.observed_at is not None and obs.observed_at > window_start and obs.observed_at <= evaluation_time
-    ]
+    return [obs for obs in observations if obs.observed_at > window_start and obs.observed_at <= evaluation_time]
 
 
 def filter_by_code(observations: list[Observation], codes: list[str]) -> list[Observation]:
@@ -69,8 +65,6 @@ def get_sum(observations: list[Observation]) -> float | None:
 
 def is_stale(obs: Observation, max_staleness: timedelta, evaluation_time: datetime) -> bool:
     """判断观测值是否超过最大陈旧度。"""
-    if obs.observed_at is None:
-        return True
     return (evaluation_time - obs.observed_at) > max_staleness
 
 

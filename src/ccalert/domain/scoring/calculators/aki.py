@@ -153,6 +153,7 @@ class AKICalculator:
         valid = [o for o in in_window if o.value_number is not None]
         if not valid:
             return None
-        total = sum(float(o.value_number) for o in valid)
+        values = [o.value_number for o in valid if o.value_number is not None]
+        total = sum(values)
         latest = max(valid, key=lambda o: o.observed_at or datetime.min.replace(tzinfo=UTC))
         return latest.model_copy(update={"value_number": total})
