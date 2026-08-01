@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Protocol, runtime_checkable
 
 from .delivery import DeliveryRecord
+from .event_generation.receipt import EventGenerationReceipt
 from .event_history import (
     EventAcknowledgement,
     EventAction,
@@ -57,8 +58,53 @@ class RiskEventRepository(Protocol):
         organization_id: str,
         deduplication_key: str,
     ) -> RiskEvent | None:
-        """检查去重键是否已存在活跃事件。"""
+        """检查去重键是否已存在活跃事件（不含终态）。"""
         ...
+
+    async def find_by_deduplication_key(
+        self,
+        organization_id: str,
+        deduplication_key: str,
+    ) -> RiskEvent | None:
+        """查找去重键对应的最新事件（含已解决事件）。
+
+        同一 deduplication_key 可以存在多个历史 episode（不同 episode_key）。
+        此方法返回该风险流的最新 Event（按 updated_at DESC, version DESC 排序）。
+        用于：reopen 检查、新 episode 创建判断。
+        """
+        ...
+
+
+@runtime_checkable
+class EventGenerationReceiptRepository(Protocol):
+    """已处理 Finding 的回执仓库。
+
+    每条 receipt 记录一个 finding_id 已被成功处理。
+    用于幂等判断：同一个 finding_id 重复提交时识别为 exact_duplicate。
+
+    唯一身份：organization_id + finding_id
+    """
+
+    async def find_by_finding_id(
+        self,
+        organization_id: str,
+        finding_id: str,
+    ) -> EventGenerationReceipt | None:
+        """查找已处理的 finding 回执。返回 None 表示未处理过。"""
+        ...
+
+    async def save(self, receipt: EventGenerationReceipt) -> None:
+        """保存回执。如果 organization_id + finding_id 已存在，抛出 DuplicateReceiptError。"""
+        ...
+
+
+class DuplicateReceiptError(Exception):
+    """同一 organization_id + finding_id 重复保存。"""
+
+    def __init__(self, organization_id: str, finding_id: str) -> None:
+        self.organization_id = organization_id
+        self.finding_id = finding_id
+        super().__init__(f"receipt already exists: org={organization_id}, finding={finding_id}")
 
 
 @runtime_checkable

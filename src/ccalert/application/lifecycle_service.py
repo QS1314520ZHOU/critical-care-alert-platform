@@ -78,6 +78,7 @@ class LifecycleUnitOfWork(ABC):
     events: RiskEventRepository
     history: EventHistoryRepository
     commands: CommandLogRepository
+    receipts: Any  # EventGenerationReceiptRepository — typed in concrete impl
 
     @abstractmethod
     async def commit(self) -> None: ...

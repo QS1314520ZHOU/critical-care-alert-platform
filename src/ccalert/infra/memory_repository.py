@@ -10,6 +10,7 @@ from typing import Any
 from ..application.lifecycle_service import OptimisticLockError
 from ..domain.delivery import DeliveryRecord
 from ..domain.enums import RiskEventStatus
+from ..domain.event_generation.receipt import EventGenerationReceipt
 from ..domain.event_history import (
     EventAcknowledgement,
     EventAction,
@@ -17,6 +18,7 @@ from ..domain.event_history import (
     EventReopened,
     EventReview,
 )
+from ..domain.repository import DuplicateReceiptError
 from ..domain.risk_event import RiskEvent
 
 # 终态集合，用于过滤活跃事件
@@ -109,6 +111,31 @@ class MemoryRiskEventRepository:
             ):
                 return _deep_copy_event(e)
         return None
+
+    async def find_by_deduplication_key(
+        self,
+        organization_id: str,
+        deduplication_key: str,
+    ) -> RiskEvent | None:
+        """查找去重键对应的最新事件（含已解决事件）。
+
+        同一 deduplication_key 可以存在多个历史 episode（不同 episode_key）。
+        排序语义：updated_at DESC, version DESC, created_at DESC, event_id DESC
+        确保同时间戳下结果确定。
+        """
+
+        def _sort_key(e: RiskEvent) -> tuple[datetime, int, datetime, str]:
+            return (e.updated_at, e.version, e.created_at, e.event_id)
+
+        candidates = [
+            e
+            for e in self._store.values()
+            if e.organization_id == organization_id and e.deduplication_key == deduplication_key
+        ]
+        if not candidates:
+            return None
+        latest = max(candidates, key=_sort_key)
+        return _deep_copy_event(latest)
 
     def snapshot(self) -> dict[str, RiskEvent]:
         return {k: _deep_copy_event(v) for k, v in self._store.items()}
@@ -247,6 +274,35 @@ class MemoryCommandLogRepository:
         self._log = dict(snapshot)
 
 
+class MemoryEventGenerationReceiptRepository:
+    """内存回执仓库，支持唯一性约束。"""
+
+    def __init__(self) -> None:
+        # Key: (organization_id, finding_id) → receipt
+        self._store: dict[tuple[str, str], EventGenerationReceipt] = {}
+
+    async def find_by_finding_id(
+        self,
+        organization_id: str,
+        finding_id: str,
+    ) -> EventGenerationReceipt | None:
+        key = (organization_id, finding_id)
+        receipt = self._store.get(key)
+        return receipt.model_copy(deep=True) if receipt else None
+
+    async def save(self, receipt: EventGenerationReceipt) -> None:
+        key = (receipt.organization_id, receipt.finding_id)
+        if key in self._store:
+            raise DuplicateReceiptError(receipt.organization_id, receipt.finding_id)
+        self._store[key] = receipt.model_copy(deep=True)
+
+    def snapshot(self) -> dict[tuple[str, str], EventGenerationReceipt]:
+        return {k: v.model_copy(deep=True) for k, v in self._store.items()}
+
+    def restore(self, snapshot: dict[tuple[str, str], EventGenerationReceipt]) -> None:
+        self._store = {k: v.model_copy(deep=True) for k, v in snapshot.items()}
+
+
 class MemoryLifecycleUnitOfWork:
     """内存生命周期工作单元，带 asyncio.Lock 并发隔离。
 
@@ -259,15 +315,18 @@ class MemoryLifecycleUnitOfWork:
         events: MemoryRiskEventRepository,
         history: MemoryEventHistoryRepository,
         commands: MemoryCommandLogRepository,
+        receipts: MemoryEventGenerationReceiptRepository | None = None,
         lock: asyncio.Lock | None = None,
     ) -> None:
         self.events = events
         self.history = history
         self.commands = commands
+        self.receipts = receipts or MemoryEventGenerationReceiptRepository()
         self._lock = lock or asyncio.Lock()
         self._events_snap: dict[str, RiskEvent] | None = None
         self._history_snap: dict[str, Any] | None = None
         self._commands_snap: dict[str, CommandRecord] | None = None
+        self._receipts_snap: dict[tuple[str, str], EventGenerationReceipt] | None = None
         self._committed = False
         self._entered = False
 
@@ -278,6 +337,7 @@ class MemoryLifecycleUnitOfWork:
         self._events_snap = None
         self._history_snap = None
         self._commands_snap = None
+        self._receipts_snap = None
 
     async def rollback(self) -> None:
         if self._events_snap is not None:
@@ -286,6 +346,8 @@ class MemoryLifecycleUnitOfWork:
             self.history.restore(self._history_snap)
         if self._commands_snap is not None:
             self.commands.restore(self._commands_snap)
+        if self._receipts_snap is not None:
+            self.receipts.restore(self._receipts_snap)
 
     async def __aenter__(self) -> MemoryLifecycleUnitOfWork:
         if self._entered:
@@ -295,6 +357,7 @@ class MemoryLifecycleUnitOfWork:
         self._events_snap = self.events.snapshot()
         self._history_snap = self.history.snapshot()
         self._commands_snap = self.commands.snapshot()
+        self._receipts_snap = self.receipts.snapshot()
         self._committed = False
         return self
 
