@@ -526,3 +526,291 @@ class TestClassicSOFARulepackDriven:
                 window_spec=_make_spec(),
                 execution_mode="production",
             )
+
+
+class TestClassicSOFAcoagulation:
+    """经典 SOFA 凝血（血小板）分项边界测试。
+
+    来源: Vincent JL et al. 1996, Table 1.
+    PLT 阈值: ≥150→0, <150→1, <100→2, <50→3, <20→4
+    单位: ×10³/μL
+    """
+
+    def test_plt_200_score_0(self, rulepack):
+        obs = [_obs("PLT", 200)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 0
+
+    def test_plt_150_exact_score_0(self, rulepack):
+        """PLT=150 → ≥150 → score 0."""
+        obs = [_obs("PLT", 150)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 0
+
+    def test_plt_149_score_1(self, rulepack):
+        """PLT=149 → <150 → score 1."""
+        obs = [_obs("PLT", 149)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 1
+
+    def test_plt_100_exact_score_1(self, rulepack):
+        """PLT=100 → ≥100 → score 1."""
+        obs = [_obs("PLT", 100)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 1
+
+    def test_plt_99_score_2(self, rulepack):
+        """PLT=99 → <100 → score 2."""
+        obs = [_obs("PLT", 99)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 2
+
+    def test_plt_50_exact_score_2(self, rulepack):
+        """PLT=50 → ≥50 → score 2."""
+        obs = [_obs("PLT", 50)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 2
+
+    def test_plt_49_score_3(self, rulepack):
+        """PLT=49 → <50 → score 3."""
+        obs = [_obs("PLT", 49)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 3
+
+    def test_plt_20_exact_score_3(self, rulepack):
+        """PLT=20 → ≥20 → score 3."""
+        obs = [_obs("PLT", 20)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 3
+
+    def test_plt_19_score_4(self, rulepack):
+        """PLT=19 → <20 → score 4."""
+        obs = [_obs("PLT", 19)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "coagulation"][0]
+        assert comp.score_points == 4
+
+
+class TestClassicSOFALiver:
+    """经典 SOFA 肝脏（总胆红素）分项边界测试。
+
+    来源: Vincent JL et al. 1996, Table 1.
+    TBIL 阈值 (μmol/L): <20→0, 20-33→1, 33.1-102→2, 102.1-204→3, ≥204→4
+    """
+
+    def test_bili_10_score_0(self, rulepack):
+        obs = [_obs("TBIL", 10)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 0
+
+    def test_bili_19_score_0(self, rulepack):
+        """TBIL=19 μmol/L → <20 → score 0."""
+        obs = [_obs("TBIL", 19)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 0
+
+    def test_bili_20_score_1(self, rulepack):
+        """TBIL=20 μmol/L → ≥20 → score 1."""
+        obs = [_obs("TBIL", 20)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 1
+
+    def test_bili_33_score_2(self, rulepack):
+        """TBIL=33 μmol/L → NOT <33 → score 2 (strict < boundary)."""
+        obs = [_obs("TBIL", 33)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 2
+
+    def test_bili_32_score_1(self, rulepack):
+        """TBIL=32 μmol/L → <33 → score 1."""
+        obs = [_obs("TBIL", 32)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 1
+
+    def test_bili_102_score_3(self, rulepack):
+        """TBIL=102 μmol/L → NOT <102 → score 3 (strict < boundary)."""
+        obs = [_obs("TBIL", 102)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 3
+
+    def test_bili_101_score_2(self, rulepack):
+        """TBIL=101 μmol/L → <102 → score 2."""
+        obs = [_obs("TBIL", 101)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 2
+
+    def test_bili_204_score_4(self, rulepack):
+        """TBIL=204 μmol/L → ≥204 → score 4 (strict < boundary)."""
+        obs = [_obs("TBIL", 204)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 4
+
+    def test_bili_203_score_3(self, rulepack):
+        """TBIL=203 μmol/L → <204 → score 3."""
+        obs = [_obs("TBIL", 203)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 3
+
+    def test_bili_205_score_4(self, rulepack):
+        """TBIL=205 μmol/L → >204 → score 4."""
+        obs = [_obs("TBIL", 205)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        comp = [c for c in r.components if c.name == "liver"][0]
+        assert comp.score_points == 4
+
+
+class TestClassicSOFACardiovascular:
+    """经典 SOFA 心血管分项边界测试。
+
+    来源: Vincent JL et al. 1996, Table 1.
+    经典 SOFA 使用单一剂量阈值（不分 NE/Epi）。
+    dose=0→0, dose<0.1→1, dose<0.2→2, dose<0.5→3, dose≥0.5→4
+    无血管活性药时默认 score=0（不是 missing）。
+    """
+
+    def test_no_pressors_score_0(self, rulepack):
+        """无血管活性药 → score 0（不是 missing）。"""
+        obs = [
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("CREA", 80),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cv = [c for c in r.components if c.name == "cardiovascular"][0]
+        assert cv.score_points == 0
+
+    def test_dose_0_05_score_1(self, rulepack):
+        """dose=0.05 → <0.1 → score 1."""
+        obs = [_obs("vasopressor_dose", 0.05)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cv = [c for c in r.components if c.name == "cardiovascular"][0]
+        assert cv.score_points == 1
+
+    def test_dose_0_1_score_2(self, rulepack):
+        """dose=0.1 → ≥0.1, <0.2 → score 2."""
+        obs = [_obs("vasopressor_dose", 0.1)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cv = [c for c in r.components if c.name == "cardiovascular"][0]
+        assert cv.score_points == 2
+
+    def test_dose_0_2_score_3(self, rulepack):
+        """dose=0.2 → ≥0.2, <0.5 → score 3."""
+        obs = [_obs("vasopressor_dose", 0.2)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cv = [c for c in r.components if c.name == "cardiovascular"][0]
+        assert cv.score_points == 3
+
+    def test_dose_0_5_score_4(self, rulepack):
+        """dose=0.5 → ≥0.5 → score 4."""
+        obs = [_obs("vasopressor_dose", 0.5)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cv = [c for c in r.components if c.name == "cardiovascular"][0]
+        assert cv.score_points == 4
+
+
+class TestClassicSOFACNS:
+    """经典 SOFA 中枢神经系统（GCS）分项边界测试。
+
+    来源: Vincent JL et al. 1996, Table 1.
+    GCS 阈值: 15→0, 13-14→1, 10-12→2, 6-9→3, <6→4
+    """
+
+    def test_gcs_15_score_0(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 15)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 0
+
+    def test_gcs_14_score_1(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 14)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 1
+
+    def test_gcs_13_score_1(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 13)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 1
+
+    def test_gcs_12_score_2(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 12)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 2
+
+    def test_gcs_10_score_2(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 10)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 2
+
+    def test_gcs_9_score_3(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 9)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 3
+
+    def test_gcs_6_score_3(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 6)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 3
+
+    def test_gcs_5_score_4(self, rulepack):
+        obs = [_obs("param_score_gcs_obs", 5)]
+        calc = SOFACalculator(rulepack=rulepack)
+        r = calc.calculate(obs, evaluation_time=BASE, window_spec=_make_spec())
+        cns = [c for c in r.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 4

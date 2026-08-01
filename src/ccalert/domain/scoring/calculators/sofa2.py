@@ -14,7 +14,7 @@ from datetime import datetime
 
 from ...enums import ObservationCategory
 from ...observation import Observation
-from ..missing_policy import MissingDataPolicy, MissingDataPolicyConfig
+from ..missing_policy import MissingDataPolicy, MissingDataPolicyConfig, apply_policy
 from ..organ_support import (
     CeilingOfTreatmentContext,
     CirculatorySupportType,
@@ -94,6 +94,8 @@ class SOFA2Calculator:
         patient_weight_kg: float | None = None,
         missing_policy: MissingDataPolicy | str = MissingDataPolicy.STRICT_PARTIAL,
         is_day1: bool = True,
+        locf_components: dict[str, ScoreComponent] | None = None,
+        locf_source_times: dict[str, datetime] | None = None,
     ) -> ScoreResult:
         if evaluation_time.tzinfo is None:
             raise ValueError("evaluation_time 必须为 timezone-aware")
@@ -252,38 +254,18 @@ class SOFA2Calculator:
             components.append(make_missing_component("cardiovascular"))
             missing_items.append("cardiovascular")
 
-        # Missing Data Policy Processing
-        final_components: list[ScoreComponent] = []
-        for comp in components:
-            if comp.is_missing and policy_config.policy == MissingDataPolicy.OFFICIAL_DAY1_NORMAL_IMPUTATION:
-                # Normal value imputation as 0
-                imputed_comp = comp.model_copy(
-                    update={
-                        "score_points": 0.0,
-                        "is_missing": False,
-                        "data_quality_flags": ["imputed_normal_zero"],
-                    }
-                )
-                final_components.append(imputed_comp)
-            else:
-                final_components.append(comp)
+        # Missing Data Policy Processing — delegated to shared policy module
+        final_components, total_score, result_status = apply_policy(
+            policy_config.policy,
+            components,
+            missing_items,
+            day_number=policy_config.day_number,
+            locf_components=locf_components,
+            locf_source_times=locf_source_times,
+        )
 
         present_components = [c for c in final_components if not c.is_missing]
         completeness = len(present_components) / 6.0
-
-        if policy_config.policy == MissingDataPolicy.COMPLETE_CASE and missing_items:
-            total_score = None
-            result_status = "insufficient"
-        elif policy_config.policy == MissingDataPolicy.STRICT_PARTIAL and missing_items:
-            total_score = None
-            result_status = "partial"
-        else:
-            total_score = sum(c.score_points for c in present_components) if present_components else 0.0
-            result_status = (
-                "complete"
-                if not missing_items or policy_config.policy == MissingDataPolicy.OFFICIAL_DAY1_NORMAL_IMPUTATION
-                else "partial"
-            )
 
         return ScoreResult(
             score_name=self.score_name,
