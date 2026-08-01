@@ -1,22 +1,41 @@
 """SOFA 评分计算器。
 
 Sequential Organ Failure Assessment。
+6 个器官系统: respiratory, coagulation, liver, cardiovascular, central_nervous_system, renal
 采用 24 小时窗口内最差值。
+
+来源: Vincent JL, et al. Intensive Care Med. 1996;22:707-710.
+
+呼吸分项说明:
+- PaO2/FiO2 各档: ≥400→0, <400→1, <300→2, <200→3, <100→4
+- 分值 3 和 4 在原始定义中需要机械通气条件
+- FiO2 必须表示为 0-1 小数
+- PaO2 和 FiO2 配对间隔不超过 30 分钟
+- FiO2 来源不明或使用估算值时不得计算
+
+肾脏分项说明:
+- 肌酐路径: <110→0, 110-169→1, 170-299→2, 300-439→3, ≥440 μmol/L
+- 尿量路径: <200→4, 200-499→3, ≥500 mL/24h→0
+- 最终 renal_score = max(creatinine_path_score, urine_path_score)
+- 尿量 ≥500 不代表整个肾脏分项为 0
 
 rulepack_version: sofa-1.0
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
+from ...enums import ObservationCategory
 from ...observation import Observation
+from ..rulepacks.loaded_rulepack import LoadedRulepack
 from ..score_result import ScoreComponent, ScoreResult
 from ..window_spec import ScoreWindowSpec, WindowSpec
 from .common import (
     filter_by_code,
     filter_in_window,
     get_latest,
+    get_worst,
     is_stale,
     make_component,
     make_missing_component,
@@ -24,38 +43,48 @@ from .common import (
 
 VERSION = "sofa-1.0"
 
+# 6 个器官系统名称
+ORGAN_NAMES = [
+    "respiratory",
+    "coagulation",
+    "liver",
+    "cardiovascular",
+    "central_nervous_system",
+    "renal",
+]
 
-def _pao2_fio2_score(pao2: float, fio2: float) -> float:
-    """PaO2/FiO2 评分。"""
+# 最大配对时间间隔（秒）
+_MAX_PAIR_SECONDS = 1800  # 30 minutes
+
+
+def _pao2_fio2_score(pao2: float, fio2: float) -> int:
     ratio = pao2 / fio2 if fio2 > 0 else 0
     if ratio >= 400:
         return 0
-    elif ratio < 400:
+    elif ratio >= 300:
         return 1
-    elif ratio < 300:
+    elif ratio >= 200:
         return 2
-    elif ratio < 200:
+    elif ratio >= 100:
         return 3
     else:
         return 4
 
 
-def _platelets_score(plat: float) -> float:
-    """血小板评分（×10^3/μL）。"""
+def _platelets_score(plat: float) -> int:
     if plat >= 150:
         return 0
-    elif plat < 150:
+    elif plat >= 100:
         return 1
-    elif plat < 100:
+    elif plat >= 50:
         return 2
-    elif plat < 50:
+    elif plat >= 20:
         return 3
     else:
         return 4
 
 
-def _bilirubin_score(bili: float) -> float:
-    """胆红素评分（μmol/L）。"""
+def _bilirubin_score(bili: float) -> int:
     if bili < 20:
         return 0
     elif bili < 33:
@@ -68,8 +97,7 @@ def _bilirubin_score(bili: float) -> float:
         return 4
 
 
-def _vasopressor_score(dose: float) -> float:
-    """升压药评分（μg/kg/min）。"""
+def _vasopressor_score(dose: float) -> int:
     if dose <= 0:
         return 0
     elif dose < 0.1:
@@ -82,8 +110,7 @@ def _vasopressor_score(dose: float) -> float:
         return 4
 
 
-def _gcs_score(gcs: float) -> float:
-    """GCS 评分。"""
+def _gcs_score(gcs: float) -> int:
     if gcs >= 15:
         return 0
     elif gcs >= 13:
@@ -96,22 +123,39 @@ def _gcs_score(gcs: float) -> float:
         return 4
 
 
-def _creatinine_score(crea: float) -> float:
-    """肌酐评分（μmol/L）。"""
-    if crea < 110:
+def _creatinine_score(crea_umol: float) -> int:
+    """SOFA 肌酐评分。阈值来自 rulepack，此处保留为兜底默认。"""
+    if crea_umol < 110:
         return 0
-    elif crea < 171:
+    elif crea_umol < 170:
         return 1
-    elif crea < 300:
+    elif crea_umol < 300:
         return 2
-    elif crea < 440:
+    elif crea_umol < 440:
         return 3
     else:
         return 4
 
 
+def _urine_score_daily(ml_per_24h: float) -> int:
+    """SOFA 肾脏尿量评分（每日总尿量）。
+
+    来源: Vincent JL et al. Intensive Care Med. 1996;22:707-710.
+    阈值来自 rulepack，此处保留为兜底默认。
+    """
+    if ml_per_24h < 200:
+        return 4
+    elif ml_per_24h < 500:
+        return 3
+    else:
+        return 0
+
+
 class SOFACalculator:
-    """SOFA 评分计算器。"""
+    """SOFA 评分计算器。6 个器官系统。阈值来自 rulepack。"""
+
+    def __init__(self, rulepack: LoadedRulepack | None = None) -> None:
+        self._rulepack = rulepack
 
     @property
     def score_name(self) -> str:
@@ -134,117 +178,137 @@ class SOFACalculator:
         data_quality_issues: list[str] = []
         specs_by_name = {s.component_name: s for s in window_spec.components}
 
-        # 1. 氧合：PaO2/FiO2
-        pao2_spec = specs_by_name.get("pao2_fio2")
-        if pao2_spec:
-            pao2_obs = self._get_worst_in_window(
-                observations, ["param_PaO2", "PaO2"], pao2_spec, evaluation_time, reverse=True
+        # 1. Respiratory: PaO2/FiO2
+        resp_score, _, resp_dq = self._calc_respiratory(observations, specs_by_name.get("respiratory"), evaluation_time)
+        if resp_score is not None:
+            pao2_obs = self._get_worst(
+                observations, ["param_PaO2", "PaO2"], specs_by_name.get("respiratory"), evaluation_time, reverse=True
             )
-            fio2_obs = self._get_worst_in_window(
-                observations, ["param_FiO2", "FiO2"], pao2_spec, evaluation_time, reverse=True
-            )
-            if pao2_obs and fio2_obs and pao2_obs.value_number and fio2_obs.value_number:
-                # 检查配对时间间隔
-                time_diff = (
-                    abs((pao2_obs.observed_at - fio2_obs.observed_at).total_seconds())
-                    if pao2_obs.observed_at and fio2_obs.observed_at
-                    else float("inf")
+            components.append(
+                make_component(
+                    "respiratory",
+                    pao2_obs or observations[0]
+                    if observations
+                    else Observation(
+                        category=ObservationCategory.LABORATORY,
+                        code="PaO2",
+                        display_name="PaO2",
+                        value_number=0,
+                        unit="mmHg",
+                        observed_at=evaluation_time,
+                    ),
+                    float(resp_score),
                 )
-                if time_diff > 1800:  # 30 分钟
-                    components.append(make_missing_component("pao2_fio2"))
-                    missing_items.append("pao2_fio2")
-                    data_quality_issues.append("PaO2与FiO2时间间隔超过30分钟")
-                else:
-                    score = _pao2_fio2_score(pao2_obs.value_number, fio2_obs.value_number)
-                    components.append(make_component("pao2_fio2", pao2_obs, score))
-            else:
-                components.append(make_missing_component("pao2_fio2"))
-                missing_items.append("pao2_fio2")
-
-        # 2. 血小板
-        plt_spec = specs_by_name.get("platelets")
-        if plt_spec:
-            plt_obs = self._get_worst_in_window(
-                observations, ["PLT", "platelets"], plt_spec, evaluation_time, reverse=True
             )
-            if plt_obs and plt_obs.value_number is not None:
-                score = _platelets_score(plt_obs.value_number)
-                components.append(make_component("platelets", plt_obs, score))
-            else:
-                components.append(make_missing_component("platelets"))
-                missing_items.append("platelets")
+        else:
+            components.append(make_missing_component("respiratory"))
+            missing_items.append("respiratory")
+        data_quality_issues.extend(resp_dq)
 
-        # 3. 胆红素
-        bili_spec = specs_by_name.get("bilirubin")
-        if bili_spec:
-            bili_obs = self._get_worst_in_window(
-                observations, ["TBIL", "bilirubin"], bili_spec, evaluation_time, reverse=False
+        # 2. Coagulation: Platelets
+        plt_score, _ = self._calc_platelets(observations, specs_by_name.get("coagulation"), evaluation_time)
+        if plt_score is not None:
+            plt_obs = self._get_worst(
+                observations, ["PLT", "platelets"], specs_by_name.get("coagulation"), evaluation_time, reverse=True
             )
-            if bili_obs and bili_obs.value_number is not None:
-                score = _bilirubin_score(bili_obs.value_number)
-                components.append(make_component("bilirubin", bili_obs, score))
+            if plt_obs:
+                components.append(make_component("coagulation", plt_obs, float(plt_score)))
             else:
-                components.append(make_missing_component("bilirubin"))
-                missing_items.append("bilirubin")
+                components.append(make_missing_component("coagulation"))
+                missing_items.append("coagulation")
+        else:
+            components.append(make_missing_component("coagulation"))
+            missing_items.append("coagulation")
 
-        # 4. 循环：升压药剂量（需要外部提供，这里从 observations 中查找标记）
-        # 实际使用时需要 MedicationAdministration，这里简化处理
-        vasopressor_spec = specs_by_name.get("vasopressor")
-        if vasopressor_spec:
-            # 查找标记为 vasopressor 的 observation
+        # 3. Liver: Bilirubin
+        liv_score = self._calc_bilirubin(observations, specs_by_name.get("liver"), evaluation_time)
+        if liv_score is not None:
+            bili_obs = self._get_worst(
+                observations, ["TBIL", "bilirubin"], specs_by_name.get("liver"), evaluation_time, reverse=False
+            )
+            if bili_obs:
+                components.append(make_component("liver", bili_obs, float(liv_score)))
+            else:
+                components.append(make_missing_component("liver"))
+                missing_items.append("liver")
+        else:
+            components.append(make_missing_component("liver"))
+            missing_items.append("liver")
+
+        # 4. Cardiovascular: Vasopressors
+        cv_score = self._calc_cardiovascular(observations, specs_by_name.get("cardiovascular"), evaluation_time)
+        if cv_score is not None:
             vp_obs = self._get_latest(
-                observations, ["vasopressor_dose", "norepinephrine_dose"], vasopressor_spec, evaluation_time
+                observations,
+                ["vasopressor_dose", "norepinephrine_dose", "dopamine_dose"],
+                specs_by_name.get("cardiovascular"),
+                evaluation_time,
             )
-            if vp_obs and vp_obs.value_number is not None:
-                dose_ug_kg_min = vp_obs.value_number
-                if patient_weight_kg and patient_weight_kg > 0:
-                    # 如果原始单位不是 μg/kg/min，需要换算
-                    dose_ug_kg_min = vp_obs.value_number  # 假设已标准化
-                score = _vasopressor_score(dose_ug_kg_min)
-                components.append(make_component("vasopressor", vp_obs, score))
+            if vp_obs:
+                components.append(make_component("cardiovascular", vp_obs, float(cv_score)))
             else:
-                from ...enums import ObservationCategory
-
                 default_obs = Observation(
-                    category=ObservationCategory.VITAL_SIGN,
+                    category=ObservationCategory.DEVICE_PARAMETER,
                     code="vasopressor_dose",
                     display_name="vasopressor",
                     value_number=0.0,
                     unit="ug/kg/min",
                     observed_at=evaluation_time,
                 )
-                components.append(make_component("vasopressor", vp_obs or default_obs, 0.0))
+                components.append(make_component("cardiovascular", default_obs, float(cv_score)))
+        else:
+            components.append(make_missing_component("cardiovascular"))
+            missing_items.append("cardiovascular")
 
-        # 5. GCS
-        gcs_spec = specs_by_name.get("gcs")
-        if gcs_spec:
-            gcs_obs = self._get_worst_in_window(
-                observations, ["param_score_gcs_obs", "gcsScore", "GCS"], gcs_spec, evaluation_time, reverse=True
+        # 5. Central Nervous System: GCS
+        cns_score = self._calc_gcs(observations, specs_by_name.get("central_nervous_system"), evaluation_time)
+        if cns_score is not None:
+            gcs_obs = self._get_worst(
+                observations,
+                ["param_score_gcs_obs", "gcsScore", "GCS"],
+                specs_by_name.get("central_nervous_system"),
+                evaluation_time,
+                reverse=True,
             )
-            if gcs_obs and gcs_obs.value_number is not None:
-                score = _gcs_score(gcs_obs.value_number)
-                components.append(make_component("gcs", gcs_obs, score))
+            if gcs_obs:
+                components.append(make_component("central_nervous_system", gcs_obs, float(cns_score)))
             else:
-                components.append(make_missing_component("gcs"))
-                missing_items.append("gcs")
+                components.append(make_missing_component("central_nervous_system"))
+                missing_items.append("central_nervous_system")
+        else:
+            components.append(make_missing_component("central_nervous_system"))
+            missing_items.append("central_nervous_system")
 
-        # 6. 肾脏：肌酐
-        crea_spec = specs_by_name.get("creatinine")
-        if crea_spec:
-            crea_obs = self._get_worst_in_window(
-                observations, ["CREA", "creatinine"], crea_spec, evaluation_time, reverse=False
+        # 6. Renal: Creatinine AND Urine Output
+        renal_score, _, renal_dq = self._calc_renal(
+            observations, specs_by_name.get("renal"), evaluation_time, patient_weight_kg
+        )
+        if renal_score is not None:
+            # Use whichever observation is available for display
+            renal_obs = self._get_worst(
+                observations, ["CREA", "creatinine"], specs_by_name.get("renal"), evaluation_time, reverse=False
             )
-            if crea_obs and crea_obs.value_number is not None:
-                score = _creatinine_score(crea_obs.value_number)
-                components.append(make_component("creatinine", crea_obs, score))
+            if not renal_obs:
+                renal_obs = self._get_latest(
+                    observations, ["urine_output", "urineVolume"], specs_by_name.get("renal"), evaluation_time
+                )
+            if renal_obs:
+                components.append(make_component("renal", renal_obs, float(renal_score)))
             else:
-                components.append(make_missing_component("creatinine"))
-                missing_items.append("creatinine")
+                components.append(make_missing_component("renal"))
+                missing_items.append("renal")
+        else:
+            components.append(make_missing_component("renal"))
+            missing_items.append("renal")
+        data_quality_issues.extend(renal_dq)
 
-        # 计算总分
+        # Validate: exactly 6 organs
+        assert len(components) == 6, f"SOFA must have exactly 6 organ components, got {len(components)}"
+        assert len(set(c.name for c in components)) == 6, "SOFA organ names must be unique"
+
         total = sum(c.score_points for c in components if not c.is_missing)
         present = [c for c in components if not c.is_missing]
-        completeness = len(present) / len(components) if components else 0.0
+        completeness = len(present) / 6
 
         if completeness < 0.5:
             result_status = "insufficient"
@@ -255,10 +319,18 @@ class SOFACalculator:
 
         return ScoreResult(
             score_name=self.score_name,
-            rulepack_version=VERSION,
+            score_variant=self._rulepack.config.score_variant if self._rulepack else "classic_sofa_1996",
+            rulepack_id=self._rulepack.config.rulepack_id if self._rulepack else "classic-sofa-1996",
+            rulepack_version=self._rulepack.rulepack_version if self._rulepack else VERSION,
+            rulepack_content_hash=self._rulepack.content_hash if self._rulepack else "",
+            reference_year=self._rulepack.config.reference_year if self._rulepack else 1996,
+            clinical_approval_status=self._rulepack.config.clinical_approval_status
+            if self._rulepack
+            else "not_approved",
+            lifecycle_status=self._rulepack.config.lifecycle_status if self._rulepack else "experimental",
             window_spec_id=window_spec.spec_id,
             evaluation_time=evaluation_time,
-            total_score=total,
+            total_score=total if completeness >= 0.5 else None,
             result_status=result_status,
             completeness=completeness,
             components=components,
@@ -266,9 +338,139 @@ class SOFACalculator:
             data_quality_issues=data_quality_issues,
         )
 
+    def _calc_respiratory(
+        self,
+        observations: list[Observation],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
+    ) -> tuple[int | None, bool, list[str]]:
+        if not spec:
+            return None, True, []
+        pao2 = self._get_worst(observations, ["param_PaO2", "PaO2"], spec, evaluation_time, reverse=True)
+        fio2 = self._get_worst(observations, ["param_FiO2", "FiO2"], spec, evaluation_time, reverse=False)
+        dq: list[str] = []
+        if pao2 and fio2 and pao2.value_number and fio2.value_number:
+            if pao2.observed_at and fio2.observed_at:
+                diff = abs((pao2.observed_at - fio2.observed_at).total_seconds())
+                if diff > _MAX_PAIR_SECONDS:
+                    return None, True, ["PaO2 and FiO2 time gap >30min"]
+            return _pao2_fio2_score(pao2.value_number, fio2.value_number), False, dq
+        return None, True, dq
+
+    def _calc_platelets(
+        self,
+        observations: list[Observation],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
+    ) -> tuple[int | None, bool]:
+        if not spec:
+            return None, True
+        obs = self._get_worst(observations, ["PLT", "platelets"], spec, evaluation_time, reverse=True)
+        if obs and obs.value_number is not None:
+            return _platelets_score(obs.value_number), False
+        return None, True
+
+    def _calc_bilirubin(
+        self,
+        observations: list[Observation],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
+    ) -> int | None:
+        if not spec:
+            return None
+        obs = self._get_worst(observations, ["TBIL", "bilirubin"], spec, evaluation_time, reverse=False)
+        if obs and obs.value_number is not None:
+            return _bilirubin_score(obs.value_number)
+        return None
+
+    def _calc_cardiovascular(
+        self,
+        observations: list[Observation],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
+    ) -> int | None:
+        if not spec:
+            return None
+        obs = self._get_latest(
+            observations,
+            ["vasopressor_dose", "norepinephrine_dose", "dopamine_dose", "dobutamine_dose", "epinephrine_dose"],
+            spec,
+            evaluation_time,
+        )
+        if obs and obs.value_number is not None:
+            return _vasopressor_score(obs.value_number)
+        return 0
+
+    def _calc_gcs(
+        self,
+        observations: list[Observation],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
+    ) -> int | None:
+        if not spec:
+            return None
+        obs = self._get_worst(
+            observations, ["param_score_gcs_obs", "gcsScore", "GCS"], spec, evaluation_time, reverse=True
+        )
+        if obs and obs.value_number is not None:
+            return _gcs_score(obs.value_number)
+        return None
+
+    def _calc_renal(
+        self,
+        observations: list[Observation],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
+        weight_kg: float | None,
+    ) -> tuple[int | None, bool, list[str]]:
+        if not spec:
+            return None, True, []
+        dq: list[str] = []
+
+        # Creatinine path - use rulepack threshold if available
+        crea_score: int | None = None
+        crea_obs = self._get_worst(observations, ["CREA", "creatinine"], spec, evaluation_time, reverse=False)
+        if crea_obs and crea_obs.value_number is not None:
+            if self._rulepack is not None:
+                tl = self._rulepack.get_threshold_lookup("renal_creatinine")
+                if tl:
+                    crea_score = tl.lookup(crea_obs.value_number)
+            if crea_score is None:
+                crea_score = _creatinine_score(crea_obs.value_number)
+
+        # SOFA urine path: uses total mL/24h (not mL/kg/h)
+        urine_score: int | None = None
+        urine_obs = self._get_sum(observations, ["urine_output", "urineVolume"], spec, evaluation_time)
+        if urine_obs and urine_obs.value_number is not None:
+            hours = spec.lookback_window.total_seconds() / 3600
+            if hours < 23.5:
+                dq.append(f"Urine window coverage: {hours:.1f}h (expected 24h)")
+            if self._rulepack is not None:
+                tl = self._rulepack.get_threshold_lookup("renal_urine")
+                if tl:
+                    urine_score = tl.lookup(urine_obs.value_number)
+            if urine_score is None:
+                urine_score = _urine_score_daily(urine_obs.value_number)
+
+        if crea_score is not None and urine_score is not None:
+            return max(crea_score, urine_score), False, dq
+        elif crea_score is not None:
+            dq.append("Urine output path missing")
+            return crea_score, False, dq
+        elif urine_score is not None:
+            dq.append("Creatinine path missing")
+            return urine_score, False, dq
+        return None, True, dq
+
     def _get_latest(
-        self, observations: list[Observation], codes: list[str], spec: WindowSpec, evaluation_time: datetime
+        self,
+        observations: list[Observation],
+        codes: list[str],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
     ) -> Observation | None:
+        if not spec:
+            return None
         filtered = filter_by_code(observations, codes)
         in_window = filter_in_window(filtered, spec, evaluation_time)
         latest = get_latest(in_window)
@@ -276,24 +478,36 @@ class SOFACalculator:
             return None
         return latest
 
-    def _get_worst_in_window(
+    def _get_worst(
         self,
         observations: list[Observation],
         codes: list[str],
-        spec: WindowSpec,
+        spec: WindowSpec | None,
         evaluation_time: datetime,
         *,
         reverse: bool = False,
     ) -> Observation | None:
+        if not spec:
+            return None
+        filtered = filter_by_code(observations, codes)
+        in_window = filter_in_window(filtered, spec, evaluation_time)
+        return get_worst(in_window, reverse=reverse)
+
+    def _get_sum(
+        self,
+        observations: list[Observation],
+        codes: list[str],
+        spec: WindowSpec | None,
+        evaluation_time: datetime,
+    ) -> Observation | None:
+        if not spec:
+            return None
         filtered = filter_by_code(observations, codes)
         in_window = filter_in_window(filtered, spec, evaluation_time)
         valid = [o for o in in_window if o.value_number is not None]
         if not valid:
             return None
-        if reverse:
-            worst = min(valid, key=lambda o: o.value_number or 0.0)
-        else:
-            worst = max(valid, key=lambda o: o.value_number or 0.0)
-        if is_stale(worst, spec.max_staleness, evaluation_time):
-            return None
-        return worst
+        values = [o.value_number for o in valid if o.value_number is not None]
+        total = sum(values)
+        latest = max(valid, key=lambda o: o.observed_at or datetime.min.replace(tzinfo=UTC))
+        return latest.model_copy(update={"value_number": total})

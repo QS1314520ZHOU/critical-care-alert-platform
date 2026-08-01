@@ -27,6 +27,7 @@ class ScoreComponent(BaseModel):
     unit_source: str = ""  # reported, configured
     conversion_rule_id: str = ""
     data_quality: DataQuality = DataQuality.VALID
+    data_quality_flags: list[str] = []
 
     @field_validator("observed_at")
     @classmethod
@@ -37,12 +38,25 @@ class ScoreComponent(BaseModel):
 
 
 class ScoreResult(BaseModel):
-    """评分结果。"""
+    """评分结果。版本化，不可变。"""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    # 核心标识
     score_name: str
+    score_variant: str = ""  # ScoreVariant 值
+    rulepack_id: str = ""
     rulepack_version: str
+    rulepack_content_hash: str = ""  # 完整 SHA-256 (64字符)
+
+    # 规则来源
+    reference_year: int = 0
+    clinical_approval_status: str = "not_approved"
+    lifecycle_status: str = "experimental"
+    source_provenance: str = ""  # 来源追溯
+    algorithm_provenance: str = ""  # 算法追溯
+
+    # 评估
     window_spec_id: str
     evaluation_time: datetime
     total_score: float | None = None
@@ -51,9 +65,14 @@ class ScoreResult(BaseModel):
     components: list[ScoreComponent]
     missing_items: list[str] = []
     data_quality_issues: list[str] = []
+    missing_data_policy_id: str = ""
+    missing_data_policy_hash: str = ""
+
+    # 元数据
     schema_version: str = "1.0"
-    is_estimated: bool = False  # FiO2 等是否为估算值
-    confidence: str = "high"  # high, medium, low
+    content_hash: str = ""  # deprecated alias for rulepack_content_hash
+    is_estimated: bool = False
+    confidence: str = "high"
 
     @field_validator("evaluation_time")
     @classmethod
@@ -74,4 +93,11 @@ class ScoreResult(BaseModel):
     def _valid_status(cls, v: str) -> str:
         if v not in {"complete", "partial", "insufficient"}:
             raise ValueError("result_status 必须是 complete/partial/insufficient")
+        return v
+
+    @field_validator("score_variant")
+    @classmethod
+    def _non_empty_variant(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("score_variant 不能为空")
         return v

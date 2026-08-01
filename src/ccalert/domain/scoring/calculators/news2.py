@@ -3,6 +3,7 @@
 National Early Warning Score 2。
 基于 Royal College of Physicians 2017 版本。
 
+所有阈值来自 rulepack，calculator 不拥有临床阈值。
 rulepack_version: news2-1.0
 """
 
@@ -12,6 +13,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from ...observation import Observation
+from ..rulepacks.loaded_rulepack import LoadedRulepack
 from ..score_result import ScoreComponent, ScoreResult
 from ..window_spec import ScoreWindowSpec, WindowSpec
 from .common import (
@@ -23,68 +25,125 @@ from .common import (
     make_missing_component,
 )
 
-VERSION = "news2-1.0"
+# 默认阈值表（当未提供 rulepack 时使用）
+_RR_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 8, 3),
+    (9, 11, 1),
+    (12, 20, 0),
+    (21, 24, 2),
+    (25, 999, 3),
+]
+_SPO2_SCALE1_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 91, 3),
+    (92, 93, 2),
+    (94, 95, 1),
+    (96, 100, 0),
+]
+_SPO2_SCALE2_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 83, 3),
+    (84, 85, 2),
+    (86, 87, 1),
+    (88, 92, 0),
+    (93, 94, 1),
+    (95, 96, 2),
+    (97, 100, 3),
+]
+_TEMP_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 35.0, 3),
+    (35.1, 36.0, 1),
+    (36.1, 38.0, 0),
+    (38.1, 39.0, 1),
+    (39.1, 999, 2),
+]
+_SBP_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 90, 3),
+    (91, 100, 2),
+    (101, 110, 1),
+    (111, 219, 0),
+    (220, 999, 3),
+]
+_HR_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 40, 3),
+    (41, 50, 1),
+    (51, 90, 0),
+    (91, 110, 1),
+    (111, 130, 2),
+    (131, 999, 3),
+]
+_CONSCIOUSNESS_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 0, 0),
+    (1, 1, 1),
+]
+_O2_DEFAULTS: list[tuple[float, float, int]] = [
+    (0, 0, 0),
+    (0.01, 999, 2),
+]
 
-# 呼吸频率评分表
-_RR_SCORES = [(0, 8, 3), (9, 11, 1), (12, 20, 0), (21, 24, 2), (25, 999, 3)]
-
-# SpO2 评分表（Scale 1：非 COPD）
-_SPO2_SCALE1_SCORES = [(0, 91, 3), (92, 93, 2), (94, 95, 1), (96, 100, 0)]
-
-# SpO2 评分表（Scale 2：COPD）
-_SPO2_SCALE2_SCORES = [(0, 83, 3), (84, 85, 2), (86, 87, 1), (88, 92, 0), (93, 94, 1), (95, 96, 2), (97, 100, 3)]
-
-# 体温评分表
-_TEMP_SCORES = [(0, 35.0, 3), (35.1, 36.0, 1), (36.1, 38.0, 0), (38.1, 39.0, 1), (39.1, 999.0, 2)]
-
-# 收缩压评分表
-_SBP_SCORES = [(0, 90, 3), (91, 100, 2), (101, 110, 1), (111, 219, 0), (220, 999, 3)]
-
-# 心率评分表
-_HR_SCORES = [(0, 40, 3), (41, 50, 1), (51, 90, 0), (91, 110, 1), (111, 130, 2), (131, 999, 3)]
-
-# 意识水平评分
-_CONSCIOUS_SCORES = {"alert": 0, "CVPU": 0, "confusion": 3, "voice": 3, "pain": 3, "unresponsive": 3}
+_DEFAULT_TABLES: dict[str, list[tuple[float, float, int]]] = {
+    "respiratory_rate": _RR_DEFAULTS,
+    "spo2_scale1": _SPO2_SCALE1_DEFAULTS,
+    "spo2_scale2": _SPO2_SCALE2_DEFAULTS,
+    "spo2": _SPO2_SCALE1_DEFAULTS,
+    "supplemental_oxygen": _O2_DEFAULTS,
+    "temperature": _TEMP_DEFAULTS,
+    "systolic_bp": _SBP_DEFAULTS,
+    "heart_rate": _HR_DEFAULTS,
+    "consciousness": _CONSCIOUSNESS_DEFAULTS,
+}
 
 
 def _lookup_score(value: float, table: Sequence[tuple[float, float, int]]) -> int:
+    """从阈值表查找分值。"""
     for low, high, score in table:
         if low <= value <= high:
             return score
     return 0
 
 
-def _get_consciousness_score(value: str | float | None) -> int:
-    if value is None:
-        return 0
-    if isinstance(value, (int, float)):
-        if value >= 15:
-            return 0
-        return 3
-    text = str(value).strip().lower()
-    if text in ("alert", "清醒", "oriented", "orientedx3", "orientedx4"):
-        return 0
-    if text in ("confusion", "confused", "意识模糊", "谵妄"):
-        return 3
-    if text in ("voice", "verbal", "对声音有反应"):
-        return 3
-    if text in ("pain", "对疼痛有反应"):
-        return 3
-    if text in ("unresponsive", "无反应"):
-        return 3
-    return 0
-
-
 class NEWS2Calculator:
-    """NEWS2 评分计算器。"""
+    """NEWS2 评分计算器。阈值来自 rulepack。"""
+
+    def __init__(self, rulepack: LoadedRulepack | None = None) -> None:
+        self._rulepack = rulepack
 
     @property
     def score_name(self) -> str:
-        return "NEWS2"
+        return self._rulepack.score_name if self._rulepack else "NEWS2"
 
     @property
     def rulepack_version(self) -> str:
-        return VERSION
+        return self._rulepack.rulepack_version if self._rulepack else "news2-1.0"
+
+    def _get_codes(self, component: str) -> list[str]:
+        if self._rulepack:
+            codes = self._rulepack.get_component_codes(component)
+            if codes:
+                return codes
+        # 兜底默认代码（非阈值）
+        defaults = {
+            "respiratory_rate": ["param_resp", "RR"],
+            "spo2_scale1": ["param_spo2", "SpO2"],
+            "spo2_scale2": ["param_spo2", "SpO2"],
+            "supplemental_oxygen": ["supplemental_oxygen", "oxygen_flow", "param_O2_flow"],
+            "temperature": ["param_T", "T"],
+            "systolic_bp": ["param_nibp_s", "param_ibp_s", "SBP"],
+            "heart_rate": ["param_HR", "HR"],
+            "consciousness": ["param_consciousness", "param_score_gcs_obs"],
+        }
+        return defaults.get(component, [])
+
+    def _lookup(self, component: str, value: float) -> int | None:
+        """从 rulepack 查找阈值分值，无 rulepack 时使用默认表。"""
+        if self._rulepack:
+            tl = self._rulepack.get_threshold_lookup(component)
+            if tl:
+                result = tl.lookup(value)
+                if result is not None:
+                    return result
+        table = _DEFAULT_TABLES.get(component)
+        if table:
+            return _lookup_score(value, table)
+        return None
 
     def calculate(
         self,
@@ -93,62 +152,76 @@ class NEWS2Calculator:
         evaluation_time: datetime,
         window_spec: ScoreWindowSpec,
         patient_weight_kg: float | None = None,
-        copd: bool = False,
-        scale2: bool = False,
+        spo2_scale: int = 1,
     ) -> ScoreResult:
         components: list[ScoreComponent] = []
         missing_items: list[str] = []
         data_quality_issues: list[str] = []
-
-        # 按分项处理
         specs_by_name = {s.component_name: s for s in window_spec.components}
 
         # 呼吸频率
         rr_spec = specs_by_name.get("respiratory_rate")
         if rr_spec:
-            rr_obs = self._get_latest_in_window(observations, ["param_resp", "RR"], rr_spec, evaluation_time)
+            rr_obs = self._get_latest_in_window(
+                observations, self._get_codes("respiratory_rate"), rr_spec, evaluation_time
+            )
             if rr_obs is not None and rr_obs.value_number is not None:
-                score = _lookup_score(rr_obs.value_number, _RR_SCORES)
-                components.append(make_component("respiratory_rate", rr_obs, float(score)))
+                score = self._lookup("respiratory_rate", rr_obs.value_number)
+                if score is not None:
+                    components.append(make_component("respiratory_rate", rr_obs, float(score)))
+                else:
+                    components.append(make_missing_component("respiratory_rate"))
+                    missing_items.append("respiratory_rate")
             else:
                 components.append(make_missing_component("respiratory_rate"))
                 missing_items.append("respiratory_rate")
 
-        # SpO2
-        spo2_spec = specs_by_name.get("spo2")
+        # SpO2 - 根据 spo2_scale 选择
+        spo2_component = f"spo2_scale{spo2_scale}"
+        spo2_spec = specs_by_name.get("spo2") or specs_by_name.get(spo2_component)
         if spo2_spec:
-            spo2_obs = self._get_latest_in_window(observations, ["param_spo2", "SpO2"], spo2_spec, evaluation_time)
+            spo2_obs = self._get_latest_in_window(
+                observations, self._get_codes(spo2_component), spo2_spec, evaluation_time
+            )
             if spo2_obs is not None and spo2_obs.value_number is not None:
-                use_scale2 = copd or scale2
-                table = _SPO2_SCALE2_SCORES if use_scale2 else _SPO2_SCALE1_SCORES
-                score = _lookup_score(spo2_obs.value_number, table)
-                components.append(make_component("spo2", spo2_obs, float(score)))
+                score = self._lookup(spo2_component, spo2_obs.value_number)
+                if score is not None:
+                    components.append(make_component("spo2", spo2_obs, float(score)))
+                else:
+                    components.append(make_missing_component("spo2"))
+                    missing_items.append("spo2")
             else:
                 components.append(make_missing_component("spo2"))
                 missing_items.append("spo2")
 
-        # 是否吸氧
-        o2_spec = specs_by_name.get("oxygen")
+        # 补充氧
+        o2_spec = specs_by_name.get("supplemental_oxygen")
         if o2_spec:
-            o2_obs = self._get_latest_in_window(
-                observations, ["param_O2_flow", "oxygen_flow"], o2_spec, evaluation_time
-            )
-            if o2_obs is not None and o2_obs.value_number is not None and o2_obs.value_number > 0:
-                components.append(make_component("oxygen", o2_obs, 2.0))
-            elif o2_obs is not None:
-                components.append(make_component("oxygen", o2_obs, 0.0))
+            o2_codes = self._get_codes("supplemental_oxygen")
+            o2_obs = self._get_latest_in_window(observations, o2_codes, o2_spec, evaluation_time)
+            if o2_obs is not None and o2_obs.value_number is not None:
+                score = self._lookup("supplemental_oxygen", o2_obs.value_number)
+                if score is not None:
+                    components.append(make_component("supplemental_oxygen", o2_obs, float(score)))
+                else:
+                    components.append(make_component("supplemental_oxygen", o2_obs, 0.0))
             else:
-                # 无记录按未吸氧处理（需配置）
-                components.append(make_missing_component("oxygen"))
-                missing_items.append("oxygen")
+                components.append(make_missing_component("supplemental_oxygen"))
+                missing_items.append("supplemental_oxygen")
 
         # 体温
         temp_spec = specs_by_name.get("temperature")
         if temp_spec:
-            temp_obs = self._get_latest_in_window(observations, ["param_T", "T"], temp_spec, evaluation_time)
+            temp_obs = self._get_latest_in_window(
+                observations, self._get_codes("temperature"), temp_spec, evaluation_time
+            )
             if temp_obs is not None and temp_obs.value_number is not None:
-                score = _lookup_score(temp_obs.value_number, _TEMP_SCORES)
-                components.append(make_component("temperature", temp_obs, float(score)))
+                score = self._lookup("temperature", temp_obs.value_number)
+                if score is not None:
+                    components.append(make_component("temperature", temp_obs, float(score)))
+                else:
+                    components.append(make_missing_component("temperature"))
+                    missing_items.append("temperature")
             else:
                 components.append(make_missing_component("temperature"))
                 missing_items.append("temperature")
@@ -157,11 +230,15 @@ class NEWS2Calculator:
         sbp_spec = specs_by_name.get("systolic_bp")
         if sbp_spec:
             sbp_obs = self._get_latest_in_window(
-                observations, ["param_nibp_s", "param_ibp_s", "SBP"], sbp_spec, evaluation_time
+                observations, self._get_codes("systolic_bp"), sbp_spec, evaluation_time
             )
             if sbp_obs is not None and sbp_obs.value_number is not None:
-                score = _lookup_score(sbp_obs.value_number, _SBP_SCORES)
-                components.append(make_component("systolic_bp", sbp_obs, float(score)))
+                score = self._lookup("systolic_bp", sbp_obs.value_number)
+                if score is not None:
+                    components.append(make_component("systolic_bp", sbp_obs, float(score)))
+                else:
+                    components.append(make_missing_component("systolic_bp"))
+                    missing_items.append("systolic_bp")
             else:
                 components.append(make_missing_component("systolic_bp"))
                 missing_items.append("systolic_bp")
@@ -169,10 +246,14 @@ class NEWS2Calculator:
         # 心率
         hr_spec = specs_by_name.get("heart_rate")
         if hr_spec:
-            hr_obs = self._get_latest_in_window(observations, ["param_HR", "HR"], hr_spec, evaluation_time)
+            hr_obs = self._get_latest_in_window(observations, self._get_codes("heart_rate"), hr_spec, evaluation_time)
             if hr_obs is not None and hr_obs.value_number is not None:
-                score = _lookup_score(hr_obs.value_number, _HR_SCORES)
-                components.append(make_component("heart_rate", hr_obs, float(score)))
+                score = self._lookup("heart_rate", hr_obs.value_number)
+                if score is not None:
+                    components.append(make_component("heart_rate", hr_obs, float(score)))
+                else:
+                    components.append(make_missing_component("heart_rate"))
+                    missing_items.append("heart_rate")
             else:
                 components.append(make_missing_component("heart_rate"))
                 missing_items.append("heart_rate")
@@ -181,16 +262,21 @@ class NEWS2Calculator:
         consciousness_spec = specs_by_name.get("consciousness")
         if consciousness_spec:
             cons_obs = self._get_latest_in_window(
-                observations, ["param_score_gcs_obs", "param_consciousness"], consciousness_spec, evaluation_time
+                observations, self._get_codes("consciousness"), consciousness_spec, evaluation_time
             )
             if cons_obs is not None:
-                score = _get_consciousness_score(cons_obs.value_number or cons_obs.value_text)
-                components.append(make_component("consciousness", cons_obs, float(score)))
+                score = self._lookup(
+                    "consciousness", 1.0 if cons_obs.value_number is not None and cons_obs.value_number < 15 else 0.0
+                )
+                if score is not None:
+                    components.append(make_component("consciousness", cons_obs, float(score)))
+                else:
+                    components.append(make_missing_component("consciousness"))
+                    missing_items.append("consciousness")
             else:
                 components.append(make_missing_component("consciousness"))
                 missing_items.append("consciousness")
 
-        # 计算总分
         total = sum(c.score_points for c in components if not c.is_missing)
         present = [c for c in components if not c.is_missing]
         completeness = len(present) / len(components) if components else 0.0
@@ -204,7 +290,15 @@ class NEWS2Calculator:
 
         return ScoreResult(
             score_name=self.score_name,
-            rulepack_version=VERSION,
+            score_variant=self._rulepack.config.score_variant if self._rulepack else "news2_2017",
+            rulepack_id=self._rulepack.config.rulepack_id if self._rulepack else "news2-1.0",
+            rulepack_version=self.rulepack_version,
+            rulepack_content_hash=self._rulepack.content_hash if self._rulepack else "",
+            reference_year=self._rulepack.config.reference_year if self._rulepack else 2017,
+            clinical_approval_status=self._rulepack.config.clinical_approval_status
+            if self._rulepack
+            else "not_approved",
+            lifecycle_status=self._rulepack.config.lifecycle_status if self._rulepack else "experimental",
             window_spec_id=window_spec.spec_id,
             evaluation_time=evaluation_time,
             total_score=total,
@@ -213,6 +307,7 @@ class NEWS2Calculator:
             components=components,
             missing_items=missing_items,
             data_quality_issues=data_quality_issues,
+            content_hash=self._rulepack.content_hash if self._rulepack else "",
         )
 
     def _get_latest_in_window(

@@ -16,3 +16,6 @@ venv/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local reference materials (copyrighted, not for public repo)
+local-references/

@@ -268,22 +268,306 @@ class TestGCS:
 
 
 class TestSOFA:
-    def test_sofa_requires_pao2_fio2_pair(self):
-        calc = SOFACalculator()
-        obs = [_obs("param_PaO2", 80), _obs("param_FiO2", 0.4)]
-        spec = _make_window_spec(
+    def _make_sofa_spec(self):
+        return _make_window_spec(
             "SOFA",
             [
                 WindowSpec(
-                    component_name="pao2_fio2",
+                    component_name="respiratory",
                     lookback_window=timedelta(hours=24),
                     max_staleness=timedelta(hours=4),
                     aggregation="worst",
                 ),
+                WindowSpec(
+                    component_name="coagulation",
+                    lookback_window=timedelta(hours=24),
+                    max_staleness=timedelta(hours=12),
+                    aggregation="worst",
+                ),
+                WindowSpec(
+                    component_name="liver",
+                    lookback_window=timedelta(hours=24),
+                    max_staleness=timedelta(hours=12),
+                    aggregation="worst",
+                ),
+                WindowSpec(
+                    component_name="cardiovascular",
+                    lookback_window=timedelta(hours=24),
+                    max_staleness=timedelta(hours=1),
+                    aggregation="worst",
+                ),
+                WindowSpec(
+                    component_name="central_nervous_system",
+                    lookback_window=timedelta(hours=24),
+                    max_staleness=timedelta(hours=8),
+                    aggregation="worst",
+                ),
+                WindowSpec(
+                    component_name="renal",
+                    lookback_window=timedelta(hours=24),
+                    max_staleness=timedelta(hours=12),
+                    aggregation="worst",
+                ),
             ],
         )
-        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=spec)
-        assert result.total_score is not None
+
+    def test_sofa_6_organs(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+            _obs("CREA", 80),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        assert len(result.components) == 6
+        assert result.total_score == 0
+
+    def test_sofa_respiratory_score(self):
+        calc = SOFACalculator()
+        obs = [_obs("param_PaO2", 150), _obs("param_FiO2", 0.5)]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        resp = [c for c in result.components if c.name == "respiratory"][0]
+        assert resp.score_points == 1  # 150/0.5=300 → ratio>=300 → score 1
+
+    def test_sofa_coagulation_score(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("PLT", 80),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+            _obs("CREA", 80),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        coag = [c for c in result.components if c.name == "coagulation"][0]
+        assert coag.score_points == 2
+
+    def test_sofa_liver_score(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("TBIL", 50),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("param_score_gcs_obs", 15),
+            _obs("CREA", 80),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        liv = [c for c in result.components if c.name == "liver"][0]
+        assert liv.score_points == 2
+
+    def test_sofa_cns_score(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("param_score_gcs_obs", 10),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("CREA", 80),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        cns = [c for c in result.components if c.name == "central_nervous_system"][0]
+        assert cns.score_points == 2
+
+    def test_sofa_renal_creatinine_score(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("CREA", 200),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 2
+
+    def test_sofa_renal_urine_below_200(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("urine_output", 150),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 4  # <200 mL/24h → 4
+
+    def test_sofa_renal_urine_between_200_500(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("urine_output", 350),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 3  # 200-499 mL/24h → 3
+
+    def test_sofa_renal_urine_normal(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("urine_output", 800),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 0  # ≥500 mL/24h → 0
+
+    def test_sofa_renal_both_paths_worse_wins(self):
+        calc = SOFACalculator()
+        obs = [
+            _obs("CREA", 80),  # crea → 0
+            _obs("urine_output", 150),  # urine <200 → 4
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 4  # worse of 0 and 4
+
+    def test_sofa_renal_crea1_urine_normal(self):
+        """Creatinine score 1, urine normal → 1."""
+        calc = SOFACalculator()
+        obs = [
+            _obs("CREA", 150),
+            _obs("urine_output", 800),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 1  # worse of 1 and 0
+
+    def test_sofa_renal_crea3_urine4(self):
+        """Creatinine 3, urine 4 → 4."""
+        calc = SOFACalculator()
+        obs = [
+            _obs("CREA", 400),
+            _obs("urine_output", 100),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 4
+
+    def test_sofa_renal_crea4_urine3(self):
+        """Creatinine 4, urine 3 → 4."""
+        calc = SOFACalculator()
+        obs = [
+            _obs("CREA", 500),
+            _obs("urine_output", 300),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 4
+
+    def test_sofa_renal_only_creatinine(self):
+        """Only creatinine available."""
+        calc = SOFACalculator()
+        obs = [
+            _obs("CREA", 200),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 2
+        assert any("Urine" in dq for dq in result.data_quality_issues)
+
+    def test_sofa_renal_only_urine(self):
+        """Only urine available."""
+        calc = SOFACalculator()
+        obs = [
+            _obs("urine_output", 150),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 4
+        assert any("Creatinine" in dq for dq in result.data_quality_issues)
+
+    def test_sofa_renal_both_missing(self):
+        """Both paths missing → renal missing."""
+        calc = SOFACalculator()
+        obs = [
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        assert "renal" in result.missing_items
+
+    def test_sofa_renal_weight_not_needed(self):
+        """SOFA daily urine does NOT depend on weight."""
+        calc = SOFACalculator()
+        obs = [
+            _obs("urine_output", 150),
+            _obs("param_PaO2", 400),
+            _obs("param_FiO2", 1.0),
+            _obs("PLT", 200),
+            _obs("TBIL", 10),
+            _obs("param_score_gcs_obs", 15),
+        ]
+        # No weight_kg passed
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        renal = [c for c in result.components if c.name == "renal"][0]
+        assert renal.score_points == 4  # <200 mL/24h -> 4, weight not needed
+
+    def test_sofa_exactly_6_organs(self):
+        calc = SOFACalculator()
+        result = calc.calculate([], evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        assert len(result.components) == 6
+        names = [c.name for c in result.components]
+        assert len(set(names)) == 6
+
+    def test_sofa_partial_data(self):
+        calc = SOFACalculator()
+        obs = [_obs("PLT", 200)]
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        # 1/6 = 0.167 < 0.5 → insufficient
+        assert result.result_status == "insufficient"
+        assert result.total_score is None
 
     def test_sofa_pao2_fio2_pair_too_far_apart(self):
         calc = SOFACalculator()
@@ -305,19 +589,8 @@ class TestSOFA:
                 observed_at=BASE_TIME - timedelta(minutes=5),
             ),
         ]
-        spec = _make_window_spec(
-            "SOFA",
-            [
-                WindowSpec(
-                    component_name="pao2_fio2",
-                    lookback_window=timedelta(hours=24),
-                    max_staleness=timedelta(hours=4),
-                    aggregation="worst",
-                ),
-            ],
-        )
-        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=spec)
-        assert "pao2_fio2" in result.missing_items
+        result = calc.calculate(obs, evaluation_time=BASE_TIME, window_spec=self._make_sofa_spec())
+        assert "respiratory" in result.missing_items
 
 
 class TestAKI:
