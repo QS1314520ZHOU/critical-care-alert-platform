@@ -273,6 +273,12 @@ class GCSAssessment(BaseModel):
     motor: int | None = None
     assessed_at: datetime
 
+    # 范围标识（可选，用于跨患者/跨住院隔离校验）
+    patient_id: str | None = None
+    encounter_id: str | None = None
+    organization_id: str | None = None
+    facility_id: str | None = None
+
     @field_validator("gcs_total")
     @classmethod
     def _valid_gcs(cls, v: int) -> int:
@@ -289,6 +295,12 @@ class MotorResponseAssessment(BaseModel):
     motor_response: MotorResponseCategory
     assessed_at: datetime
 
+    # 范围标识（可选，用于跨患者/跨住院隔离校验）
+    patient_id: str | None = None
+    encounter_id: str | None = None
+    organization_id: str | None = None
+    facility_id: str | None = None
+
 
 class SedationEpisode(BaseModel):
     """镇静事件记录。"""
@@ -301,6 +313,12 @@ class SedationEpisode(BaseModel):
     pre_sedation_gcs: int | None = None
     pre_sedation_gcs_unknown: bool = False
 
+    # 范围标识（可选，用于跨患者/跨住院隔离校验）
+    patient_id: str | None = None
+    encounter_id: str | None = None
+    organization_id: str | None = None
+    facility_id: str | None = None
+
 
 class DeliriumTreatmentAdministration(BaseModel):
     """谵妄治疗给药记录。"""
@@ -312,6 +330,12 @@ class DeliriumTreatmentAdministration(BaseModel):
     administered_at: datetime
     explicit_delirium_indication: bool = True
     is_prescription_only: bool = False  # 医嘱 vs 实际给药 (必须为 actual administration)
+
+    # 范围标识（可选，用于跨患者/跨住院隔离校验）
+    patient_id: str | None = None
+    encounter_id: str | None = None
+    organization_id: str | None = None
+    facility_id: str | None = None
 
 
 @runtime_checkable

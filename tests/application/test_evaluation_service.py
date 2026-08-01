@@ -14,20 +14,29 @@ from pydantic import ValidationError
 from ccalert.application.evaluation_service import (
     EvaluationRequest,
     EvaluationService,
+    ExclusionReport,
     InvalidEvaluationTimeError,
     PatientContextMismatchError,
     RulepackVersionMismatchError,
     UnsupportedScoreVariantError,
 )
-from ccalert.domain.enums import AlertSeverity, ObservationCategory, ScoreVariant
+from ccalert.domain.clinical_event import DataQualityIssue
+from ccalert.domain.enums import AlertSeverity, DataQuality, ObservationCategory, ScoreVariant
 from ccalert.domain.observation import Observation
 from ccalert.domain.patient_context import PatientContext
 from ccalert.domain.scoring.missing_policy import MissingDataPolicy
 from ccalert.domain.scoring.organ_support import (
+    CirculatorySupportType,
+    DeliriumTreatmentAdministration,
+    GCSAssessment,
+    MechanicalCirculatorySupport,
+    MotorResponseAssessment,
+    MotorResponseCategory,
     RenalReplacementTherapy,
     RespiratorySupport,
     RespiratorySupportType,
     RRTModality,
+    SedationEpisode,
     SupportIndication,
 )
 from ccalert.domain.scoring.sofa_router import ProductionExecutionRejectedError
@@ -539,3 +548,524 @@ class TestFutureOrganSupport:
         kidney = next(c for c in result.score_result.components if c.name == "kidney")
         # Future RRT excluded → kidney scored on creatinine alone (0.9 → 0)
         assert kidney.score_points == 0.0
+
+
+# ====================================================================
+# Clinical Safety Hardening Regression Tests (2026-08)
+# ====================================================================
+
+
+def _rrt(
+    rrt_id: str = "r1",
+    *,
+    patient_id: str = "pat1",
+    encounter_id: str = "enc1",
+    organization_id: str = "org1",
+    facility_id: str = "fac1",
+    started_at: datetime | None = None,
+) -> RenalReplacementTherapy:
+    return RenalReplacementTherapy(
+        rrt_id=rrt_id,
+        patient_id=patient_id,
+        encounter_id=encounter_id,
+        organization_id=organization_id,
+        facility_id=facility_id,
+        modality=RRTModality.CRRT,
+        indication=SupportIndication.RENAL_DYSFUNCTION,
+        started_at=started_at or (BASE - timedelta(hours=1)),
+    )
+
+
+def _resp(
+    support_id: str = "s1",
+    *,
+    patient_id: str = "pat1",
+    encounter_id: str = "enc1",
+    organization_id: str = "org1",
+    facility_id: str = "fac1",
+    started_at: datetime | None = None,
+) -> RespiratorySupport:
+    return RespiratorySupport(
+        support_id=support_id,
+        patient_id=patient_id,
+        encounter_id=encounter_id,
+        organization_id=organization_id,
+        facility_id=facility_id,
+        support_type=RespiratorySupportType.IMV,
+        started_at=started_at or (BASE - timedelta(hours=1)),
+    )
+
+
+def _gcs(
+    gcs_total: int = 15,
+    *,
+    assessed_at: datetime | None = None,
+    patient_id: str | None = None,
+    encounter_id: str | None = None,
+    organization_id: str | None = None,
+    facility_id: str | None = None,
+) -> GCSAssessment:
+    return GCSAssessment(
+        gcs_total=gcs_total,
+        assessed_at=assessed_at or (BASE - timedelta(hours=1)),
+        patient_id=patient_id,
+        encounter_id=encounter_id,
+        organization_id=organization_id,
+        facility_id=facility_id,
+    )
+
+
+def _motor(
+    motor_response: MotorResponseCategory = MotorResponseCategory.THUMBS_UP_FIST_PEACE,
+    *,
+    assessed_at: datetime | None = None,
+    patient_id: str | None = None,
+    encounter_id: str | None = None,
+    organization_id: str | None = None,
+    facility_id: str | None = None,
+) -> MotorResponseAssessment:
+    return MotorResponseAssessment(
+        motor_response=motor_response,
+        assessed_at=assessed_at or (BASE - timedelta(hours=1)),
+        patient_id=patient_id,
+        encounter_id=encounter_id,
+        organization_id=organization_id,
+        facility_id=facility_id,
+    )
+
+
+def _sedation(
+    sedation_id: str = "sed1",
+    *,
+    start_time: datetime | None = None,
+    patient_id: str | None = None,
+    encounter_id: str | None = None,
+    organization_id: str | None = None,
+    facility_id: str | None = None,
+) -> SedationEpisode:
+    return SedationEpisode(
+        sedation_id=sedation_id,
+        start_time=start_time or (BASE - timedelta(hours=1)),
+        patient_id=patient_id,
+        encounter_id=encounter_id,
+        organization_id=organization_id,
+        facility_id=facility_id,
+    )
+
+
+def _delirium(
+    administration_id: str = "del1",
+    *,
+    administered_at: datetime | None = None,
+    patient_id: str | None = None,
+    encounter_id: str | None = None,
+    organization_id: str | None = None,
+    facility_id: str | None = None,
+) -> DeliriumTreatmentAdministration:
+    return DeliriumTreatmentAdministration(
+        administration_id=administration_id,
+        medication="haloperidol",
+        administered_at=administered_at or (BASE - timedelta(hours=1)),
+        patient_id=patient_id,
+        encounter_id=encounter_id,
+        organization_id=organization_id,
+        facility_id=facility_id,
+    )
+
+
+def _sofa2_full_obs() -> list[Observation]:
+    """Full SOFA-2 observations for complete scoring."""
+    return [
+        _obs("GCS", 15, "score"),
+        _obs("PaO2", 400, "mmHg"),
+        _obs("FiO2", 1.0, "fraction"),
+        _obs("PLT", 200, "10^9/L"),
+        _obs("TBIL", 0.8),
+        _obs("CREA", 0.9),
+    ]
+
+
+# ------------------------------------------------------------------
+# R1. Cross-patient respiratory support rejected
+# ------------------------------------------------------------------
+class TestCrossPatientRespiratorySupport:
+    def test_cross_patient_resp_support_excluded_with_warning(self):
+        """Respiratory support belonging to a different patient must be excluded."""
+        cross_patient = _resp(support_id="s_other", patient_id="OTHER_PATIENT")
+        ctx = _ctx(observations=_sofa2_full_obs(), respiratory_supports=[cross_patient], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("scope mismatch" in w.lower() or "scope" in w.lower() for w in result.warnings)
+
+
+# ------------------------------------------------------------------
+# R2. Cross-encounter RRT rejected
+# ------------------------------------------------------------------
+class TestCrossEncounterRRT:
+    def test_cross_encounter_rrt_excluded_with_warning(self):
+        """RRT belonging to a different encounter must be excluded."""
+        cross_enc = _rrt(rrt_id="r_other", encounter_id="OTHER_ENCOUNTER")
+        ctx = _ctx(observations=_sofa2_full_obs(), rrt_records=[cross_enc], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("scope mismatch" in w.lower() or "scope" in w.lower() for w in result.warnings)
+
+
+# ------------------------------------------------------------------
+# R3. Cross-organization/facility support data rejected
+# ------------------------------------------------------------------
+class TestCrossFacilitySupport:
+    def test_cross_organization_support_excluded(self):
+        """Organ support from a different organization must be excluded."""
+        cross_org = _resp(support_id="s_org", organization_id="OTHER_ORG")
+        ctx = _ctx(observations=_sofa2_full_obs(), respiratory_supports=[cross_org], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("scope mismatch" in w.lower() or "scope" in w.lower() for w in result.warnings)
+
+    def test_cross_facility_rrt_excluded(self):
+        """RRT from a different facility must be excluded."""
+        cross_fac = _rrt(rrt_id="r_fac", facility_id="OTHER_FACILITY")
+        ctx = _ctx(observations=_sofa2_full_obs(), rrt_records=[cross_fac], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("scope mismatch" in w.lower() or "scope" in w.lower() for w in result.warnings)
+
+
+# ------------------------------------------------------------------
+# R4. GCS/sedation/delirium records with verifiable scope
+# ------------------------------------------------------------------
+class TestScopeVerifiableModels:
+    def test_gcs_with_scope_fields_passes_validation(self):
+        """GCS with matching scope fields should not produce scope warnings."""
+        gcs = _gcs(gcs_total=15, patient_id="pat1", encounter_id="enc1", organization_id="org1", facility_id="fac1")
+        ctx = _ctx(observations=_sofa2_full_obs(), gcs_assessments=[gcs], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        scope_warnings = [w for w in result.warnings if "scope mismatch" in w.lower()]
+        assert len(scope_warnings) == 0
+
+    def test_gcs_cross_patient_produces_scope_warning(self):
+        """GCS belonging to a different patient must produce scope warning."""
+        gcs = _gcs(gcs_total=15, patient_id="OTHER_PATIENT")
+        ctx = _ctx(observations=_sofa2_full_obs(), gcs_assessments=[gcs], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("scope mismatch" in w.lower() for w in result.warnings)
+
+    def test_sedation_missing_scope_flagged_as_dq_issue(self):
+        """Sedation without scope fields should be flagged as data quality issue."""
+        sed = _sedation()  # no scope fields
+        ctx = _ctx(observations=_sofa2_full_obs(), sedation_episodes=[sed], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("missing" in f.lower() and "scope" in f.lower() for f in result.data_quality_flags)
+
+    def test_delirium_cross_facility_excluded(self):
+        """Delirium record from different facility should be excluded."""
+        del_rec = _delirium(
+            patient_id="pat1", encounter_id="enc1", organization_id="org1", facility_id="OTHER_FACILITY"
+        )
+        ctx = _ctx(observations=_sofa2_full_obs(), delirium_administrations=[del_rec], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("scope mismatch" in w.lower() for w in result.warnings)
+
+
+# ------------------------------------------------------------------
+# R5. Future organ support produces warning and data quality issues
+# ------------------------------------------------------------------
+class TestFutureOrganSupportWarningAndDQ:
+    def test_future_resp_support_produces_warning_and_dq(self):
+        """Future respiratory support should produce both warning and data quality issue."""
+        future_resp = _resp(support_id="s_future", started_at=BASE + timedelta(hours=1))
+        ctx = _ctx(observations=_sofa2_full_obs(), respiratory_supports=[future_resp], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("future" in w.lower() for w in result.warnings)
+        assert any("future" in f.lower() for f in result.data_quality_flags)
+
+    def test_future_rrt_produces_warning_and_dq(self):
+        """Future RRT should produce both warning and data quality issue."""
+        future_rrt = _rrt(rrt_id="r_future", started_at=BASE + timedelta(hours=1))
+        ctx = _ctx(observations=_sofa2_full_obs(), rrt_records=[future_rrt], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("future" in w.lower() for w in result.warnings)
+        assert any("future" in f.lower() for f in result.data_quality_flags)
+
+
+# ------------------------------------------------------------------
+# R6. Future data does not produce false complete
+# ------------------------------------------------------------------
+class TestFutureDataNoFalseComplete:
+    def test_future_obs_downgrades_complete_to_partial(self):
+        """When future observations exist, complete result must be downgraded to partial."""
+        future_obs = _obs("GCS", 3, "score", at=BASE + timedelta(hours=1))
+        ctx = _ctx(
+            observations=_sofa2_full_obs() + [future_obs],
+            weight_kg=70.0,
+        )
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        # The past obs would yield "complete" but future obs should downgrade
+        if result.score_result.result_status == "complete" and any("future" in w.lower() for w in result.warnings):
+            pytest.fail("Future data should have downgraded result_status from complete")
+
+    def test_future_resp_support_downgrades_complete(self):
+        """Future respiratory support that could affect scoring should downgrade complete."""
+        future_resp = _resp(support_id="s_future", started_at=BASE + timedelta(hours=1))
+        ctx = _ctx(observations=_sofa2_full_obs(), respiratory_supports=[future_resp], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        # If the base score was complete, it should now be partial
+        assert result.result_status != "complete" or not any("future" in w.lower() for w in result.warnings)
+
+
+# ------------------------------------------------------------------
+# R7. Same input → same ID
+# ------------------------------------------------------------------
+class TestDeterministicInputSnapshotHash:
+    def test_same_input_same_hash(self):
+        """Identical inputs must produce identical input_snapshot_hash."""
+        ctx = _ctx(observations=_sofa2_full_obs(), weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        r1 = SERVICE.evaluate(req)
+        r2 = SERVICE.evaluate(req)
+        assert r1.input_snapshot_hash == r2.input_snapshot_hash
+        assert r1.evaluation_id == r2.evaluation_id
+        assert r1.finding.finding_id == r2.finding.finding_id
+
+    def test_same_input_same_hash_classic_sofa(self):
+        """Identical inputs for classic SOFA must produce identical hash."""
+        ctx = _ctx(observations=_full_obs())
+        req = _req(ctx=ctx)
+        r1 = SERVICE.evaluate(req)
+        r2 = SERVICE.evaluate(req)
+        assert r1.input_snapshot_hash == r2.input_snapshot_hash
+
+
+# ------------------------------------------------------------------
+# R8. Same evaluation_time but different data → different ID
+# ------------------------------------------------------------------
+class TestDifferentDataDifferentId:
+    def test_different_obs_values_different_id(self):
+        """Same time but different observation values must produce different IDs."""
+        obs1 = _sofa2_full_obs()
+        obs2 = [_obs("GCS", 3, "score")] + _sofa2_full_obs()[1:]  # different GCS
+        ctx1 = _ctx(observations=obs1, weight_kg=70.0)
+        ctx2 = _ctx(observations=obs2, weight_kg=70.0)
+        r1 = SERVICE.evaluate(_req(ctx=ctx1, score_variant=ScoreVariant.SOFA_2_2025))
+        r2 = SERVICE.evaluate(_req(ctx=ctx2, score_variant=ScoreVariant.SOFA_2_2025))
+        assert r1.input_snapshot_hash != r2.input_snapshot_hash
+        assert r1.evaluation_id != r2.evaluation_id
+        assert r1.finding.finding_id != r2.finding.finding_id
+
+    def test_different_rrt_data_different_id(self):
+        """Same time but different RRT data must produce different IDs."""
+        rrt = _rrt(rrt_id="r1", started_at=BASE - timedelta(hours=2))
+        ctx1 = _ctx(observations=_sofa2_full_obs(), weight_kg=70.0)
+        ctx2 = _ctx(observations=_sofa2_full_obs(), rrt_records=[rrt], weight_kg=70.0)
+        r1 = SERVICE.evaluate(_req(ctx=ctx1, score_variant=ScoreVariant.SOFA_2_2025))
+        r2 = SERVICE.evaluate(_req(ctx=ctx2, score_variant=ScoreVariant.SOFA_2_2025))
+        assert r1.input_snapshot_hash != r2.input_snapshot_hash
+
+
+# ------------------------------------------------------------------
+# R9. PatientContext data quality issues propagated
+# ------------------------------------------------------------------
+class TestContextDataQualityPropagated:
+    def test_context_dq_issues_appear_in_result(self):
+        """DataQualityIssue from PatientContext must appear in EvaluationResult.data_quality_flags."""
+        dq_issue = DataQualityIssue(
+            field_path="observations.PLT",
+            quality=DataQuality.PATIENT_BINDING_SUSPECTED,
+            detail="device binding suspected",
+            detected_at=BASE - timedelta(hours=1),
+        )
+        ctx = _ctx(observations=_sofa2_full_obs(), data_quality_issues=[dq_issue], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("patient_binding_suspected" in f for f in result.data_quality_flags)
+
+
+# ------------------------------------------------------------------
+# R10. Device binding suspected not lost
+# ------------------------------------------------------------------
+class TestDeviceBindingSuspectedNotLost:
+    def test_device_binding_suspected_flag_preserved(self):
+        """PATIENT_BINDING_SUSPECTED data quality flag must not be silently dropped."""
+        dq_issue = DataQualityIssue(
+            field_path="device_binding.monitor_01",
+            quality=DataQuality.PATIENT_BINDING_SUSPECTED,
+            detail="monitor may be bound to wrong patient",
+            detected_at=BASE - timedelta(minutes=30),
+        )
+        ctx = _ctx(observations=_sofa2_full_obs(), data_quality_issues=[dq_issue], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        assert any("patient_binding_suspected" in f.lower() for f in result.data_quality_flags)
+
+
+# ------------------------------------------------------------------
+# R11. Evidence includes actual RRT/respiratory support used
+# ------------------------------------------------------------------
+class TestEvidenceIncludesOrganSupport:
+    def test_evidence_includes_rrt_when_active(self):
+        """Evidence must contain RRT record when it was used in scoring."""
+        rrt = _rrt(rrt_id="r_active", started_at=BASE - timedelta(hours=2))
+        ctx = _ctx(observations=_sofa2_full_obs(), rrt_records=[rrt], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        rrt_evidence = [e for e in result.evidence if "rrt" in e.code.lower()]
+        assert len(rrt_evidence) >= 1
+        assert any("r_active" in (e.rationale or "") or "r_active" in (e.source_record_id or "") for e in rrt_evidence)
+
+    def test_evidence_includes_respiratory_support(self):
+        """Evidence must contain respiratory support when it was used in scoring."""
+        resp = _resp(support_id="s_active", started_at=BASE - timedelta(hours=2))
+        ctx = _ctx(observations=_sofa2_full_obs(), respiratory_supports=[resp], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        resp_evidence = [e for e in result.evidence if "respiratory_support" in e.code.lower()]
+        assert len(resp_evidence) >= 1
+
+    def test_evidence_includes_circulatory_support(self):
+        """Evidence must contain circulatory support when it was used in scoring."""
+        circ = MechanicalCirculatorySupport(
+            support_id="c_active",
+            patient_id="pat1",
+            encounter_id="enc1",
+            organization_id="org1",
+            facility_id="fac1",
+            support_type=CirculatorySupportType.VA_ECMO,
+            started_at=BASE - timedelta(hours=2),
+        )
+        ctx = _ctx(observations=_sofa2_full_obs(), circulatory_supports=[circ], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        circ_evidence = [e for e in result.evidence if "circulatory_support" in e.code.lower()]
+        assert len(circ_evidence) >= 1
+
+
+# ------------------------------------------------------------------
+# R12. Evidence does not include irrelevant observations outside window
+# ------------------------------------------------------------------
+class TestEvidenceFiltered:
+    def test_evidence_only_contains_past_observations(self):
+        """Evidence must not contain observations from the future."""
+        future_obs = _obs("PLT", 999, "10^9/L", at=BASE + timedelta(hours=2))
+        ctx = _ctx(observations=_sofa2_full_obs() + [future_obs], weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025)
+        result = SERVICE.evaluate(req)
+        for e in result.evidence:
+            assert e.observed_at <= req.evaluation_time
+
+
+# ------------------------------------------------------------------
+# R13. GCS missing category is not LABORATORY
+# ------------------------------------------------------------------
+class TestGCSMissingCategory:
+    def test_brain_missing_category_is_clinical_score(self):
+        """When brain component is missing, MissingDataItem.category must be CLINICAL_SCORE."""
+        ctx = _ctx(observations=[], weight_kg=70.0)  # no data at all
+        req = _req(
+            ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025, missing_data_policy=MissingDataPolicy.STRICT_PARTIAL
+        )
+        result = SERVICE.evaluate(req)
+        brain_missing = [m for m in result.missing_data if m.code == "brain"]
+        assert len(brain_missing) == 1
+        assert brain_missing[0].category == ObservationCategory.CLINICAL_SCORE
+
+    def test_respiratory_missing_category_is_vital_sign(self):
+        """When respiratory component is missing, category must be VITAL_SIGN."""
+        ctx = _ctx(observations=[], weight_kg=70.0)
+        req = _req(
+            ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025, missing_data_policy=MissingDataPolicy.STRICT_PARTIAL
+        )
+        result = SERVICE.evaluate(req)
+        resp_missing = [m for m in result.missing_data if m.code == "respiratory"]
+        assert len(resp_missing) == 1
+        assert resp_missing[0].category == ObservationCategory.VITAL_SIGN
+
+    def test_cardiovascular_missing_category_is_vital_sign(self):
+        """When cardiovascular component is missing, category must be VITAL_SIGN."""
+        ctx = _ctx(observations=[], weight_kg=70.0)
+        req = _req(
+            ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025, missing_data_policy=MissingDataPolicy.STRICT_PARTIAL
+        )
+        result = SERVICE.evaluate(req)
+        cv_missing = [m for m in result.missing_data if m.code == "cardiovascular"]
+        assert len(cv_missing) == 1
+        assert cv_missing[0].category == ObservationCategory.VITAL_SIGN
+
+    def test_not_all_laboreatory(self):
+        """MissingDataItem categories must not all be LABORATORY."""
+        ctx = _ctx(observations=[], weight_kg=70.0)
+        req = _req(
+            ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025, missing_data_policy=MissingDataPolicy.STRICT_PARTIAL
+        )
+        result = SERVICE.evaluate(req)
+        categories = {m.category for m in result.missing_data}
+        assert len(categories) > 1 or ObservationCategory.LABORATORY not in categories
+
+
+# ------------------------------------------------------------------
+# R14. Unapproved rulepack rejected in production mode
+# ------------------------------------------------------------------
+class TestProductionModeRejection:
+    def test_not_approved_rejected_in_production(self):
+        """Rulepack with clinical_approval_status='not_approved' must be rejected in production."""
+        ctx = _ctx(observations=_full_obs())
+        req = _req(ctx=ctx, execution_mode="production")
+        with pytest.raises(ProductionExecutionRejectedError):
+            SERVICE.evaluate(req)
+
+    def test_experimental_rulepack_rejected_in_production(self):
+        """Rulepack with lifecycle_status='experimental' must be rejected in production."""
+        ctx = _ctx(observations=_sofa2_full_obs(), weight_kg=70.0)
+        req = _req(ctx=ctx, score_variant=ScoreVariant.SOFA_2_2025, execution_mode="production")
+        with pytest.raises(ProductionExecutionRejectedError):
+            SERVICE.evaluate(req)
+
+    def test_experimental_mode_still_works(self):
+        """Experimental mode must still work for unapproved rulepacks."""
+        ctx = _ctx(observations=_full_obs())
+        req = _req(ctx=ctx, execution_mode="experimental")
+        result = SERVICE.evaluate(req)
+        assert result.score_result.total_score is not None
+
+
+# ------------------------------------------------------------------
+# R15. UNGRADED Finding cannot enter notification
+# ------------------------------------------------------------------
+class TestUngradedNotificationGuard:
+    def test_ungraded_cannot_enter_notification(self):
+        """EvaluationResult with UNGRADED finding must report can_enter_notification=False."""
+        ctx = _ctx(observations=_full_obs())
+        req = _req(ctx=ctx)
+        result = SERVICE.evaluate(req)
+        assert result.finding.severity == AlertSeverity.UNGRADED
+        assert result.can_enter_notification is False
+
+
+# ------------------------------------------------------------------
+# R16. ExclusionReport structured data
+# ------------------------------------------------------------------
+class TestExclusionReport:
+    def test_exclusion_report_has_future_exclusions(self):
+        """ExclusionReport must correctly report future exclusion presence."""
+        report = ExclusionReport()
+        assert not report.has_future_exclusions
+        from ccalert.application.evaluation_service import ExcludedItem
+
+        report.excluded.append(
+            ExcludedItem(
+                item_id="test",
+                item_type="observation",
+                primary_timestamp=BASE + timedelta(hours=1),
+                reason="future_data",
+            )
+        )
+        assert report.has_future_exclusions
+        assert report.future_exclusion_count == 1
