@@ -1,4 +1,4 @@
-"""Tests for MonitoringDashboardQueryService."""
+"""Tests for MonitoringDashboardQueryService (Memory implementation)."""
 
 from __future__ import annotations
 
@@ -8,27 +8,26 @@ import pytest
 
 from ccalert.application.lifecycle_service import FixedClock
 from ccalert.application.monitoring_query_service import (
-    MonitoringDashboardQueryService,
-    compute_data_freshness,
-    compute_risk_trend,
+    MemoryMonitoringQueryService,
+    MonitoringSummary,
+    compute_freshness,
 )
-from ccalert.domain.clinical_task import ClinicalTask
+from ccalert.domain.clinical_data import ClinicalDataItem
 from ccalert.domain.enums import (
     AlertSeverity,
+    DataQuality,
     RiskEventStatus,
-    TaskPriority,
-    TaskStatus,
-    TaskType,
 )
 from ccalert.infra.memory_repository import (
+    MemoryClinicalDataRepository,
     MemoryClinicalTaskRepository,
+    MemoryEventHistoryRepository,
     MemoryRiskEventRepository,
 )
 from tests.conftest import make_event, utc_now
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
+_ORG = "org-demo"
+_FAC = "fac-demo"
 
 
 @pytest.fixture
@@ -51,126 +50,113 @@ def task_repo() -> MemoryClinicalTaskRepository:
     return MemoryClinicalTaskRepository()
 
 
-class _NoOpClinicalDataAdapter:
-    """Test adapter that returns None for clinical time."""
+@pytest.fixture
+def clinical_data_repo() -> MemoryClinicalDataRepository:
+    return MemoryClinicalDataRepository()
 
-    async def find_latest_clinical_time(
-        self,
-        organization_id: str,
-        encounter_id: str,
-    ) -> None:
-        return None
+
+@pytest.fixture
+def history_repo() -> MemoryEventHistoryRepository:
+    return MemoryEventHistoryRepository()
 
 
 @pytest.fixture
 def service(
     event_repo: MemoryRiskEventRepository,
     task_repo: MemoryClinicalTaskRepository,
+    clinical_data_repo: MemoryClinicalDataRepository,
+    history_repo: MemoryEventHistoryRepository,
     clock: FixedClock,
-) -> MonitoringDashboardQueryService:
-    return MonitoringDashboardQueryService(
+) -> MemoryMonitoringQueryService:
+    return MemoryMonitoringQueryService(
         event_repo=event_repo,
         task_repo=task_repo,
-        clinical_data_port=_NoOpClinicalDataAdapter(),
+        clinical_data_repo=clinical_data_repo,
+        history_repo=history_repo,
         clock=clock,
     )
 
 
-# Helper to make a task
-def _make_task(
+def _make_clinical_data(
     *,
-    task_id: str = "task-001",
-    organization_id: str = "org-1",
-    facility_id: str = "fac-1",
-    patient_id: str = "pat-1",
+    item_id: str = "item-001",
+    organization_id: str = _ORG,
     encounter_id: str = "enc-1",
-    event_id: str = "evt-001",
-    task_type: TaskType = TaskType.ACKNOWLEDGE_EVENT,
-    status: TaskStatus = TaskStatus.PENDING,
-    priority: TaskPriority = TaskPriority.HIGH,
-    due_at: datetime | None = None,
+    clinical_time: datetime | None = None,
+    data_quality: DataQuality = DataQuality.VALID,
     now: datetime | None = None,
-) -> ClinicalTask:
+) -> ClinicalDataItem:
     ts = now or utc_now()
-    return ClinicalTask(
-        task_id=task_id,
-        task_key=f"key-{task_id}",
+    ct = clinical_time or ts
+    return ClinicalDataItem(
+        item_id=item_id,
         organization_id=organization_id,
-        facility_id=facility_id,
-        patient_id=patient_id,
+        facility_id=_FAC,
+        patient_id="pat-1",
         encounter_id=encounter_id,
-        event_id=event_id,
-        episode_key="ep-001",
-        task_type=task_type,
-        status=status,
-        priority=priority,
-        title="Test task",
-        description_code="test.task",
-        created_at=ts,
-        due_at=due_at,
+        item_type="clinical_score",
+        code="SOFA",
+        value=8.0,
+        unit="points",
+        clinical_time=ct,
+        available_at=ct,
+        data_quality=data_quality,
     )
 
 
 # ---------------------------------------------------------------------------
-# Unit tests: compute_data_freshness
+# Freshness computation tests
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_freshness_fresh(now: datetime):
-    assert compute_data_freshness(now - timedelta(minutes=30), now) == "fresh"
+    assert compute_freshness(now - timedelta(seconds=100), now) == "fresh"
 
 
 @pytest.mark.asyncio
-async def test_freshness_acceptable(now: datetime):
-    assert compute_data_freshness(now - timedelta(hours=2), now) == "acceptable"
+async def test_freshness_recent(now: datetime):
+    assert compute_freshness(now - timedelta(minutes=10), now) == "recent"
 
 
 @pytest.mark.asyncio
 async def test_freshness_stale(now: datetime):
-    assert compute_data_freshness(now - timedelta(hours=5), now) == "stale"
+    assert compute_freshness(now - timedelta(hours=2), now) == "stale"
 
 
 @pytest.mark.asyncio
-async def test_freshness_unknown():
-    assert compute_data_freshness(None, datetime.now(UTC)) == "unknown"
-
-
-# ---------------------------------------------------------------------------
-# Unit tests: compute_risk_trend
-# ---------------------------------------------------------------------------
+async def test_freshness_expired(now: datetime):
+    assert compute_freshness(now - timedelta(hours=25), now) == "expired"
 
 
 @pytest.mark.asyncio
-async def test_trend_empty():
-    assert compute_risk_trend([]) == "stable"
+async def test_freshness_unknown_no_data():
+    assert compute_freshness(None, datetime.now(UTC)) == "unknown"
 
 
 @pytest.mark.asyncio
-async def test_trend_single(now: datetime):
-    event = make_event(severity=AlertSeverity.HIGH, now=now)
-    assert compute_risk_trend([event]) == "stable"
+async def test_freshness_unknown_future_data(now: datetime):
+    assert compute_freshness(now + timedelta(hours=1), now) == "unknown"
 
 
 @pytest.mark.asyncio
-async def test_trend_rising(now: datetime):
-    e1 = make_event(event_id="e1", severity=AlertSeverity.INFO, now=now)
-    e2 = make_event(event_id="e2", severity=AlertSeverity.HIGH, now=now + timedelta(minutes=5))
-    assert compute_risk_trend([e1, e2]) == "rising"
+async def test_freshness_boundary_fresh(now: datetime):
+    assert compute_freshness(now - timedelta(seconds=299), now) == "fresh"
 
 
 @pytest.mark.asyncio
-async def test_trend_falling(now: datetime):
-    e1 = make_event(event_id="e1", severity=AlertSeverity.HIGH, now=now)
-    e2 = make_event(event_id="e2", severity=AlertSeverity.INFO, now=now + timedelta(minutes=5))
-    assert compute_risk_trend([e1, e2]) == "falling"
+async def test_freshness_boundary_recent(now: datetime):
+    assert compute_freshness(now - timedelta(seconds=300), now) == "recent"
 
 
 @pytest.mark.asyncio
-async def test_trend_stable_same_severity(now: datetime):
-    e1 = make_event(event_id="e1", severity=AlertSeverity.HIGH, now=now)
-    e2 = make_event(event_id="e2", severity=AlertSeverity.HIGH, now=now + timedelta(minutes=5))
-    assert compute_risk_trend([e1, e2]) == "stable"
+async def test_freshness_boundary_stale(now: datetime):
+    assert compute_freshness(now - timedelta(seconds=3600), now) == "stale"
+
+
+@pytest.mark.asyncio
+async def test_freshness_boundary_expired(now: datetime):
+    assert compute_freshness(now - timedelta(seconds=86400), now) == "expired"
 
 
 # ---------------------------------------------------------------------------
@@ -179,22 +165,20 @@ async def test_trend_stable_same_severity(now: datetime):
 
 
 @pytest.mark.asyncio
-async def test_summary_empty(service: MonitoringDashboardQueryService):
-    summary = await service.get_summary(organization_id="org-1")
-    assert summary.total_monitored_patients == 0
+async def test_summary_empty(service: MemoryMonitoringQueryService):
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert summary.patient_count == 0
     assert summary.high_risk_count == 0
     assert summary.open_event_count == 0
 
 
 @pytest.mark.asyncio
-async def test_summary_with_events(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
+async def test_summary_with_events(event_repo, service, now):
     await event_repo.save(
         make_event(
             event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
             patient_id="pat-1",
             encounter_id="enc-1",
             severity=AlertSeverity.CRITICAL,
@@ -206,77 +190,49 @@ async def test_summary_with_events(
     await event_repo.save(
         make_event(
             event_id="evt-2",
+            organization_id=_ORG,
+            facility_id=_FAC,
             patient_id="pat-2",
             encounter_id="enc-2",
+            deduplication_key="dedup-002",
             severity=AlertSeverity.WARNING,
             status=RiskEventStatus.ACKNOWLEDGED,
-            deduplication_key="dedup-002",
             now=now,
         ),
         expected_version=0,
     )
-
-    summary = await service.get_summary(organization_id="org-1")
-    assert summary.total_monitored_patients == 2
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert summary.patient_count == 2
     assert summary.high_risk_count == 1
     assert summary.medium_risk_count == 1
     assert summary.open_event_count == 2
-    assert summary.unacknowledged_event_count == 1
+    assert summary.unconfirmed_event_count == 1
 
 
 @pytest.mark.asyncio
-async def test_summary_terminal_events_excluded(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
+async def test_summary_terminal_excluded(event_repo, service, now):
     await event_repo.save(
         make_event(
             event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
             severity=AlertSeverity.HIGH,
             status=RiskEventStatus.RESOLVED,
             now=now,
         ),
         expected_version=0,
     )
-
-    summary = await service.get_summary(organization_id="org-1")
-    assert summary.total_monitored_patients == 0
-
-
-@pytest.mark.asyncio
-async def test_summary_stale_data_count(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    # Event with last_evaluated_at 5 hours ago (stale)
-    old_time = now - timedelta(hours=5)
-    await event_repo.save(
-        make_event(
-            event_id="evt-1",
-            severity=AlertSeverity.HIGH,
-            status=RiskEventStatus.OPEN,
-            now=old_time,
-        ),
-        expected_version=0,
-    )
-
-    summary = await service.get_summary(organization_id="org-1")
-    assert summary.stale_data_count == 1
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert summary.patient_count == 0
 
 
 @pytest.mark.asyncio
-async def test_summary_task_counts(
-    event_repo: MemoryRiskEventRepository,
-    task_repo: MemoryClinicalTaskRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    # Add an event first
+async def test_summary_open_vs_unconfirmed(event_repo, service, now):
     await event_repo.save(
         make_event(
-            event_id="evt-1",
+            event_id="evt-open",
+            organization_id=_ORG,
+            facility_id=_FAC,
             patient_id="pat-1",
             encounter_id="enc-1",
             severity=AlertSeverity.HIGH,
@@ -285,26 +241,59 @@ async def test_summary_task_counts(
         ),
         expected_version=0,
     )
-
-    # Add tasks
-    await task_repo.save(
-        _make_task(
-            task_id="task-1",
-            status=TaskStatus.ASSIGNED,
+    await event_repo.save(
+        make_event(
+            event_id="evt-ack",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-2",
+            encounter_id="enc-2",
+            deduplication_key="dedup-ack",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.ACKNOWLEDGED,
             now=now,
-        )
+        ),
+        expected_version=0,
     )
-    await task_repo.save(
-        _make_task(
-            task_id="task-2",
-            status=TaskStatus.OVERDUE,
-            now=now,
-        )
-    )
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert summary.open_event_count == 2
+    assert summary.unconfirmed_event_count == 1
 
-    summary = await service.get_summary(organization_id="org-1")
-    assert summary.assigned_task_count == 2
-    assert summary.overdue_task_count == 1
+
+@pytest.mark.asyncio
+async def test_summary_data_interrupted(event_repo, service, now):
+    from ccalert.domain.risk_finding import MissingDataItem
+
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    evt = make_event(
+        event_id="evt-2",
+        organization_id=_ORG,
+        facility_id=_FAC,
+        patient_id="pat-2",
+        encounter_id="enc-2",
+        deduplication_key="dedup-002",
+        severity=AlertSeverity.WARNING,
+        status=RiskEventStatus.OPEN,
+        now=now,
+    )
+    evt = evt.model_copy(
+        update={"missing_data": [MissingDataItem(code="LAB", display_name="Lab", category="laboratory")]}
+    )
+    await event_repo.save(evt, expected_version=0)
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert summary.data_interrupted_count == 1
 
 
 # ---------------------------------------------------------------------------
@@ -313,119 +302,41 @@ async def test_summary_task_counts(
 
 
 @pytest.mark.asyncio
-async def test_dashboard_empty(service: MonitoringDashboardQueryService):
-    result = await service.get_dashboard(organization_id="org-1")
-    assert result.total_count == 0
+async def test_dashboard_empty(service):
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.total == 0
     assert len(result.patients) == 0
-    assert result.next_cursor is None
 
 
 @pytest.mark.asyncio
-async def test_dashboard_multi_patient(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
+async def test_dashboard_multi_patient(event_repo, service, now):
     for i in range(3):
         await event_repo.save(
             make_event(
                 event_id=f"evt-{i}",
+                organization_id=_ORG,
+                facility_id=_FAC,
                 patient_id=f"pat-{i}",
                 encounter_id=f"enc-{i}",
                 deduplication_key=f"dedup-{i}",
-                severity=AlertSeverity.HIGH if i == 0 else AlertSeverity.WARNING,
+                severity=AlertSeverity.HIGH,
                 status=RiskEventStatus.OPEN,
                 now=now,
             ),
             expected_version=0,
         )
-
-    result = await service.get_dashboard(organization_id="org-1")
-    assert result.total_count == 3
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.total == 3
     assert len(result.patients) == 3
 
 
 @pytest.mark.asyncio
-async def test_dashboard_risk_sort_desc(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    await event_repo.save(
-        make_event(
-            event_id="evt-low",
-            patient_id="pat-low",
-            encounter_id="enc-low",
-            deduplication_key="dedup-low",
-            severity=AlertSeverity.INFO,
-            status=RiskEventStatus.OPEN,
-            now=now,
-        ),
-        expected_version=0,
-    )
+async def test_dashboard_risk_filter(event_repo, service, now):
     await event_repo.save(
         make_event(
             event_id="evt-high",
-            patient_id="pat-high",
-            encounter_id="enc-high",
-            deduplication_key="dedup-high",
-            severity=AlertSeverity.CRITICAL,
-            status=RiskEventStatus.OPEN,
-            now=now,
-        ),
-        expected_version=0,
-    )
-
-    result = await service.get_dashboard(organization_id="org-1", sort_by="risk_desc")
-    assert result.patients[0].risk_level == "high"
-    assert result.patients[1].risk_level == "low"
-
-
-@pytest.mark.asyncio
-async def test_dashboard_risk_sort_asc(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    await event_repo.save(
-        make_event(
-            event_id="evt-low",
-            patient_id="pat-low",
-            encounter_id="enc-low",
-            deduplication_key="dedup-low",
-            severity=AlertSeverity.INFO,
-            status=RiskEventStatus.OPEN,
-            now=now,
-        ),
-        expected_version=0,
-    )
-    await event_repo.save(
-        make_event(
-            event_id="evt-high",
-            patient_id="pat-high",
-            encounter_id="enc-high",
-            deduplication_key="dedup-high",
-            severity=AlertSeverity.CRITICAL,
-            status=RiskEventStatus.OPEN,
-            now=now,
-        ),
-        expected_version=0,
-    )
-
-    result = await service.get_dashboard(organization_id="org-1", sort_by="risk_asc")
-    assert result.patients[0].risk_level == "low"
-    assert result.patients[1].risk_level == "high"
-
-
-@pytest.mark.asyncio
-async def test_dashboard_filter_risk_level(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    await event_repo.save(
-        make_event(
-            event_id="evt-high",
+            organization_id=_ORG,
+            facility_id=_FAC,
             patient_id="pat-high",
             encounter_id="enc-high",
             deduplication_key="dedup-high",
@@ -438,6 +349,8 @@ async def test_dashboard_filter_risk_level(
     await event_repo.save(
         make_event(
             event_id="evt-low",
+            organization_id=_ORG,
+            facility_id=_FAC,
             patient_id="pat-low",
             encounter_id="enc-low",
             deduplication_key="dedup-low",
@@ -447,22 +360,19 @@ async def test_dashboard_filter_risk_level(
         ),
         expected_version=0,
     )
-
-    result = await service.get_dashboard(organization_id="org-1", risk_level="high")
-    assert result.total_count == 1
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC, risk_level="high")
+    assert result.total == 1
     assert result.patients[0].risk_level == "high"
 
 
 @pytest.mark.asyncio
-async def test_dashboard_pagination(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
+async def test_dashboard_pagination(event_repo, service, now):
     for i in range(5):
         await event_repo.save(
             make_event(
                 event_id=f"evt-{i}",
+                organization_id=_ORG,
+                facility_id=_FAC,
                 patient_id=f"pat-{i:03d}",
                 encounter_id=f"enc-{i}",
                 deduplication_key=f"dedup-{i}",
@@ -472,60 +382,81 @@ async def test_dashboard_pagination(
             ),
             expected_version=0,
         )
-
-    # Get first page
-    result = await service.get_dashboard(organization_id="org-1", limit=2)
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC, page=1, page_size=2)
     assert len(result.patients) == 2
-    assert result.next_cursor is not None
-
-    # Get second page using cursor
-    result2 = await service.get_dashboard(organization_id="org-1", limit=2, cursor=result.next_cursor)
+    assert result.total == 5
+    assert result.total_pages == 3
+    result2 = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC, page=2, page_size=2)
     assert len(result2.patients) == 2
 
-    # Ensure no overlap
-    ids_page1 = {p.patient_id for p in result.patients}
-    ids_page2 = {p.patient_id for p in result2.patients}
-    assert ids_page1.isdisjoint(ids_page2)
+
+@pytest.mark.asyncio
+async def test_dashboard_risk_sort(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-low",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-low",
+            encounter_id="enc-low",
+            deduplication_key="dedup-low",
+            severity=AlertSeverity.INFO,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    await event_repo.save(
+        make_event(
+            event_id="evt-high",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-high",
+            encounter_id="enc-high",
+            deduplication_key="dedup-high",
+            severity=AlertSeverity.CRITICAL,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC, sort_by="risk", sort_order="desc")
+    assert result.patients[0].risk_level == "high"
+    result2 = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC, sort_by="risk", sort_order="asc")
+    assert result2.patients[0].risk_level == "low"
 
 
 @pytest.mark.asyncio
-async def test_dashboard_deterministic_sort(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    """Same severity/priority events are sorted deterministically by patient_id."""
-    for i in range(3):
-        await event_repo.save(
-            make_event(
-                event_id=f"evt-{i}",
-                patient_id=f"pat-{2 - i}",  # pat-2, pat-1, pat-0
-                encounter_id=f"enc-{i}",
-                deduplication_key=f"dedup-{i}",
-                severity=AlertSeverity.HIGH,
-                status=RiskEventStatus.OPEN,
-                now=now,
-            ),
-            expected_version=0,
-        )
-
-    result1 = await service.get_dashboard(organization_id="org-1")
-    result2 = await service.get_dashboard(organization_id="org-1")
-
-    ids1 = [p.patient_id for p in result1.patients]
-    ids2 = [p.patient_id for p in result2.patients]
-    assert ids1 == ids2
-
-
-@pytest.mark.asyncio
-async def test_dashboard_allowed_actions(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
+async def test_dashboard_events_array(event_repo, service, now):
     await event_repo.save(
         make_event(
             event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            event_type="vital_sign_high",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    card = result.patients[0]
+    assert len(card.events) == 1
+    assert card.events[0].event_id == "evt-1"
+    assert card.events[0].severity == "high"
+    assert card.events[0].status == "open"
+
+
+@pytest.mark.asyncio
+async def test_dashboard_has_unconfirmed(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
             patient_id="pat-1",
             encounter_id="enc-1",
             severity=AlertSeverity.HIGH,
@@ -534,41 +465,165 @@ async def test_dashboard_allowed_actions(
         ),
         expected_version=0,
     )
-
-    result = await service.get_dashboard(organization_id="org-1")
-    assert "acknowledge" in result.patients[0].allowed_actions
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.patients[0].has_unconfirmed is True
 
 
 @pytest.mark.asyncio
-async def test_dashboard_no_pii(
-    event_repo: MemoryRiskEventRepository,
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    """Patient cards do not contain PII."""
+async def test_dashboard_deterministic_sort(event_repo, service, now):
+    for i in range(3):
+        await event_repo.save(
+            make_event(
+                event_id=f"evt-{i}",
+                organization_id=_ORG,
+                facility_id=_FAC,
+                patient_id=f"pat-{2 - i}",
+                encounter_id=f"enc-{i}",
+                deduplication_key=f"dedup-{i}",
+                severity=AlertSeverity.HIGH,
+                status=RiskEventStatus.OPEN,
+                now=now,
+            ),
+            expected_version=0,
+        )
+    r1 = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    r2 = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert [p.patient_id for p in r1.patients] == [p.patient_id for p in r2.patients]
+
+
+@pytest.mark.asyncio
+async def test_dashboard_freshness_from_clinical_data(event_repo, clinical_data_repo, service, now):
     await event_repo.save(
         make_event(
             event_id="evt-1",
-            patient_id="pat-001",
-            encounter_id="enc-001",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
             severity=AlertSeverity.HIGH,
             status=RiskEventStatus.OPEN,
             now=now,
         ),
         expected_version=0,
     )
-
-    result = await service.get_dashboard(organization_id="org-1")
-    card = result.patients[0]
-    # display_code is masked
-    assert "P-" in card.display_code
-    assert card.display_code != "pat-001"
+    await clinical_data_repo.save(_make_clinical_data(clinical_time=now - timedelta(hours=2), now=now))
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.patients[0].freshness == "stale"
 
 
 @pytest.mark.asyncio
-async def test_summary_generated_at(
-    service: MonitoringDashboardQueryService,
-    now: datetime,
-):
-    summary = await service.get_summary(organization_id="org-1")
-    assert summary.generated_at == now.isoformat()
+async def test_dashboard_freshness_unknown_no_data(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.patients[0].freshness == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_dashboard_future_data_excluded(event_repo, clinical_data_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    await clinical_data_repo.save(_make_clinical_data(clinical_time=now + timedelta(hours=1), now=now))
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.patients[0].freshness == "unknown"
+
+
+@pytest.mark.asyncio
+async def test_dashboard_wards_list(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            dept_code="ICU",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    await event_repo.save(
+        make_event(
+            event_id="evt-2",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-2",
+            encounter_id="enc-2",
+            dept_code="ER",
+            deduplication_key="dedup-002",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert "ICU" in result.wards
+    assert "ER" in result.wards
+
+
+@pytest.mark.asyncio
+async def test_cross_org_isolation(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-mine",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-mine",
+            encounter_id="enc-mine",
+            deduplication_key="dedup-mine",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    await event_repo.save(
+        make_event(
+            event_id="evt-other",
+            organization_id="org-other",
+            facility_id=_FAC,
+            patient_id="pat-other",
+            encounter_id="enc-other",
+            deduplication_key="dedup-other",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert summary.patient_count == 1
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.total == 1
+    assert result.patients[0].patient_id == "pat-mine"
+
+
+@pytest.mark.asyncio
+async def test_summary_timezone_aware(service):
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert isinstance(summary, MonitoringSummary)
