@@ -6,6 +6,8 @@ Checks column composition, uniqueness, and that 0001 indexes remain intact.
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 
 import pytest
 from sqlalchemy import text
@@ -15,6 +17,8 @@ pytestmark = pytest.mark.skipif(
     not os.environ.get("CCALERT_TEST_DATABASE_URL"),
     reason="CCALERT_TEST_DATABASE_URL not set",
 )
+
+_PROJECT_DIR = r"D:\critical-care-alert-platform-m8-database"
 
 # Expected column lists for each M8 index.
 _EXPECTED_COLUMNS: dict[str, tuple[str, list[str]]] = {
@@ -62,18 +66,39 @@ def db_url() -> str:
     return os.environ["CCALERT_TEST_DATABASE_URL"]
 
 
-@pytest.fixture(autouse=True, scope="module")
-def _ensure_0002():  # type: ignore[misc]
-    """Upgrade to 0002 once for the entire module."""
-    import subprocess
-    import sys
+@pytest.fixture(autouse=True)
+def _ensure_0002(db_url: str):  # type: ignore[misc]
+    """Ensure database is at 0002 before each test."""
+    import asyncio
+
+    async def _m8_indexes_exist() -> bool:
+        engine = create_async_engine(db_url)
+        async with engine.connect() as conn:
+            r = await conn.execute(
+                text(
+                    "SELECT count(*) FROM pg_indexes "
+                    "WHERE schemaname = 'public' AND indexname = 'ix_encounter_org_status'"
+                )
+            )
+            exists = int(r.scalar() or 0) > 0
+        await engine.dispose()
+        return exists
 
     env = {**os.environ, "CCALERT_DATABASE_URL": os.environ["CCALERT_TEST_DATABASE_URL"]}
+    if not asyncio.run(_m8_indexes_exist()):
+
+        async def _clear_version() -> None:
+            engine = create_async_engine(db_url)
+            async with engine.begin() as conn:
+                await conn.execute(text("DELETE FROM alembic_version"))
+            await engine.dispose()
+
+        asyncio.run(_clear_version())
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "0002_monitoring"],
         capture_output=True,
         text=True,
-        cwd=r"D:\critical-care-alert-platform-m8-database",
+        cwd=_PROJECT_DIR,
         env=env,
         check=True,
     )
@@ -81,17 +106,18 @@ def _ensure_0002():  # type: ignore[misc]
 
 
 async def _index_columns(url: str, index_name: str) -> list[str]:
-    """Return the ordered column names for a given index."""
+    """Return the ordered column names for a given index using pg_get_indexdef."""
     engine = create_async_engine(url)
     async with engine.connect() as conn:
+        # Use information_schema approach for reliability across PG versions.
         result = await conn.execute(
             text(
                 "SELECT a.attname "
                 "FROM pg_index i "
                 "JOIN pg_class idx ON idx.oid = i.indexrelid "
-                "JOIN pg_class tbl ON tbl.oid = i.indrelid "
-                "JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) "
+                "JOIN pg_attribute a ON a.attrelid = i.indrelid "
                 "WHERE idx.relname = :idxname "
+                "AND a.attnum = ANY(i.indkey) "
                 "ORDER BY array_position(i.indkey, a.attnum)"
             ),
             {"idxname": index_name},

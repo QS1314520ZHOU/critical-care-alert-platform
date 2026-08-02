@@ -70,13 +70,36 @@ def db_url() -> str:
     return os.environ["CCALERT_TEST_DATABASE_URL"]
 
 
-@pytest.fixture(autouse=True, scope="module")
-def _ensure_0002():  # type: ignore[misc]
-    """Upgrade to 0002 once for the entire module."""
+@pytest.fixture(autouse=True)
+def _ensure_0002(db_url: str):  # type: ignore[misc]
+    """Ensure database is at 0002 before each test."""
+    import asyncio
     import subprocess
     import sys
 
+    async def _m8_indexes_exist() -> bool:
+        engine = create_async_engine(db_url)
+        async with engine.connect() as conn:
+            r = await conn.execute(
+                text(
+                    "SELECT count(*) FROM pg_indexes "
+                    "WHERE schemaname = 'public' AND indexname = 'ix_encounter_org_status'"
+                )
+            )
+            exists = int(r.scalar() or 0) > 0
+        await engine.dispose()
+        return exists
+
     env = {**os.environ, "CCALERT_DATABASE_URL": os.environ["CCALERT_TEST_DATABASE_URL"]}
+    if not asyncio.run(_m8_indexes_exist()):
+
+        async def _clear_version() -> None:
+            engine = create_async_engine(db_url)
+            async with engine.begin() as conn:
+                await conn.execute(text("DELETE FROM alembic_version"))
+            await engine.dispose()
+
+        asyncio.run(_clear_version())
     subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "0002_monitoring"],
         capture_output=True,

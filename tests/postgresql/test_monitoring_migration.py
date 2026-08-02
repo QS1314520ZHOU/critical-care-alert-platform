@@ -128,12 +128,64 @@ def db_url() -> str:
     return os.environ["CCALERT_TEST_DATABASE_URL"]
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _restore_db_after_session():  # type: ignore[misc]
+    """Restore DB to 0002 after all tests in this module complete."""
+    yield
+    # After all migration tests, restore to clean 0002 state.
+    # First clear alembic_version to handle corrupted state.
+    import asyncio
+
+    url = os.environ["CCALERT_TEST_DATABASE_URL"]
+
+    async def _clear_version() -> None:
+        engine = create_async_engine(url)
+        async with engine.begin() as conn:
+            await conn.execute(text("DELETE FROM alembic_version"))
+        await engine.dispose()
+
+    asyncio.run(_clear_version())
+    env = {**os.environ}
+    env["CCALERT_DATABASE_URL"] = os.environ["CCALERT_TEST_DATABASE_URL"]
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        capture_output=True,
+        text=True,
+        cwd=_PROJECT_DIR,
+        env=env,
+    )
+
+
 @pytest.fixture(autouse=True)
-def _ensure_0002():  # type: ignore[misc]
+def _ensure_0002(db_url: str):  # type: ignore[misc]
     """Ensure the database is at revision 0002_monitoring before each test."""
+    # Always ensure clean state by checking if M8 indexes exist.
+    import asyncio
+
+    async def _m8_indexes_exist() -> bool:
+        engine = create_async_engine(db_url)
+        async with engine.connect() as conn:
+            r = await conn.execute(
+                text(
+                    "SELECT count(*) FROM pg_indexes "
+                    "WHERE schemaname = 'public' AND indexname = 'ix_encounter_org_status'"
+                )
+            )
+            exists = int(r.scalar() or 0) > 0
+        await engine.dispose()
+        return exists
+
+    if not asyncio.run(_m8_indexes_exist()):
+        # DB is corrupted — clear version and re-run full migration.
+        async def _clear_version() -> None:
+            engine = create_async_engine(db_url)
+            async with engine.begin() as conn:
+                await conn.execute(text("DELETE FROM alembic_version"))
+            await engine.dispose()
+
+        asyncio.run(_clear_version())
     _run_alembic("upgrade", "0002_monitoring")
     yield
-    # Leave at 0002 for next test; teardown is a no-op.
 
 
 # --- upgrade/downgrade tests ---
@@ -157,19 +209,22 @@ async def test_upgrade_removes_superseded_indexes(db_url: str) -> None:
 async def test_downgrade_removes_m8_indexes(db_url: str) -> None:
     """Downgrade from 0002→0001 removes all 7 M8 indexes."""
     _run_alembic("downgrade", "0001_initial")
-    idx = await _index_names(db_url)
-    assert _M8_INDEXES.isdisjoint(idx), f"M8 indexes still present after downgrade: {_M8_INDEXES & idx}"
-    # Re-upgrade for subsequent tests.
-    _run_alembic("upgrade", "0002_monitoring")
+    try:
+        idx = await _index_names(db_url)
+        assert _M8_INDEXES.isdisjoint(idx), f"M8 indexes still present after downgrade: {_M8_INDEXES & idx}"
+    finally:
+        _run_alembic("upgrade", "0002_monitoring")
 
 
 @pytest.mark.asyncio
 async def test_downgrade_restores_superseded_indexes(db_url: str) -> None:
     """Downgrade recreates the original single-column indexes."""
     _run_alembic("downgrade", "0001_initial")
-    idx = await _index_names(db_url)
-    assert _SUPERSEDED.issubset(idx), f"Missing restored indexes: {_SUPERSEDED - idx}"
-    _run_alembic("upgrade", "0002_monitoring")
+    try:
+        idx = await _index_names(db_url)
+        assert _SUPERSEDED.issubset(idx), f"Missing restored indexes: {_SUPERSEDED - idx}"
+    finally:
+        _run_alembic("upgrade", "0002_monitoring")
 
 
 @pytest.mark.asyncio
