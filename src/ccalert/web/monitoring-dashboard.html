@@ -14,6 +14,7 @@
   --warning: #dd6b20; --warning-light: #fffaf0;
   --success: #38a169; --success-light: #f0fff4;
   --info: #3182ce; --info-light: #ebf8ff;
+  --unknown: #718096; --unknown-light: #f7fafc;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --mono: "SF Mono", "Fira Code", monospace;
   --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
@@ -27,7 +28,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .user-card { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--primary-light); border-radius: 6px; font-size: 12px; }
 .user-card .user-name { font-weight: 700; font-size: 13px; color: var(--primary); }
 .user-card .user-org { color: var(--text-muted); }
-.user-card .role-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; background: var(--primary); color: white; margin-left: 4px; }
 .refresh-controls { display: flex; align-items: center; gap: 8px; }
 .refresh-btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; font-weight: 600; }
 .refresh-btn:hover { background: var(--primary-light); border-color: var(--primary); }
@@ -49,6 +49,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .stat-card .value.warning { color: var(--warning); }
 .stat-card .value.success { color: var(--success); }
 .stat-card .value.info { color: var(--info); }
+.stat-card .value.unknown { color: var(--unknown); }
 .toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .toolbar label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
 .toolbar select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--card); }
@@ -59,11 +60,12 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
 .pagination .page-info { font-size: 12px; color: var(--text-muted); }
 .cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; padding: 16px 24px; }
-.patient-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 2px solid transparent; overflow: hidden; transition: border-color 0.2s; cursor: pointer; }
+.patient-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 2px solid transparent; overflow: hidden; transition: border-color 0.2s; }
 .patient-card:hover { border-color: var(--primary); }
 .patient-card.risk-high { border-left: 4px solid var(--danger); }
 .patient-card.risk-medium { border-left: 4px solid var(--warning); }
 .patient-card.risk-low { border-left: 4px solid var(--success); }
+.patient-card.risk-unknown { border-left: 4px solid var(--unknown); }
 .card-header { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 14px 8px; }
 .card-header .patient-id { font-weight: 700; font-size: 14px; }
 .card-header .bed-code { font-size: 12px; color: var(--text-muted); }
@@ -71,9 +73,13 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .card-header .risk-badge.high { background: var(--danger-light); color: var(--danger); }
 .card-header .risk-badge.medium { background: var(--warning-light); color: var(--warning); }
 .card-header .risk-badge.low { background: var(--success-light); color: var(--success); }
+.card-header .risk-badge.unknown { background: var(--unknown-light); color: var(--unknown); }
 .card-body { padding: 0 14px 12px; }
 .card-body .meta-row { display: flex; gap: 12px; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; flex-wrap: wrap; }
 .card-body .meta-row span { display: flex; align-items: center; gap: 3px; }
+.card-body .score-row { display: flex; gap: 16px; font-size: 12px; margin-bottom: 6px; }
+.card-body .score-row .score-item { color: var(--text-muted); }
+.card-body .score-row .score-value { font-weight: 600; color: var(--text); }
 .card-body .event-list { margin-top: 6px; }
 .card-body .event-item { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; margin-bottom: 3px; font-size: 12px; background: var(--bg); cursor: pointer; }
 .card-body .event-item:hover { background: var(--primary-light); }
@@ -83,17 +89,21 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .badge.severity-high { background: var(--danger-light); color: var(--danger); }
 .badge.severity-warning { background: var(--warning-light); color: var(--warning); }
 .badge.severity-info { background: var(--info-light); color: var(--info); }
+.badge.severity-ungraded { background: var(--unknown-light); color: var(--unknown); }
 .badge.status-open { background: var(--danger-light); color: var(--danger); }
 .badge.status-acknowledged { background: var(--warning-light); color: var(--warning); }
 .badge.status-assessing { background: var(--info-light); color: var(--info); }
 .badge.status-action_in_progress { background: #faf5ff; color: #805ad5; }
 .badge.status-pending_review { background: #faf5ff; color: #805ad5; }
 .badge.fresh { background: var(--success-light); color: var(--success); }
+.badge.delayed { background: var(--info-light); color: var(--info); }
 .badge.recent { background: var(--info-light); color: var(--info); }
 .badge.stale { background: var(--warning-light); color: var(--warning); }
 .badge.expired { background: var(--danger-light); color: var(--danger); }
+.badge.unknown { background: var(--unknown-light); color: var(--unknown); }
 .badge.dq-partial { background: var(--warning-light); color: var(--warning); }
 .badge.dq-valid { background: var(--success-light); color: var(--success); }
+.badge.dq-missing { background: var(--danger-light); color: var(--danger); }
 .badge.unacknowledged { background: var(--danger-light); color: var(--danger); font-size: 10px; padding: 1px 6px; margin-left: 6px; }
 .card-footer { display: flex; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); }
 .card-footer .link-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 11px; color: var(--primary); text-decoration: none; }
@@ -150,14 +160,14 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
   <div class="stat-card"><div class="label">高风险</div><div class="value danger" id="stat-high">--</div></div>
   <div class="stat-card"><div class="label">中风险</div><div class="value warning" id="stat-medium">--</div></div>
   <div class="stat-card"><div class="label">低风险</div><div class="value success" id="stat-low">--</div></div>
+  <div class="stat-card"><div class="label">未知风险</div><div class="value unknown" id="stat-unknown">--</div></div>
   <div class="stat-card"><div class="label">开放事件</div><div class="value info" id="stat-open-events">--</div></div>
-  <div class="stat-card"><div class="label">未确认事件</div><div class="value danger" id="stat-unacknowledged">--</div></div>
 </div>
 <div class="stats-row" id="stats-row-2">
+  <div class="stat-card"><div class="label">未确认事件</div><div class="value danger" id="stat-unacknowledged">--</div></div>
   <div class="stat-card"><div class="label">即将超时任务</div><div class="value warning" id="stat-due-soon">--</div></div>
   <div class="stat-card"><div class="label">已超时任务</div><div class="value danger" id="stat-overdue">--</div></div>
   <div class="stat-card"><div class="label">数据异常患者</div><div class="value warning" id="stat-stale-data">--</div></div>
-  <div class="stat-card" style="visibility:hidden"></div>
   <div class="stat-card" style="visibility:hidden"></div>
   <div class="stat-card" style="visibility:hidden"></div>
 </div>
@@ -172,6 +182,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
     <option value="high">高风险</option>
     <option value="medium">中风险</option>
     <option value="low">低风险</option>
+    <option value="unknown">未知风险</option>
   </select>
   <div class="separator"></div>
   <label>事件状态</label>
@@ -187,10 +198,12 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
   <label>新鲜度</label>
   <select id="filter-freshness">
     <option value="">全部</option>
-    <option value="fresh">最新 (&lt;5分钟)</option>
-    <option value="recent">较新 (&lt;1小时)</option>
-    <option value="stale">陈旧 (&lt;24小时)</option>
-    <option value="expired">过期 (&gt;24小时)</option>
+    <option value="fresh">最新</option>
+    <option value="delayed">延迟</option>
+    <option value="recent">较新</option>
+    <option value="stale">陈旧</option>
+    <option value="expired">过期</option>
+    <option value="unknown">未知</option>
   </select>
   <div class="separator"></div>
   <label>排序</label>
@@ -257,6 +270,11 @@ function safeText(id, value) {
   if (el) el.textContent = (value === null || value === undefined) ? '--' : String(value);
 }
 
+function safeDisplay(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback || '--';
+  return String(value);
+}
+
 function showToast(message, type) {
   var existing = document.querySelector('.toast');
   if (existing) existing.remove();
@@ -298,6 +316,7 @@ async function loadSummary() {
     safeText('stat-high', data.high_risk_count);
     safeText('stat-medium', data.medium_risk_count);
     safeText('stat-low', data.low_risk_count);
+    safeText('stat-unknown', data.unknown_risk_count);
     safeText('stat-open-events', data.open_event_count);
     safeText('stat-unacknowledged', data.unacknowledged_event_count);
     safeText('stat-due-soon', data.due_soon_task_count);
@@ -351,7 +370,6 @@ async function loadDashboard() {
 function renderWards(wards) {
   var select = document.getElementById('filter-ward');
   var current = select.value;
-  // Keep first option (全部), replace rest
   while (select.options.length > 1) select.remove(1);
   for (var i = 0; i < wards.length; i++) {
     var opt = document.createElement('option');
@@ -372,22 +390,31 @@ function renderCards(patients) {
   var html = '<div class="cards-grid">';
   for (var i = 0; i < patients.length; i++) {
     var p = patients[i];
-    var riskLevel = p.risk_level || 'low';
-    var riskLabel = { high: '高风险', medium: '中风险', low: '低风险' }[riskLevel] || riskLevel;
+    var riskLevel = p.risk_level || 'unknown';
+    var riskLabel = riskLevelLabel(riskLevel);
 
     html += '<div class="patient-card risk-' + riskLevel + '" data-patient-id="' + escapeAttr(p.patient_id) + '" data-encounter-id="' + escapeAttr(p.encounter_id) + '">';
     html += '<div class="card-header">';
-    html += '<div><div class="patient-id">' + escapeHtml(p.patient_id) + '</div>';
-    html += '<div class="bed-code">' + escapeHtml(p.dept_code || '--') + ' · ' + escapeHtml(p.bed_code || '--') + '</div></div>';
+    html += '<div><div class="patient-id">' + escapeHtml(p.display_code || p.patient_id) + '</div>';
+    html += '<div class="bed-code">' + escapeHtml(p.ward || p.dept_code || '--') + ' · ' + escapeHtml(p.bed_code || '--') + '</div></div>';
     html += '<span class="risk-badge ' + riskLevel + '">' + riskLabel + '</span>';
     html += '</div>';
 
     html += '<div class="card-body">';
+    // Score and trend row
+    html += '<div class="score-row">';
+    html += '<span class="score-item">评分: <span class="score-value">' + safeDisplay(p.latest_score, '暂无评分') + '</span></span>';
+    html += '<span class="score-item">趋势: <span class="score-value">' + safeDisplay(p.trend, '趋势未知') + '</span></span>';
+    html += '<span class="score-item">最新临床: <span class="score-value">' + safeDisplay(p.latest_clinical_time, '暂无临床数据') + '</span></span>';
+    html += '</div>';
+    // Meta row
     html += '<div class="meta-row">';
-    html += '<span>事件: ' + (p.active_event_count || 0) + '</span>';
-    html += '<span class="badge dq-' + (p.data_quality_status || 'valid') + '">' + (p.data_quality_status === 'partial' ? '数据中断' : '数据完整') + '</span>';
+    html += '<span>活跃事件: ' + safeDisplay(p.active_event_count, '0') + '</span>';
+    html += '<span>待处理任务: ' + safeDisplay(p.pending_task_count, '0') + '</span>';
+    html += '<span>超时任务: ' + safeDisplay(p.overdue_task_count, '0') + '</span>';
+    html += '<span class="badge dq-' + (p.data_quality_status || 'valid') + '">' + dataQualityLabel(p.data_quality_status) + '</span>';
     html += '<span class="badge ' + (p.freshness || 'unknown') + '">' + freshnessLabel(p.freshness) + '</span>';
-    if (p.has_unconfirmed) html += '<span class="badge unacknowledged">待确认</span>';
+    if (p.has_unacknowledged) html += '<span class="badge unacknowledged">待确认</span>';
     html += '</div>';
 
     if (p.events && p.events.length) {
@@ -406,9 +433,8 @@ function renderCards(patients) {
     html += '</div>';
 
     html += '<div class="card-footer">';
-    html += '<a class="link-btn" href="/patient-monitor" title="患者详情">患者详情</a>';
-    html += '<a class="link-btn" href="/workbench" title="RiskEvent">风险事件</a>';
-    html += '<a class="link-btn" href="/workbench" title="Task中心">任务中心</a>';
+    html += '<a class="link-btn" href="/patient-monitor" title="进入患者监测">进入患者监测</a>';
+    html += '<a class="link-btn" href="/workbench" title="进入临床处置工作台">进入临床处置工作台</a>';
     html += '</div>';
     html += '</div>';
   }
@@ -420,8 +446,7 @@ function renderCards(patients) {
   for (var k = 0; k < eventItems.length; k++) {
     eventItems[k].addEventListener('click', function(e) {
       e.stopPropagation();
-      var eid = this.getAttribute('data-event-id');
-      if (eid) window.location.href = '/workbench';
+      window.location.href = '/workbench';
     });
   }
 }
@@ -452,8 +477,12 @@ function showLoading() {
 // ====================================================================
 // Labels
 // ====================================================================
+function riskLevelLabel(level) {
+  return { high: '高风险', medium: '中风险', low: '低风险', unknown: '未知风险' }[level] || '未知风险';
+}
+
 function severityLabel(s) {
-  return { critical: '危急', high: '高', warning: '中', info: '低', ungraded: '未分级' }[s] || s;
+  return { critical: '危急', high: '高', warning: '中', info: '低', ungraded: '未分级' }[s] || s || '未知';
 }
 
 function statusLabel(s) {
@@ -462,11 +491,15 @@ function statusLabel(s) {
     action_in_progress: '处置中', pending_review: '待复查',
     resolved: '已解除', dismissed_false_positive: '误报',
     cancelled_data_error: '数据取消'
-  }[s] || s;
+  }[s] || s || '未知';
 }
 
 function freshnessLabel(f) {
-  return { fresh: '最新', recent: '较新', stale: '陈旧', expired: '过期', unknown: '未知' }[f] || f;
+  return { fresh: '最新', delayed: '延迟', recent: '较新', stale: '陈旧', expired: '过期', unknown: '未知' }[f] || '未知';
+}
+
+function dataQualityLabel(dq) {
+  return { valid: '数据完整', partial: '数据中断', missing: '数据缺失' }[dq] || '数据完整';
 }
 
 function escapeHtml(str) {

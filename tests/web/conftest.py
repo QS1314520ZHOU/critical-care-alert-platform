@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
 from httpx import ASGITransport, AsyncClient
 
 from ccalert.api.deps import AppState
@@ -23,19 +20,8 @@ def _create_test_app() -> FastAPI:
     state.initialize()
     app.state.app_state = state
 
-    # Include monitoring router for API contract tests
+    # Include monitoring page router (provides GET /monitoring-dashboard)
     app.include_router(monitoring_router)
-
-    # Serve monitoring dashboard page
-    @app.get("/monitoring-dashboard", response_class=HTMLResponse)
-    async def monitoring_dashboard() -> HTMLResponse:
-        html_file = Path(__file__).parent.parent.parent / "src" / "ccalert" / "web" / "monitoring-dashboard.html"
-        if html_file.exists():
-            return HTMLResponse(
-                content=html_file.read_text(encoding="utf-8"),
-                headers={"Cache-Control": "no-store"},
-            )
-        return HTMLResponse(content="<h1>Monitoring dashboard page not found</h1>", status_code=404)
 
     return app
 

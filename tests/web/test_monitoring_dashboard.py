@@ -1,4 +1,7 @@
-"""Tests for the monitoring dashboard HTML page structure and behavior."""
+"""Tests for the monitoring dashboard HTML page structure and behavior.
+
+This module tests HTML/JS contract independently of the backend API.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +16,7 @@ def _demo_mode(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Test 1: Page serves HTML
+# Page structure tests
 # ---------------------------------------------------------------------------
 
 
@@ -26,49 +29,26 @@ async def test_page_serves_html(client: AsyncClient):
     assert "<!DOCTYPE html>" in res.text
 
 
-# ---------------------------------------------------------------------------
-# Test 2: Chinese title in head
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_chinese_title_in_head(client: AsyncClient):
     """页面 <title> 包含中文标题。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "<title>实时监测大屏" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 3: Warning banner
-# ---------------------------------------------------------------------------
+    assert "<title>实时监测大屏" in res.text
 
 
 @pytest.mark.asyncio
 async def test_warning_banner(client: AsyncClient):
     """页面包含非生产警告横幅。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "仅限开发演示" in html
-    assert "不可用于临床使用" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 4: Cache-Control no-store
-# ---------------------------------------------------------------------------
+    assert "仅限开发演示" in res.text
+    assert "不可用于临床使用" in res.text
 
 
 @pytest.mark.asyncio
 async def test_cache_control_no_store(client: AsyncClient):
     """页面设置 Cache-Control: no-store。"""
     res = await client.get("/monitoring-dashboard")
-    cc = res.headers.get("cache-control", "")
-    assert "no-store" in cc
-
-
-# ---------------------------------------------------------------------------
-# Test 5: No external CDN
-# ---------------------------------------------------------------------------
+    assert "no-store" in res.headers.get("cache-control", "")
 
 
 @pytest.mark.asyncio
@@ -83,7 +63,7 @@ async def test_no_external_cdn(client: AsyncClient):
 
 
 # ---------------------------------------------------------------------------
-# Test 6: No hardcoded org-demo
+# Security tests
 # ---------------------------------------------------------------------------
 
 
@@ -91,42 +71,48 @@ async def test_no_external_cdn(client: AsyncClient):
 async def test_no_hardcoded_org_demo(client: AsyncClient):
     """页面 JS 不硬编码 org-demo。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert '"org-demo"' not in html
-    assert "'org-demo'" not in html
-
-
-# ---------------------------------------------------------------------------
-# Test 7: No hardcoded actor_id
-# ---------------------------------------------------------------------------
+    assert '"org-demo"' not in res.text
+    assert "'org-demo'" not in res.text
 
 
 @pytest.mark.asyncio
 async def test_no_hardcoded_actor_id(client: AsyncClient):
     """页面 JS 不硬编码 demo-clinician-001。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "demo-clinician-001" not in html
-
-
-# ---------------------------------------------------------------------------
-# Test 8: Uses textContent (safe DOM)
-# ---------------------------------------------------------------------------
+    assert "demo-clinician-001" not in res.text
 
 
 @pytest.mark.asyncio
 async def test_uses_text_content(client: AsyncClient):
-    """页面使用 textContent 而非不安全的 innerHTML 设置用户数据。"""
+    """页面使用 textContent 进行安全 DOM 操作。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    # safeText function uses textContent
-    assert "textContent" in html
-    # The safeText function definition should exist
-    assert "function safeText" in html
+    assert "textContent" in res.text
+    assert "function safeText" in res.text
+
+
+@pytest.mark.asyncio
+async def test_safe_display_function(client: AsyncClient):
+    """页面包含 safeDisplay 函数处理空值。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "function safeDisplay" in res.text
+
+
+@pytest.mark.asyncio
+async def test_escape_html_function(client: AsyncClient):
+    """页面包含 escapeHtml 安全函数。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "function escapeHtml" in res.text
+
+
+@pytest.mark.asyncio
+async def test_escape_attr_function(client: AsyncClient):
+    """页面包含 escapeAttr 安全函数。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "function escapeAttr" in res.text
 
 
 # ---------------------------------------------------------------------------
-# Test 9: References session/current
+# Fetch URL contract tests
 # ---------------------------------------------------------------------------
 
 
@@ -134,270 +120,40 @@ async def test_uses_text_content(client: AsyncClient):
 async def test_references_session_current(client: AsyncClient):
     """页面 JS 引用 /session/current 接口。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "/session/current" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 10: References monitoring/summary
-# ---------------------------------------------------------------------------
+    assert "/session/current" in res.text
 
 
 @pytest.mark.asyncio
 async def test_references_monitoring_summary(client: AsyncClient):
     """页面 JS 引用 /monitoring/summary 接口。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "/monitoring/summary" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 11: References monitoring/dashboard
-# ---------------------------------------------------------------------------
+    assert "/monitoring/summary" in res.text
 
 
 @pytest.mark.asyncio
 async def test_references_monitoring_dashboard(client: AsyncClient):
     """页面 JS 引用 /monitoring/dashboard 接口。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "/monitoring/dashboard" in html
+    assert "/monitoring/dashboard" in res.text
 
 
 # ---------------------------------------------------------------------------
-# Test 12: Filter controls exist
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_filter_controls_exist(client: AsyncClient):
-    """页面包含所有筛选控件。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert 'id="filter-ward"' in html
-    assert 'id="filter-risk"' in html
-    assert 'id="filter-event-status"' in html
-    assert 'id="filter-freshness"' in html
-
-
-# ---------------------------------------------------------------------------
-# Test 13: Sort controls exist
+# Summary field contract tests
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_sort_controls_exist(client: AsyncClient):
-    """页面包含排序控件。"""
+async def test_summary_unknown_risk_count(client: AsyncClient):
+    """页面引用 unknown_risk_count 字段。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert 'id="sort-by"' in html
-    assert 'id="sort-order"' in html
-
-
-# ---------------------------------------------------------------------------
-# Test 14: Pagination controls exist
-# ---------------------------------------------------------------------------
+    assert "unknown_risk_count" in res.text
 
 
 @pytest.mark.asyncio
-async def test_pagination_controls_exist(client: AsyncClient):
-    """页面包含分页控件。"""
+async def test_summary_stale_data_count(client: AsyncClient):
+    """页面引用 stale_data_count 字段。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "上一页" in html
-    assert "下一页" in html
-    assert 'id="page-info"' in html
-
-
-# ---------------------------------------------------------------------------
-# Test 15: Auto-refresh interval options
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_auto_refresh_intervals(client: AsyncClient):
-    """页面包含 15/30/60 秒自动刷新选项。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert 'value="15"' in html
-    assert 'value="30"' in html
-    assert 'value="60"' in html
-    assert "15秒" in html
-    assert "30秒" in html
-    assert "60秒" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 16: Pause/resume button
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_pause_resume_button(client: AsyncClient):
-    """页面包含暂停/继续按钮。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert 'id="pause-btn"' in html
-    assert "暂停" in html
-    assert "togglePause" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 17: Manual refresh button
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_manual_refresh_button(client: AsyncClient):
-    """页面包含手动刷新按钮。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "手动刷新" in html
-    assert "manualRefresh" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 18: Visibility change handler
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_visibility_change_handler(client: AsyncClient):
-    """页面 JS 监听 visibilitychange 事件以暂停轮询。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "visibilitychange" in html
-    assert "document.hidden" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 19: Prevent overlapping requests
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_prevent_overlapping_requests(client: AsyncClient):
-    """页面 JS 使用 isFetching 标志防止重叠请求。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "isFetching" in html
-    # The loadDashboard function should check isFetching
-    assert "if (!currentActor || isFetching)" in html or "isFetching" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 20: Failure backoff
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_failure_backoff(client: AsyncClient):
-    """页面 JS 包含失败退避逻辑。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "failCount" in html
-    assert "MAX_BACKOFF" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 21: Cleanup on unload
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_cleanup_on_unload(client: AsyncClient):
-    """页面 JS 在 beforeunload 时清除 timer。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "beforeunload" in html
-    assert "stopTimer" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 22: Patient detail link
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_patient_detail_link(client: AsyncClient):
-    """页面包含患者详情跳转链接 (/patient-monitor)。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "/patient-monitor" in html
-    assert "患者详情" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 23: RiskEvent link
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_risk_event_link(client: AsyncClient):
-    """页面包含风险事件跳转链接。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "风险事件" in html
-    assert "/workbench" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 24: Task center link
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_task_center_link(client: AsyncClient):
-    """页面包含任务中心跳转链接。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "任务中心" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 25: Loading state
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_loading_state(client: AsyncClient):
-    """页面包含加载状态指示。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "正在加载" in html
-    assert "spinner" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 26: Empty state
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_empty_state(client: AsyncClient):
-    """页面包含空数据状态。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "暂无监测数据" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 27: Error state
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_error_state(client: AsyncClient):
-    """页面包含错误状态。"""
-    res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "数据加载失败" in html
-    assert "重试" in html
-
-
-# ---------------------------------------------------------------------------
-# Test 28: Summary stats display
-# ---------------------------------------------------------------------------
+    assert "stale_data_count" in res.text
 
 
 @pytest.mark.asyncio
@@ -409,38 +165,305 @@ async def test_summary_stats_display(client: AsyncClient):
     assert "高风险" in html
     assert "中风险" in html
     assert "低风险" in html
+    assert "未知风险" in html
     assert "开放事件" in html
     assert "未确认事件" in html
-    assert "stat-unacknowledged" in html
     assert "即将超时任务" in html
     assert "已超时任务" in html
     assert "数据异常患者" in html
 
 
 # ---------------------------------------------------------------------------
-# Test 29: Risk level labels in filter
+# Dashboard card field contract tests
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_risk_level_labels(client: AsyncClient):
-    """页面筛选控件包含风险等级标签。"""
+async def test_card_displays_latest_score(client: AsyncClient):
+    """页面显示 latest_score 字段和空值文案。"""
     res = await client.get("/monitoring-dashboard")
-    html = res.text
-    assert "高风险" in html
-    assert "中风险" in html
-    assert "低风险" in html
+    assert "latest_score" in res.text
+    assert "暂无评分" in res.text
+
+
+@pytest.mark.asyncio
+async def test_card_displays_trend(client: AsyncClient):
+    """页面显示 trend 字段和空值文案。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "p.trend" in res.text or ".trend" in res.text
+    assert "趋势未知" in res.text
+
+
+@pytest.mark.asyncio
+async def test_card_displays_latest_clinical_time(client: AsyncClient):
+    """页面显示 latest_clinical_time 字段和空值文案。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "latest_clinical_time" in res.text
+    assert "暂无临床数据" in res.text
+
+
+@pytest.mark.asyncio
+async def test_card_displays_pending_task_count(client: AsyncClient):
+    """页面显示 pending_task_count 字段。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "pending_task_count" in res.text
+
+
+@pytest.mark.asyncio
+async def test_card_displays_overdue_task_count(client: AsyncClient):
+    """页面显示 overdue_task_count 字段。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "overdue_task_count" in res.text
 
 
 # ---------------------------------------------------------------------------
-# Test 30: escapeHtml function exists
+# Unknown risk handling tests
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_escape_html_function(client: AsyncClient):
-    """页面 JS 包含 escapeHtml 安全函数。"""
+async def test_unknown_risk_filter_option(client: AsyncClient):
+    """风险筛选包含 unknown 选项。"""
+    res = await client.get("/monitoring-dashboard")
+    assert 'value="unknown"' in res.text
+    assert "未知风险" in res.text
+
+
+@pytest.mark.asyncio
+async def test_unknown_risk_badge_css(client: AsyncClient):
+    """页面包含 unknown 风险徽标 CSS。"""
+    res = await client.get("/monitoring-dashboard")
+    assert ".risk-unknown" in res.text or "risk-badge.unknown" in res.text
+
+
+@pytest.mark.asyncio
+async def test_unknown_risk_label(client: AsyncClient):
+    """riskLevelLabel 函数处理 unknown。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "unknown: '未知风险'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_ungraded_severity_label(client: AsyncClient):
+    """severityLabel 函数为 ungraded 返回「未分级」。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "ungraded: '未分级'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_ungraded_not_mapped_to_low(client: AsyncClient):
+    """ungraded 不映射为 low 风险。"""
     res = await client.get("/monitoring-dashboard")
     html = res.text
-    assert "function escapeHtml" in html
-    assert "textContent" in html
+    # riskLevelLabel should have unknown, not map ungraded to low
+    assert "unknown: '未知风险'" in html
+    # The filter should have unknown option
+    assert 'value="unknown"' in html
+    # The stats should show unknown risk count
+    assert "stat-unknown" in html
+
+
+# ---------------------------------------------------------------------------
+# Data quality vs freshness separation tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_data_quality_label_function(client: AsyncClient):
+    """页面包含 dataQualityLabel 函数。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "dataQualityLabel" in res.text
+    assert "'valid': '数据完整'" in res.text or "数据完整" in res.text
+
+
+@pytest.mark.asyncio
+async def test_freshness_label_function(client: AsyncClient):
+    """页面包含 freshnessLabel 函数，与 dataQuality 分离。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "freshnessLabel" in res.text
+
+
+@pytest.mark.asyncio
+async def test_freshness_has_delayed_option(client: AsyncClient):
+    """新鲜度筛选包含 delayed 选项。"""
+    res = await client.get("/monitoring-dashboard")
+    assert 'value="delayed"' in res.text
+    assert "延迟" in res.text
+
+
+@pytest.mark.asyncio
+async def test_freshness_has_unknown_option(client: AsyncClient):
+    """新鲜度筛选包含 unknown 选项。"""
+    res = await client.get("/monitoring-dashboard")
+    assert 'value="unknown"' in res.text
+
+
+@pytest.mark.asyncio
+async def test_freshness_values(client: AsyncClient):
+    """freshnessLabel 函数包含所有新鲜度值。"""
+    res = await client.get("/monitoring-dashboard")
+    html = res.text
+    # Check freshnessLabel function contains all values
+    assert "freshnessLabel" in html
+    assert "最新" in html
+    assert "延迟" in html
+    assert "较新" in html
+    assert "陈旧" in html
+    assert "过期" in html
+    assert "未知" in html
+
+
+# ---------------------------------------------------------------------------
+# Navigation link tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_patient_monitor_link(client: AsyncClient):
+    """页面包含患者监测链接，文案为「进入患者监测」。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "/patient-monitor" in res.text
+    assert "进入患者监测" in res.text
+
+
+@pytest.mark.asyncio
+async def test_workbench_link(client: AsyncClient):
+    """页面包含临床处置工作台链接，文案为「进入临床处置工作台」。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "/workbench" in res.text
+    assert "进入临床处置工作台" in res.text
+
+
+@pytest.mark.asyncio
+async def test_no_specific_resource_link_text(client: AsyncClient):
+    """链接不声称打开特定患者、事件或任务。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "患者详情" not in res.text
+    assert "风险事件" not in res.text
+    assert "任务中心" not in res.text
+
+
+# ---------------------------------------------------------------------------
+# UI state tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_loading_state(client: AsyncClient):
+    """页面包含加载状态指示。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "正在加载" in res.text
+    assert "spinner" in res.text
+
+
+@pytest.mark.asyncio
+async def test_empty_state(client: AsyncClient):
+    """页面包含空数据状态。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "暂无监测数据" in res.text
+
+
+@pytest.mark.asyncio
+async def test_error_state(client: AsyncClient):
+    """页面包含错误状态。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "数据加载失败" in res.text
+    assert "重试" in res.text
+
+
+# ---------------------------------------------------------------------------
+# Filter and sort control tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_filter_controls_exist(client: AsyncClient):
+    """页面包含所有筛选控件。"""
+    res = await client.get("/monitoring-dashboard")
+    assert 'id="filter-ward"' in res.text
+    assert 'id="filter-risk"' in res.text
+    assert 'id="filter-event-status"' in res.text
+    assert 'id="filter-freshness"' in res.text
+
+
+@pytest.mark.asyncio
+async def test_sort_controls_exist(client: AsyncClient):
+    """页面包含排序控件。"""
+    res = await client.get("/monitoring-dashboard")
+    assert 'id="sort-by"' in res.text
+    assert 'id="sort-order"' in res.text
+
+
+@pytest.mark.asyncio
+async def test_pagination_controls_exist(client: AsyncClient):
+    """页面包含分页控件。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "上一页" in res.text
+    assert "下一页" in res.text
+    assert 'id="page-info"' in res.text
+
+
+# ---------------------------------------------------------------------------
+# Auto-refresh and lifecycle tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_auto_refresh_intervals(client: AsyncClient):
+    """页面包含 15/30/60 秒自动刷新选项。"""
+    res = await client.get("/monitoring-dashboard")
+    assert 'value="15"' in res.text
+    assert 'value="30"' in res.text
+    assert 'value="60"' in res.text
+    assert "15秒" in res.text
+    assert "30秒" in res.text
+    assert "60秒" in res.text
+
+
+@pytest.mark.asyncio
+async def test_pause_resume_button(client: AsyncClient):
+    """页面包含暂停/继续按钮。"""
+    res = await client.get("/monitoring-dashboard")
+    assert 'id="pause-btn"' in res.text
+    assert "暂停" in res.text
+    assert "togglePause" in res.text
+
+
+@pytest.mark.asyncio
+async def test_manual_refresh_button(client: AsyncClient):
+    """页面包含手动刷新按钮。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "手动刷新" in res.text
+    assert "manualRefresh" in res.text
+
+
+@pytest.mark.asyncio
+async def test_visibility_change_handler(client: AsyncClient):
+    """页面 JS 监听 visibilitychange 事件以暂停轮询。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "visibilitychange" in res.text
+    assert "document.hidden" in res.text
+
+
+@pytest.mark.asyncio
+async def test_prevent_overlapping_requests(client: AsyncClient):
+    """页面 JS 使用 isFetching 标志防止重叠请求。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "isFetching" in res.text
+    assert "if (!currentActor || isFetching)" in res.text
+
+
+@pytest.mark.asyncio
+async def test_failure_backoff(client: AsyncClient):
+    """页面 JS 包含失败退避逻辑。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "failCount" in res.text
+    assert "MAX_BACKOFF" in res.text
+
+
+@pytest.mark.asyncio
+async def test_cleanup_on_unload(client: AsyncClient):
+    """页面 JS 在 beforeunload 时清除 timer。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "beforeunload" in res.text
+    assert "stopTimer" in res.text

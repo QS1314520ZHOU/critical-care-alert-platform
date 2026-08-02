@@ -16,8 +16,7 @@ def _create_test_app() -> FastAPI:
     """Create a test-specific FastAPI app with all routes registered.
 
     This mirrors create_app() but also registers the monitoring_page_router
-    and serves the monitoring-dashboard page, so monitoring tests can run
-    without modifying the production app.py.
+    so monitoring page tests can run without modifying the production app.py.
     """
     from ccalert.api.evaluation_router import router as evaluation_router
     from ccalert.api.import_router import router as import_router
@@ -46,19 +45,8 @@ def _create_test_app() -> FastAPI:
     app.include_router(import_router)
     app.include_router(evaluation_router)
 
-    # Include monitoring router (not in production app.py yet)
+    # Include monitoring page router (provides GET /monitoring-dashboard)
     app.include_router(monitoring_router)
-
-    # Serve monitoring dashboard page
-    @app.get("/monitoring-dashboard", response_class=HTMLResponse)
-    async def monitoring_dashboard() -> HTMLResponse:
-        html_file = Path(__file__).parent.parent.parent / "src" / "ccalert" / "web" / "monitoring-dashboard.html"
-        if html_file.exists():
-            return HTMLResponse(
-                content=html_file.read_text(encoding="utf-8"),
-                headers={"Cache-Control": "no-store"},
-            )
-        return HTMLResponse(content="<h1>Monitoring dashboard page not found</h1>", status_code=404)
 
     # Serve workbench page (needed by existing tests)
     @app.get("/workbench", response_class=HTMLResponse)
