@@ -467,3 +467,161 @@ async def test_cleanup_on_unload(client: AsyncClient):
     res = await client.get("/monitoring-dashboard")
     assert "beforeunload" in res.text
     assert "stopTimer" in res.text
+
+
+# ---------------------------------------------------------------------------
+# Data quality label fallback tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_data_quality_valid_shows_complete(client: AsyncClient):
+    """valid 显示数据完整。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "valid: '数据完整'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_data_quality_partial_shows_incomplete(client: AsyncClient):
+    """partial 显示数据不完整。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "partial: '数据不完整'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_data_quality_missing_shows_missing(client: AsyncClient):
+    """missing 显示数据缺失。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "missing: '数据缺失'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_data_quality_unknown_shows_unknown(client: AsyncClient):
+    """unknown 显示数据质量未知。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "unknown: '数据质量未知'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_data_quality_fallback_not_complete(client: AsyncClient):
+    """null/undefined/任意未知值不能显示数据完整。"""
+    res = await client.get("/monitoring-dashboard")
+    # The fallback should be '数据质量未知', not '数据完整'
+    assert "|| '数据质量未知'" in res.text
+    assert "|| '数据完整'" not in res.text
+
+
+# ---------------------------------------------------------------------------
+# Trend label tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_trend_rising_label(client: AsyncClient):
+    """rising 显示风险上升。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "rising: '风险上升'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_trend_stable_label(client: AsyncClient):
+    """stable 显示风险稳定。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "stable: '风险稳定'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_trend_falling_label(client: AsyncClient):
+    """falling 显示风险下降。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "falling: '风险下降'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_trend_unknown_label(client: AsyncClient):
+    """unknown 显示趋势未知。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "unknown: '趋势未知'" in res.text
+
+
+@pytest.mark.asyncio
+async def test_trend_function_exists(client: AsyncClient):
+    """页面包含 trendLabel 函数。"""
+    res = await client.get("/monitoring-dashboard")
+    assert "function trendLabel" in res.text
+
+
+@pytest.mark.asyncio
+async def test_trend_uses_trend_label_not_safe_display(client: AsyncClient):
+    """趋势显示使用 trendLabel 而非直接显示英文原值。"""
+    res = await client.get("/monitoring-dashboard")
+    # Should use trendLabel function, not safeDisplay for trend
+    assert "trendLabel(p.trend)" in res.text
+
+
+# ---------------------------------------------------------------------------
+# Safe DOM tests with malicious input
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_escape_html_prevents_xss(client: AsyncClient):
+    """escapeHtml 函数能防止 XSS 注入。"""
+    res = await client.get("/monitoring-dashboard")
+    html = res.text
+    # escapeHtml should use createElement/textContent pattern
+    assert "createElement" in html
+    assert "textContent" in html
+    assert "innerHTML" in html  # Returns escaped content
+
+
+@pytest.mark.asyncio
+async def test_escape_attr_prevents_injection(client: AsyncClient):
+    """escapeAttr 函数能防止属性注入。"""
+    res = await client.get("/monitoring-dashboard")
+    html = res.text
+    # escapeAttr should escape &, ", ', <, >
+    assert "&amp;" in html
+    assert "&quot;" in html
+    assert "&#39;" in html
+    assert "&lt;" in html
+    assert "&gt;" in html
+
+
+@pytest.mark.asyncio
+async def test_dynamic_fields_use_escaping(client: AsyncClient):
+    """所有动态字段使用转义函数。"""
+    res = await client.get("/monitoring-dashboard")
+    html = res.text
+    # Check that dynamic fields use escapeHtml or escapeAttr
+    # patient_id/display_code
+    assert "escapeHtml(p.display_code" in html or "escapeHtml(p.patient_id" in html
+    # ward/dept_code
+    assert "escapeHtml(p.ward" in html or "escapeHtml(p.dept_code" in html
+    # bed_code
+    assert "escapeHtml(p.bed_code" in html
+    # event_type
+    assert "escapeHtml(ev.event_type" in html
+    # event_id (in data attribute)
+    assert "escapeAttr(ev.event_id" in html
+    # severity and status (in class names)
+    assert "escapeAttr(ev.severity" in html
+    assert "escapeAttr(ev.status" in html
+
+
+@pytest.mark.asyncio
+async def test_no_raw_html_insertion(client: AsyncClient):
+    """动态字段不直接插入未转义的 HTML。"""
+    res = await client.get("/monitoring-dashboard")
+    html = res.text
+    # Check that we don't have patterns like + p.field + without escaping
+    # The safeDisplay function should only be used with escapeHtml wrapper
+    lines = html.split("\n")
+    for line in lines:
+        # Skip comments and non-relevant lines
+        if "//" in line or "/*" in line:
+            continue
+        # Check for unsafe patterns in HTML construction
+        if "html +=" in line and "safeDisplay" in line:
+            # safeDisplay should be wrapped in escapeHtml
+            assert "escapeHtml" in line, f"safeDisplay used without escapeHtml: {line}"

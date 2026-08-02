@@ -403,17 +403,17 @@ function renderCards(patients) {
     html += '<div class="card-body">';
     // Score and trend row
     html += '<div class="score-row">';
-    html += '<span class="score-item">评分: <span class="score-value">' + safeDisplay(p.latest_score, '暂无评分') + '</span></span>';
-    html += '<span class="score-item">趋势: <span class="score-value">' + safeDisplay(p.trend, '趋势未知') + '</span></span>';
-    html += '<span class="score-item">最新临床: <span class="score-value">' + safeDisplay(p.latest_clinical_time, '暂无临床数据') + '</span></span>';
+    html += '<span class="score-item">评分: <span class="score-value">' + escapeHtml(safeDisplay(p.latest_score, '暂无评分')) + '</span></span>';
+    html += '<span class="score-item">趋势: <span class="score-value">' + escapeHtml(trendLabel(p.trend)) + '</span></span>';
+    html += '<span class="score-item">最新临床: <span class="score-value">' + escapeHtml(safeDisplay(p.latest_clinical_time, '暂无临床数据')) + '</span></span>';
     html += '</div>';
     // Meta row
     html += '<div class="meta-row">';
-    html += '<span>活跃事件: ' + safeDisplay(p.active_event_count, '0') + '</span>';
-    html += '<span>待处理任务: ' + safeDisplay(p.pending_task_count, '0') + '</span>';
-    html += '<span>超时任务: ' + safeDisplay(p.overdue_task_count, '0') + '</span>';
-    html += '<span class="badge dq-' + (p.data_quality_status || 'valid') + '">' + dataQualityLabel(p.data_quality_status) + '</span>';
-    html += '<span class="badge ' + (p.freshness || 'unknown') + '">' + freshnessLabel(p.freshness) + '</span>';
+    html += '<span>活跃事件: ' + escapeHtml(safeDisplay(p.active_event_count, '0')) + '</span>';
+    html += '<span>待处理任务: ' + escapeHtml(safeDisplay(p.pending_task_count, '0')) + '</span>';
+    html += '<span>超时任务: ' + escapeHtml(safeDisplay(p.overdue_task_count, '0')) + '</span>';
+    html += '<span class="badge dq-' + escapeAttr(p.data_quality_status || 'unknown') + '">' + escapeHtml(dataQualityLabel(p.data_quality_status)) + '</span>';
+    html += '<span class="badge ' + escapeAttr(p.freshness || 'unknown') + '">' + escapeHtml(freshnessLabel(p.freshness)) + '</span>';
     if (p.has_unacknowledged) html += '<span class="badge unacknowledged">待确认</span>';
     html += '</div>';
 
@@ -499,7 +499,11 @@ function freshnessLabel(f) {
 }
 
 function dataQualityLabel(dq) {
-  return { valid: '数据完整', partial: '数据中断', missing: '数据缺失' }[dq] || '数据完整';
+  return { valid: '数据完整', partial: '数据不完整', missing: '数据缺失', unknown: '数据质量未知' }[dq] || '数据质量未知';
+}
+
+function trendLabel(t) {
+  return { rising: '风险上升', stable: '风险稳定', falling: '风险下降', unknown: '趋势未知' }[t] || '趋势未知';
 }
 
 function escapeHtml(str) {
