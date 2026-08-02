@@ -206,6 +206,7 @@ class AppState:
     history_query: EventHistoryQueryService | None = None
     task_query: ClinicalTaskQueryService | None = None
     notification_query: NotificationQueryService | None = None
+    monitoring_query_service: Any = None
 
     # Clock: fixed to demo BASE time so findings are never stale.
     # Demo timelines use BASE=2025-06-15T08:00:00Z with evaluation points
@@ -238,6 +239,7 @@ class AppState:
             receipts=self.receipt_repo,
         )
         self._init_services()
+        self._init_monitoring_service()
 
     def _initialize_postgresql(self) -> None:
         """Initialize with PostgreSQL repositories."""
@@ -263,6 +265,7 @@ class AppState:
         self._full_uow_factory = repos["full_uow_factory"]
 
         self._init_services()
+        self._init_monitoring_service(session_factory=repos.get("session_factory"))
 
     def _init_services(self) -> None:
         """Initialize all services (shared between memory and PG backends)."""
@@ -391,3 +394,32 @@ class AppState:
             task_repo=self.task_repo,
             clock=self.clock,
         )
+
+    def _init_monitoring_service(self, session_factory: Any = None) -> None:
+        """Initialize monitoring dashboard query service.
+
+        PostgreSQL mode: creates PostgreSQLMonitoringQueryService with session_factory.
+        Memory mode: creates MemoryMonitoringQueryService with existing repos.
+        """
+        if self.storage_backend == "postgresql":
+            if session_factory is None:
+                raise RuntimeError(
+                    "PostgreSQL mode requires session_factory for monitoring_query_service. "
+                    "CCALERT_DATABASE_URL may be misconfigured."
+                )
+            from ..infra.postgresql.monitoring_queries import PostgreSQLMonitoringQueryService
+
+            self.monitoring_query_service = PostgreSQLMonitoringQueryService(
+                session_factory=session_factory,
+                clock=self.clock,
+            )
+        else:
+            from ..application.monitoring_query_service import MemoryMonitoringQueryService
+
+            self.monitoring_query_service = MemoryMonitoringQueryService(
+                event_repo=self.event_repo,
+                task_repo=self.task_repo,
+                clinical_data_repo=self.clinical_data_repo,
+                history_repo=self.history_repo,
+                clock=self.clock,
+            )

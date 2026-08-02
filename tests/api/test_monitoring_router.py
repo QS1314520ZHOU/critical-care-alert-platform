@@ -9,7 +9,6 @@ from httpx import ASGITransport, AsyncClient
 
 from ccalert.api.app import create_app
 from ccalert.api.deps import AppState
-from ccalert.api.monitoring_router import router as monitoring_router
 from ccalert.application.lifecycle_service import FixedClock
 from ccalert.application.monitoring_query_service import MemoryMonitoringQueryService
 from ccalert.domain.enums import AlertSeverity, RiskEventStatus
@@ -32,9 +31,8 @@ def now():
 @pytest.fixture
 def app(now):
     a = create_app()
-    a.include_router(monitoring_router)
     a.state.app_state.clock = FixedClock(now)
-    # Inject monitoring service explicitly
+    # Re-create monitoring service with the fixed clock
     state = a.state.app_state
     state.monitoring_query_service = MemoryMonitoringQueryService(
         event_repo=state.event_repo,
@@ -67,9 +65,9 @@ async def client(app) -> AsyncClient:
 async def test_summary_500_when_service_not_configured():
     """Router returns 500 when monitoring_query_service is not set."""
     a = create_app()
-    a.include_router(monitoring_router)
     a.state.app_state.clock = FixedClock(datetime.now(UTC))
-    # Do NOT inject monitoring_query_service
+    # Explicitly remove the auto-configured service to test missing-config path
+    a.state.app_state.monitoring_query_service = None
     transport = ASGITransport(app=a)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         import os
@@ -493,7 +491,6 @@ async def test_dashboard_summary_included(client: AsyncClient, state: AppState, 
 async def test_summary_401_without_demo_mode(client: AsyncClient, monkeypatch):
     monkeypatch.setenv("CCALERT_DEMO_MODE", "false")
     app = create_app()
-    app.include_router(monitoring_router)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         res = await c.get("/api/v1/monitoring/summary")
@@ -504,7 +501,6 @@ async def test_summary_401_without_demo_mode(client: AsyncClient, monkeypatch):
 async def test_dashboard_401_without_demo_mode(client: AsyncClient, monkeypatch):
     monkeypatch.setenv("CCALERT_DEMO_MODE", "false")
     app = create_app()
-    app.include_router(monitoring_router)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         res = await c.get("/api/v1/monitoring/dashboard")

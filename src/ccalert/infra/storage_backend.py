@@ -187,4 +187,5 @@ def _create_postgresql_repositories() -> dict[str, Any]:
         "encounter_record_repo": encounter_record_repo,
         "clinical_data_repo": clinical_data_repo,
         "import_session_repo": import_session_repo,
+        "session_factory": session_factory,
     }
