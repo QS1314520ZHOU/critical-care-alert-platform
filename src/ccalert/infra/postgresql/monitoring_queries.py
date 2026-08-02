@@ -1,8 +1,4 @@
-"""PostgreSQL 高效聚合查询：监测大屏专用。
-
-实现 MonitoringQueryProtocol，返回与 Memory 实现完全相同的 DTO。
-严格 organization_id 隔离，禁止 N+1。
-"""
+"""PostgreSQL monitoring queries. Uses session_factory for concurrency safety."""
 
 from __future__ import annotations
 
@@ -10,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import case, func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ...application.monitoring_query_service import (
     MonitoringDashboardResult,
@@ -21,178 +17,44 @@ from ...application.monitoring_query_service import (
 )
 from .models import ClinicalDataItemRow, ClinicalTaskRow, RiskEventRow
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
-_NON_TERMINAL_STATUSES = (
-    "open",
-    "acknowledged",
-    "assessing",
-    "action_in_progress",
-    "pending_review",
-)
-
-_OPEN_TASK_STATUSES = ("pending", "assigned", "in_progress", "overdue", "escalated")
-
+# Duplicate constants to avoid private-import pyright errors
 _SEVERITY_TO_RISK: dict[str, str] = {
     "critical": "high",
     "high": "high",
     "warning": "medium",
     "info": "low",
-    "ungraded": "low",
+    "ungraded": "unknown",
 }
 
+_STATUS_ACTIONS: dict[str, tuple[str, ...]] = {
+    "open": ("acknowledge",),
+    "acknowledged": ("start_assessment",),
+    "assessing": ("record_action",),
+    "action_in_progress": ("schedule_review",),
+    "pending_review": ("complete_review",),
+}
 
-# ---------------------------------------------------------------------------
-# PostgreSQL MonitoringQueryProtocol 实现
-# ---------------------------------------------------------------------------
+_NON_TERMINAL = ("open", "acknowledged", "assessing", "action_in_progress", "pending_review")
+_OPEN_TASK = ("pending", "assigned", "in_progress", "overdue", "escalated")
 
 
 class PostgreSQLMonitoringQueryService:
-    """PostgreSQL 后端监测大屏查询服务。
+    """PostgreSQL monitoring query service.
 
-    实现 MonitoringQueryProtocol。
-    使用高效 SQL 聚合，避免 N+1 查询。
+    Accepts async_sessionmaker; each query creates its own session.
     """
 
-    def __init__(self, session: AsyncSession, clock: Any) -> None:
-        self._session = session
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession], clock: Any) -> None:
+        self._session_factory = session_factory
         self._clock = clock
 
     def _now(self) -> datetime:
         return self._clock.now()
 
-    async def get_summary(
-        self,
-        organization_id: str,
-        facility_id: str,
-    ) -> MonitoringSummary:
-        """获取汇总统计 — 单次查询获取所有计数。"""
+    async def get_summary(self, organization_id: str, facility_id: str) -> MonitoringSummary:
         now = self._now()
-
-        # Base filters
-        event_filters = [
-            RiskEventRow.organization_id == organization_id,
-            RiskEventRow.status.in_(_NON_TERMINAL_STATUSES),
-        ]
-        if facility_id:
-            event_filters.append(RiskEventRow.facility_id == facility_id)
-
-        # 1. Patient count (unique patient+encounter)
-        patient_count_q = (
-            select(
-                func.count(func.distinct(func.concat(RiskEventRow.patient_id, text("'|'"), RiskEventRow.encounter_id)))
-            )
-            .select_from(RiskEventRow)
-            .where(*event_filters)
-        )
-
-        # 2. Risk level counts (by patient+encounter)
-        risk_case = case(
-            (RiskEventRow.severity.in_(("critical", "high")), "high"),
-            (RiskEventRow.severity == "warning", "medium"),
-            else_="low",
-        )
-        risk_q = (
-            select(
-                risk_case.label("level"),
-                func.count(
-                    func.distinct(func.concat(RiskEventRow.patient_id, text("'|'"), RiskEventRow.encounter_id))
-                ).label("cnt"),
-            )
-            .select_from(RiskEventRow)
-            .where(*event_filters)
-            .group_by(risk_case)
-        )
-
-        # 3. Open event count and unconfirmed (status=open) count
-        open_q = (
-            select(
-                func.count(RiskEventRow.event_id).label("open_count"),
-                func.count(text("CASE WHEN status = 'open' THEN 1 END")).label("unconfirmed_count"),
-            )
-            .select_from(RiskEventRow)
-            .where(*event_filters)
-        )
-
-        # 4. Data interrupted count (events with missing_data not empty)
-        # missing_data is JSONB array; check if it has elements
-        interrupted_q = (
-            select(
-                func.count(func.distinct(func.concat(RiskEventRow.patient_id, text("'|'"), RiskEventRow.encounter_id)))
-            )
-            .select_from(RiskEventRow)
-            .where(
-                *event_filters,
-                func.jsonb_array_length(RiskEventRow.missing_data) > 0,
-            )
-        )
-
-        # 5. Task counts
-        task_base_filters = [
-            ClinicalTaskRow.organization_id == organization_id,
-            ClinicalTaskRow.status.in_(_OPEN_TASK_STATUSES),
-        ]
-        if facility_id:
-            task_base_filters.append(ClinicalTaskRow.facility_id == facility_id)
-
-        now_plus_30 = now + timedelta(minutes=30)
-        due_soon_q = (
-            select(func.count(ClinicalTaskRow.task_id))
-            .select_from(ClinicalTaskRow)
-            .where(
-                *task_base_filters,
-                ClinicalTaskRow.status.in_(("assigned", "in_progress")),
-                ClinicalTaskRow.due_at.isnot(None),
-                ClinicalTaskRow.due_at <= now_plus_30,
-                ClinicalTaskRow.due_at > now,
-            )
-        )
-        overdue_q = (
-            select(func.count(ClinicalTaskRow.task_id))
-            .select_from(ClinicalTaskRow)
-            .where(
-                *task_base_filters,
-                ClinicalTaskRow.status.in_(("overdue", "escalated")),
-            )
-        )
-
-        # Execute all queries
-        patient_result = await self._session.execute(patient_count_q)
-        risk_result = await self._session.execute(risk_q)
-        open_result = await self._session.execute(open_q)
-        interrupted_result = await self._session.execute(interrupted_q)
-        due_soon_result = await self._session.execute(due_soon_q)
-        overdue_result = await self._session.execute(overdue_q)
-
-        # Parse results
-        patient_count = patient_result.scalar() or 0
-
-        risk_counts = {row.level: row.cnt for row in risk_result.all()}
-        high_risk = risk_counts.get("high", 0)
-        medium_risk = risk_counts.get("medium", 0)
-        low_risk = risk_counts.get("low", 0)
-
-        open_row = open_result.one()
-        open_count = open_row.open_count or 0
-        unconfirmed_count = open_row.unconfirmed_count or 0
-
-        data_interrupted = interrupted_result.scalar() or 0
-        due_soon_count = due_soon_result.scalar() or 0
-        overdue_count = overdue_result.scalar() or 0
-
-        return MonitoringSummary(
-            patient_count=patient_count,
-            high_risk_count=high_risk,
-            medium_risk_count=medium_risk,
-            low_risk_count=low_risk,
-            open_event_count=open_count,
-            unconfirmed_event_count=unconfirmed_count,
-            due_soon_task_count=due_soon_count,
-            overdue_task_count=overdue_count,
-            data_interrupted_count=data_interrupted,
-        )
+        async with self._session_factory() as session:
+            return await self._compute_summary(session, organization_id, facility_id, now)
 
     async def get_dashboard(
         self,
@@ -208,217 +70,297 @@ class PostgreSQLMonitoringQueryService:
         page: int = 1,
         page_size: int = 20,
     ) -> MonitoringDashboardResult:
-        """获取患者卡片数据 — 窗口函数 + 单次查询。"""
         now = self._now()
         page_size = min(page_size, 100)
         page = max(page, 1)
 
-        # Event filters
+        async with self._session_factory() as session:
+            summary = await self._compute_summary(session, organization_id, facility_id, now)
+
+            event_filters = [
+                RiskEventRow.organization_id == organization_id,
+                RiskEventRow.status.in_(_NON_TERMINAL),
+            ]
+            if facility_id:
+                event_filters.append(RiskEventRow.facility_id == facility_id)
+
+            sev_rank = case(
+                (RiskEventRow.severity == "critical", 4),
+                (RiskEventRow.severity == "high", 3),
+                (RiskEventRow.severity == "warning", 2),
+                (RiskEventRow.severity == "info", 1),
+                else_=0,
+            )
+
+            ranked = (
+                select(
+                    RiskEventRow.patient_id,
+                    RiskEventRow.encounter_id,
+                    RiskEventRow.facility_id,
+                    RiskEventRow.dept_code,
+                    RiskEventRow.bed_code,
+                    RiskEventRow.severity,
+                    RiskEventRow.status,
+                    RiskEventRow.risk_score,
+                    RiskEventRow.event_type,
+                    RiskEventRow.event_id,
+                    RiskEventRow.missing_data,
+                    func.row_number()
+                    .over(
+                        partition_by=(RiskEventRow.patient_id, RiskEventRow.encounter_id),
+                        order_by=(sev_rank.desc(), RiskEventRow.last_evaluated_at.desc()),
+                    )
+                    .label("rn"),
+                    func.count(RiskEventRow.event_id)
+                    .over(partition_by=(RiskEventRow.patient_id, RiskEventRow.encounter_id))
+                    .label("event_count"),
+                    func.count(text("CASE WHEN status = 'open' THEN 1 END"))
+                    .over(partition_by=(RiskEventRow.patient_id, RiskEventRow.encounter_id))
+                    .label("unack_count"),
+                )
+                .select_from(RiskEventRow)
+                .where(*event_filters)
+                .subquery("ranked_events")
+            )
+
+            query = select(ranked).where(ranked.c.rn == 1)
+
+            if ward:
+                query = query.where(ranked.c.dept_code == ward)
+            if risk_level:
+                risk_map = {
+                    "high": ("critical", "high"),
+                    "medium": ("warning",),
+                    "low": ("info",),
+                    "unknown": ("ungraded",),
+                }
+                sevs = risk_map.get(risk_level, ())
+                if sevs:
+                    query = query.where(ranked.c.severity.in_(sevs))
+
+            if sort_by == "risk":
+                outer_sev_rank = case(
+                    (ranked.c.severity == "critical", 4),
+                    (ranked.c.severity == "high", 3),
+                    (ranked.c.severity == "warning", 2),
+                    (ranked.c.severity == "info", 1),
+                    else_=0,
+                )
+                query = query.order_by(
+                    outer_sev_rank.desc() if sort_order == "desc" else outer_sev_rank.asc(),
+                    ranked.c.patient_id.asc(),
+                )
+            elif sort_by == "score":
+                query = query.order_by(
+                    ranked.c.risk_score.desc() if sort_order == "desc" else ranked.c.risk_score.asc(),
+                    ranked.c.patient_id.asc(),
+                )
+            else:
+                query = query.order_by(ranked.c.patient_id.asc())
+
+            count_q = select(func.count()).select_from(query.subquery())
+            total = (await session.execute(count_q)).scalar() or 0
+
+            offset = (page - 1) * page_size
+            query = query.offset(offset).limit(page_size)
+            rows = (await session.execute(query)).all()
+
+            cards: list[MonitoringPatientCard] = []
+            for row in rows:
+                risk = _SEVERITY_TO_RISK.get(row.severity, "unknown")
+                has_missing = bool(row.missing_data and len(row.missing_data) > 0)
+
+                latest_ct = await self._get_latest_clinical_time(session, organization_id, row.encounter_id, now)
+                freshness_val = compute_freshness(latest_ct, now)
+
+                evts = await self._get_patient_events(session, organization_id, row.patient_id, row.encounter_id)
+                has_unack = any(e.status == "open" for e in evts)
+
+                allowed = _STATUS_ACTIONS.get(row.status, ())
+                suffix = row.patient_id[-4:].lstrip("-")
+                display_code = f"P-{suffix}" if suffix else f"P-{row.patient_id}"
+
+                cards.append(
+                    MonitoringPatientCard(
+                        patient_id=row.patient_id,
+                        display_code=display_code,
+                        encounter_id=row.encounter_id,
+                        facility_id=row.facility_id or "",
+                        ward=row.dept_code or "",
+                        bed=row.bed_code or "",
+                        risk_level=risk,
+                        latest_score=row.risk_score if row.risk_score > 0 else None,
+                        trend="stable",
+                        latest_clinical_time=latest_ct.isoformat() if latest_ct else None,
+                        freshness=freshness_val,
+                        active_event_count=row.event_count,
+                        event_status=row.status,
+                        has_unacknowledged=has_unack,
+                        pending_task_count=0,
+                        overdue_task_count=0,
+                        allowed_actions=allowed,
+                        data_quality_status="partial" if has_missing else "valid",
+                        events=tuple(evts),
+                        detail_url=f"/api/v1/risk-events/{row.event_id}",
+                    )
+                )
+
+            if event_status:
+                cards = [c for c in cards if any(e.status == event_status for e in c.events)]
+            if freshness:
+                cards = [c for c in cards if c.freshness == freshness]
+
+            wards = sorted({c.ward for c in cards if c.ward})
+            total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
+
+            return MonitoringDashboardResult(
+                summary=summary,
+                patients=tuple(cards),
+                total=total,
+                page=page,
+                page_size=page_size,
+                total_pages=total_pages,
+                wards=tuple(wards),
+            )
+
+    async def _compute_summary(
+        self, session: AsyncSession, organization_id: str, facility_id: str, now: datetime
+    ) -> MonitoringSummary:
         event_filters = [
             RiskEventRow.organization_id == organization_id,
-            RiskEventRow.status.in_(_NON_TERMINAL_STATUSES),
+            RiskEventRow.status.in_(_NON_TERMINAL),
         ]
         if facility_id:
             event_filters.append(RiskEventRow.facility_id == facility_id)
 
-        # Severity ranking for window function
-        severity_rank = case(
-            (RiskEventRow.severity == "critical", 4),
-            (RiskEventRow.severity == "high", 3),
-            (RiskEventRow.severity == "warning", 2),
-            (RiskEventRow.severity == "info", 1),
-            else_=0,
-        )
-
-        # Build ranked subquery
-        ranked = (
+        patient_q = (
             select(
-                RiskEventRow.patient_id,
-                RiskEventRow.encounter_id,
-                RiskEventRow.facility_id,
-                RiskEventRow.dept_code,
-                RiskEventRow.bed_code,
-                RiskEventRow.severity,
-                RiskEventRow.status,
-                RiskEventRow.event_type,
-                RiskEventRow.event_id,
-                RiskEventRow.missing_data,
-                func.row_number()
-                .over(
-                    partition_by=(RiskEventRow.patient_id, RiskEventRow.encounter_id),
-                    order_by=(severity_rank.desc(), RiskEventRow.last_evaluated_at.desc()),
-                )
-                .label("rn"),
-                func.count(RiskEventRow.event_id)
-                .over(
-                    partition_by=(RiskEventRow.patient_id, RiskEventRow.encounter_id),
-                )
-                .label("event_count"),
-                func.count(text("CASE WHEN status = 'open' THEN 1 END"))
-                .over(
-                    partition_by=(RiskEventRow.patient_id, RiskEventRow.encounter_id),
-                )
-                .label("unconfirmed_count"),
+                func.count(func.distinct(func.concat(RiskEventRow.patient_id, text("'|'"), RiskEventRow.encounter_id)))
             )
             .select_from(RiskEventRow)
             .where(*event_filters)
-            .subquery("ranked_events")
         )
 
-        # Select rank 1 (highest severity per patient+encounter)
-        query = select(ranked).where(ranked.c.rn == 1)
-
-        # Apply filters
-        if ward:
-            query = query.where(ranked.c.dept_code == ward)
-        if risk_level:
-            if risk_level == "high":
-                query = query.where(ranked.c.severity.in_(("critical", "high")))
-            elif risk_level == "medium":
-                query = query.where(ranked.c.severity == "warning")
-            elif risk_level == "low":
-                query = query.where(ranked.c.severity.in_(("info", "ungraded")))
-        if event_status:
-            # Filter by any event with this status (need subquery)
-            pass  # Handled after fetch for simplicity
-
-        # Sort
-        if sort_by == "risk" or sort_by == "score":
-            query = query.order_by(
-                severity_rank.desc() if sort_order == "desc" else severity_rank.asc(),
-                ranked.c.patient_id.asc(),
+        risk_case = case(
+            (RiskEventRow.severity.in_(("critical", "high")), "high"),
+            (RiskEventRow.severity == "warning", "medium"),
+            (RiskEventRow.severity == "info", "low"),
+            else_="unknown",
+        )
+        risk_q = (
+            select(
+                risk_case.label("level"),
+                func.count(
+                    func.distinct(func.concat(RiskEventRow.patient_id, text("'|'"), RiskEventRow.encounter_id))
+                ).label("cnt"),
             )
-        else:
-            query = query.order_by(ranked.c.patient_id.asc())
+            .select_from(RiskEventRow)
+            .where(*event_filters)
+            .group_by(risk_case)
+        )
 
-        # Count total
-        count_q = select(func.count()).select_from(query.subquery())
-        count_result = await self._session.execute(count_q)
-        total = count_result.scalar() or 0
-
-        # Pagination
-        offset = (page - 1) * page_size
-        query = query.offset(offset).limit(page_size)
-
-        result = await self._session.execute(query)
-        rows = result.all()
-
-        # Build cards
-        cards: list[MonitoringPatientCard] = []
-        for row in rows:
-            risk = _SEVERITY_TO_RISK.get(row.severity, "low")
-            has_missing = bool(row.missing_data and len(row.missing_data) > 0)
-            data_quality_status = "partial" if has_missing else "valid"
-
-            # Get latest clinical time for freshness
-            latest_clinical_time = await self._get_latest_clinical_time(
-                organization_id=organization_id,
-                encounter_id=row.encounter_id,
-                now=now,
+        open_q = (
+            select(
+                func.count(RiskEventRow.event_id).label("open_count"),
+                func.count(text("CASE WHEN status = 'open' THEN 1 END")).label("unack_count"),
             )
-            freshness_val = compute_freshness(latest_clinical_time, now)
+            .select_from(RiskEventRow)
+            .where(*event_filters)
+        )
 
-            # Build event list for this patient
-            events = await self._get_patient_events(
-                organization_id=organization_id,
-                patient_id=row.patient_id,
-                encounter_id=row.encounter_id,
+        stale_q = (
+            select(func.count(RiskEventRow.event_id))
+            .select_from(RiskEventRow)
+            .where(*event_filters, RiskEventRow.last_evaluated_at < now - timedelta(hours=1))
+        )
+
+        task_base = [
+            ClinicalTaskRow.organization_id == organization_id,
+            ClinicalTaskRow.status.in_(_OPEN_TASK),
+        ]
+        if facility_id:
+            task_base.append(ClinicalTaskRow.facility_id == facility_id)
+
+        assigned_q = select(func.count(ClinicalTaskRow.task_id)).select_from(ClinicalTaskRow).where(*task_base)
+        overdue_q = (
+            select(func.count(ClinicalTaskRow.task_id))
+            .select_from(ClinicalTaskRow)
+            .where(*task_base, ClinicalTaskRow.status.in_(("overdue", "escalated")))
+        )
+        near_due_q = (
+            select(func.count(ClinicalTaskRow.task_id))
+            .select_from(ClinicalTaskRow)
+            .where(
+                *task_base,
+                ClinicalTaskRow.status.in_(("assigned", "in_progress")),
+                ClinicalTaskRow.due_at.isnot(None),
+                ClinicalTaskRow.due_at <= now + timedelta(minutes=30),
+                ClinicalTaskRow.due_at > now,
             )
+        )
 
-            has_unconfirmed = any(e.status == "open" for e in events)
+        patient_count = (await session.execute(patient_q)).scalar() or 0
+        risk_counts = {r.level: r.cnt for r in (await session.execute(risk_q)).all()}
+        open_row = (await session.execute(open_q)).one()
+        stale_count = (await session.execute(stale_q)).scalar() or 0
+        assigned_count = (await session.execute(assigned_q)).scalar() or 0
+        overdue_count = (await session.execute(overdue_q)).scalar() or 0
+        near_due_count = (await session.execute(near_due_q)).scalar() or 0
 
-            cards.append(
-                MonitoringPatientCard(
-                    patient_id=row.patient_id,
-                    encounter_id=row.encounter_id,
-                    dept_code=row.dept_code or "",
-                    bed_code=row.bed_code or "",
-                    risk_level=risk,
-                    active_event_count=row.event_count,
-                    has_unconfirmed=has_unconfirmed,
-                    data_quality_status=data_quality_status,
-                    freshness=freshness_val,
-                    events=tuple(events),
-                )
-            )
-
-        # Apply event_status filter (post-fetch for complex filter)
-        if event_status:
-            cards = [c for c in cards if any(e.status == event_status for e in c.events)]
-
-        # Apply freshness filter
-        if freshness:
-            cards = [c for c in cards if c.freshness == freshness]
-
-        # Collect wards
-        wards = sorted({c.dept_code for c in cards if c.dept_code})
-
-        total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
-
-        return MonitoringDashboardResult(
-            patients=tuple(cards),
-            total=total,
-            page=page,
-            page_size=page_size,
-            total_pages=total_pages,
-            wards=tuple(wards),
+        return MonitoringSummary(
+            total_monitored_patients=patient_count,
+            high_risk_count=risk_counts.get("high", 0),
+            medium_risk_count=risk_counts.get("medium", 0),
+            low_risk_count=risk_counts.get("low", 0),
+            unknown_risk_count=risk_counts.get("unknown", 0),
+            open_event_count=open_row.open_count or 0,
+            unacknowledged_event_count=open_row.unack_count or 0,
+            assigned_task_count=assigned_count,
+            near_due_task_count=near_due_count,
+            overdue_task_count=overdue_count,
+            stale_data_count=stale_count,
+            generated_at=now.isoformat(),
         )
 
     async def _get_latest_clinical_time(
-        self,
-        organization_id: str,
-        encounter_id: str,
-        now: datetime,
+        self, session: AsyncSession, organization_id: str, encounter_id: str, now: datetime
     ) -> datetime | None:
-        """Get latest valid clinical data time — 单行查询。"""
-        query = (
+        q = (
             select(ClinicalDataItemRow.clinical_time)
-            .select_from(ClinicalDataItemRow)
             .where(
                 ClinicalDataItemRow.organization_id == organization_id,
                 ClinicalDataItemRow.encounter_id == encounter_id,
-                ClinicalDataItemRow.clinical_time <= now,  # 排除未来数据
+                ClinicalDataItemRow.clinical_time <= now,
                 ClinicalDataItemRow.data_quality != "stale",
             )
             .order_by(ClinicalDataItemRow.clinical_time.desc())
             .limit(1)
         )
-
-        result = await self._session.execute(query)
-        return result.scalar_one_or_none()
+        return (await session.execute(q)).scalar_one_or_none()
 
     async def _get_patient_events(
-        self,
-        organization_id: str,
-        patient_id: str,
-        encounter_id: str,
+        self, session: AsyncSession, organization_id: str, patient_id: str, encounter_id: str
     ) -> list[MonitoringEvent]:
-        """Get non-terminal events for a patient — 单次查询。"""
-        query = (
-            select(
-                RiskEventRow.event_id,
-                RiskEventRow.event_type,
-                RiskEventRow.severity,
-                RiskEventRow.status,
-            )
-            .select_from(RiskEventRow)
-            .where(
-                RiskEventRow.organization_id == organization_id,
-                RiskEventRow.patient_id == patient_id,
-                RiskEventRow.encounter_id == encounter_id,
-                RiskEventRow.status.in_(_NON_TERMINAL_STATUSES),
-            )
+        q = select(
+            RiskEventRow.event_id,
+            RiskEventRow.event_type,
+            RiskEventRow.severity,
+            RiskEventRow.status,
+            RiskEventRow.risk_score,
+        ).where(
+            RiskEventRow.organization_id == organization_id,
+            RiskEventRow.patient_id == patient_id,
+            RiskEventRow.encounter_id == encounter_id,
+            RiskEventRow.status.in_(_NON_TERMINAL),
         )
-
-        result = await self._session.execute(query)
-        rows = result.all()
-
+        rows = (await session.execute(q)).all()
         return [
             MonitoringEvent(
-                event_id=row.event_id,
-                event_type=row.event_type,
-                severity=row.severity,
-                status=row.status,
+                event_id=r.event_id,
+                event_type=r.event_type,
+                severity=r.severity,
+                status=r.status,
+                risk_score=r.risk_score,
             )
-            for row in rows
+            for r in rows
         ]

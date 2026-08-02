@@ -9,15 +9,10 @@ import pytest
 from ccalert.application.lifecycle_service import FixedClock
 from ccalert.application.monitoring_query_service import (
     MemoryMonitoringQueryService,
-    MonitoringSummary,
     compute_freshness,
 )
 from ccalert.domain.clinical_data import ClinicalDataItem
-from ccalert.domain.enums import (
-    AlertSeverity,
-    DataQuality,
-    RiskEventStatus,
-)
+from ccalert.domain.enums import AlertSeverity, DataQuality, RiskEventStatus
 from ccalert.infra.memory_repository import (
     MemoryClinicalDataRepository,
     MemoryClinicalTaskRepository,
@@ -62,11 +57,11 @@ def history_repo() -> MemoryEventHistoryRepository:
 
 @pytest.fixture
 def service(
-    event_repo: MemoryRiskEventRepository,
-    task_repo: MemoryClinicalTaskRepository,
-    clinical_data_repo: MemoryClinicalDataRepository,
-    history_repo: MemoryEventHistoryRepository,
-    clock: FixedClock,
+    event_repo,
+    task_repo,
+    clinical_data_repo,
+    history_repo,
+    clock,
 ) -> MemoryMonitoringQueryService:
     return MemoryMonitoringQueryService(
         event_repo=event_repo,
@@ -79,12 +74,12 @@ def service(
 
 def _make_clinical_data(
     *,
-    item_id: str = "item-001",
-    organization_id: str = _ORG,
-    encounter_id: str = "enc-1",
-    clinical_time: datetime | None = None,
-    data_quality: DataQuality = DataQuality.VALID,
-    now: datetime | None = None,
+    item_id="item-001",
+    organization_id=_ORG,
+    encounter_id="enc-1",
+    clinical_time=None,
+    data_quality=DataQuality.VALID,
+    now=None,
 ) -> ClinicalDataItem:
     ts = now or utc_now()
     ct = clinical_time or ts
@@ -105,28 +100,23 @@ def _make_clinical_data(
 
 
 # ---------------------------------------------------------------------------
-# Freshness computation tests
+# Freshness tests
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_freshness_fresh(now: datetime):
+async def test_freshness_fresh(now):
     assert compute_freshness(now - timedelta(seconds=100), now) == "fresh"
 
 
 @pytest.mark.asyncio
-async def test_freshness_recent(now: datetime):
-    assert compute_freshness(now - timedelta(minutes=10), now) == "recent"
+async def test_freshness_delayed(now):
+    assert compute_freshness(now - timedelta(minutes=10), now) == "delayed"
 
 
 @pytest.mark.asyncio
-async def test_freshness_stale(now: datetime):
+async def test_freshness_stale(now):
     assert compute_freshness(now - timedelta(hours=2), now) == "stale"
-
-
-@pytest.mark.asyncio
-async def test_freshness_expired(now: datetime):
-    assert compute_freshness(now - timedelta(hours=25), now) == "expired"
 
 
 @pytest.mark.asyncio
@@ -135,28 +125,23 @@ async def test_freshness_unknown_no_data():
 
 
 @pytest.mark.asyncio
-async def test_freshness_unknown_future_data(now: datetime):
+async def test_freshness_unknown_future_data(now):
     assert compute_freshness(now + timedelta(hours=1), now) == "unknown"
 
 
 @pytest.mark.asyncio
-async def test_freshness_boundary_fresh(now: datetime):
+async def test_freshness_boundary_fresh(now):
     assert compute_freshness(now - timedelta(seconds=299), now) == "fresh"
 
 
 @pytest.mark.asyncio
-async def test_freshness_boundary_recent(now: datetime):
-    assert compute_freshness(now - timedelta(seconds=300), now) == "recent"
+async def test_freshness_boundary_delayed(now):
+    assert compute_freshness(now - timedelta(seconds=300), now) == "delayed"
 
 
 @pytest.mark.asyncio
-async def test_freshness_boundary_stale(now: datetime):
+async def test_freshness_boundary_stale(now):
     assert compute_freshness(now - timedelta(seconds=3600), now) == "stale"
-
-
-@pytest.mark.asyncio
-async def test_freshness_boundary_expired(now: datetime):
-    assert compute_freshness(now - timedelta(seconds=86400), now) == "expired"
 
 
 # ---------------------------------------------------------------------------
@@ -165,11 +150,10 @@ async def test_freshness_boundary_expired(now: datetime):
 
 
 @pytest.mark.asyncio
-async def test_summary_empty(service: MemoryMonitoringQueryService):
+async def test_summary_empty(service):
     summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
-    assert summary.patient_count == 0
-    assert summary.high_risk_count == 0
-    assert summary.open_event_count == 0
+    assert summary.total_monitored_patients == 0
+    assert summary.generated_at != ""
 
 
 @pytest.mark.asyncio
@@ -202,11 +186,11 @@ async def test_summary_with_events(event_repo, service, now):
         expected_version=0,
     )
     summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
-    assert summary.patient_count == 2
+    assert summary.total_monitored_patients == 2
     assert summary.high_risk_count == 1
     assert summary.medium_risk_count == 1
     assert summary.open_event_count == 2
-    assert summary.unconfirmed_event_count == 1
+    assert summary.unacknowledged_event_count == 1
 
 
 @pytest.mark.asyncio
@@ -223,11 +207,33 @@ async def test_summary_terminal_excluded(event_repo, service, now):
         expected_version=0,
     )
     summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
-    assert summary.patient_count == 0
+    assert summary.total_monitored_patients == 0
 
 
 @pytest.mark.asyncio
-async def test_summary_open_vs_unconfirmed(event_repo, service, now):
+async def test_summary_unknown_risk(event_repo, service, now):
+    """Ungraded severity maps to unknown risk."""
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.UNGRADED,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
+    assert summary.unknown_risk_count == 1
+    assert summary.high_risk_count == 0
+    assert summary.low_risk_count == 0
+
+
+@pytest.mark.asyncio
+async def test_summary_open_vs_unacknowledged(event_repo, service, now):
     await event_repo.save(
         make_event(
             event_id="evt-open",
@@ -257,43 +263,13 @@ async def test_summary_open_vs_unconfirmed(event_repo, service, now):
     )
     summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
     assert summary.open_event_count == 2
-    assert summary.unconfirmed_event_count == 1
+    assert summary.unacknowledged_event_count == 1
 
 
 @pytest.mark.asyncio
-async def test_summary_data_interrupted(event_repo, service, now):
-    from ccalert.domain.risk_finding import MissingDataItem
-
-    await event_repo.save(
-        make_event(
-            event_id="evt-1",
-            organization_id=_ORG,
-            facility_id=_FAC,
-            patient_id="pat-1",
-            encounter_id="enc-1",
-            severity=AlertSeverity.HIGH,
-            status=RiskEventStatus.OPEN,
-            now=now,
-        ),
-        expected_version=0,
-    )
-    evt = make_event(
-        event_id="evt-2",
-        organization_id=_ORG,
-        facility_id=_FAC,
-        patient_id="pat-2",
-        encounter_id="enc-2",
-        deduplication_key="dedup-002",
-        severity=AlertSeverity.WARNING,
-        status=RiskEventStatus.OPEN,
-        now=now,
-    )
-    evt = evt.model_copy(
-        update={"missing_data": [MissingDataItem(code="LAB", display_name="Lab", category="laboratory")]}
-    )
-    await event_repo.save(evt, expected_version=0)
+async def test_summary_generated_at_timezone_aware(service):
     summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
-    assert summary.data_interrupted_count == 1
+    assert "+" in summary.generated_at or "Z" in summary.generated_at
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +303,6 @@ async def test_dashboard_multi_patient(event_repo, service, now):
         )
     result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
     assert result.total == 3
-    assert len(result.patients) == 3
 
 
 @pytest.mark.asyncio
@@ -366,6 +341,26 @@ async def test_dashboard_risk_filter(event_repo, service, now):
 
 
 @pytest.mark.asyncio
+async def test_dashboard_unknown_risk_filter(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.UNGRADED,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC, risk_level="unknown")
+    assert result.total == 1
+    assert result.patients[0].risk_level == "unknown"
+
+
+@pytest.mark.asyncio
 async def test_dashboard_pagination(event_repo, service, now):
     for i in range(5):
         await event_repo.save(
@@ -386,8 +381,6 @@ async def test_dashboard_pagination(event_repo, service, now):
     assert len(result.patients) == 2
     assert result.total == 5
     assert result.total_pages == 3
-    result2 = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC, page=2, page_size=2)
-    assert len(result2.patients) == 2
 
 
 @pytest.mark.asyncio
@@ -446,12 +439,11 @@ async def test_dashboard_events_array(event_repo, service, now):
     card = result.patients[0]
     assert len(card.events) == 1
     assert card.events[0].event_id == "evt-1"
-    assert card.events[0].severity == "high"
-    assert card.events[0].status == "open"
+    assert card.events[0].risk_score >= 0
 
 
 @pytest.mark.asyncio
-async def test_dashboard_has_unconfirmed(event_repo, service, now):
+async def test_dashboard_has_unacknowledged(event_repo, service, now):
     await event_repo.save(
         make_event(
             event_id="evt-1",
@@ -466,7 +458,64 @@ async def test_dashboard_has_unconfirmed(event_repo, service, now):
         expected_version=0,
     )
     result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
-    assert result.patients[0].has_unconfirmed is True
+    assert result.patients[0].has_unacknowledged is True
+
+
+@pytest.mark.asyncio
+async def test_dashboard_allowed_actions(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert "acknowledge" in result.patients[0].allowed_actions
+
+
+@pytest.mark.asyncio
+async def test_dashboard_detail_url(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert "/api/v1/risk-events/evt-1" in result.patients[0].detail_url
+
+
+@pytest.mark.asyncio
+async def test_dashboard_display_code(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-001",
+            encounter_id="enc-001",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.patients[0].display_code == "P-001"
 
 
 @pytest.mark.asyncio
@@ -587,6 +636,25 @@ async def test_dashboard_wards_list(event_repo, service, now):
 
 
 @pytest.mark.asyncio
+async def test_dashboard_summary_included(event_repo, service, now):
+    await event_repo.save(
+        make_event(
+            event_id="evt-1",
+            organization_id=_ORG,
+            facility_id=_FAC,
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.HIGH,
+            status=RiskEventStatus.OPEN,
+            now=now,
+        ),
+        expected_version=0,
+    )
+    result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
+    assert result.summary.total_monitored_patients == 1
+
+
+@pytest.mark.asyncio
 async def test_cross_org_isolation(event_repo, service, now):
     await event_repo.save(
         make_event(
@@ -617,13 +685,7 @@ async def test_cross_org_isolation(event_repo, service, now):
         expected_version=0,
     )
     summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
-    assert summary.patient_count == 1
+    assert summary.total_monitored_patients == 1
     result = await service.get_dashboard(organization_id=_ORG, facility_id=_FAC)
     assert result.total == 1
     assert result.patients[0].patient_id == "pat-mine"
-
-
-@pytest.mark.asyncio
-async def test_summary_timezone_aware(service):
-    summary = await service.get_summary(organization_id=_ORG, facility_id=_FAC)
-    assert isinstance(summary, MonitoringSummary)

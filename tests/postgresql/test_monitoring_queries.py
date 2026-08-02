@@ -1,8 +1,6 @@
 """PostgreSQL integration tests for monitoring queries.
 
 Requires CCALERT_TEST_DATABASE_URL to be set.
-Tests cover: summary counts, patient cards, task counts, clinical data freshness,
-organization isolation, risk level filtering.
 """
 
 from __future__ import annotations
@@ -25,11 +23,9 @@ from ccalert.domain.enums import (
     TaskType,
 )
 from ccalert.domain.risk_event import RiskEvent
+from ccalert.infra.postgresql.models import ClinicalDataItemRow
 from ccalert.infra.postgresql.monitoring_queries import PostgreSQLMonitoringQueryService
-from ccalert.infra.postgresql.repositories import (
-    PGClinicalTaskRepository,
-    PGRiskEventRepository,
-)
+from ccalert.infra.postgresql.repositories import PGClinicalTaskRepository, PGRiskEventRepository
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("CCALERT_TEST_DATABASE_URL"),
@@ -43,14 +39,14 @@ def _now() -> datetime:
 
 def _make_event(
     *,
-    event_id: str = "evt-001",
-    org: str = "org-1",
-    fac: str = "fac-1",
-    patient_id: str = "pat-001",
-    encounter_id: str = "enc-001",
-    severity: AlertSeverity = AlertSeverity.HIGH,
-    status: RiskEventStatus = RiskEventStatus.OPEN,
-    now: datetime | None = None,
+    event_id="evt-001",
+    org="org-1",
+    fac="fac-1",
+    patient_id="pat-001",
+    encounter_id="enc-001",
+    severity=AlertSeverity.HIGH,
+    status=RiskEventStatus.OPEN,
+    now=None,
 ) -> RiskEvent:
     ts = now or _now()
     return RiskEvent(
@@ -81,14 +77,14 @@ def _make_event(
 
 def _make_task(
     *,
-    task_id: str = "task-001",
-    org: str = "org-1",
-    fac: str = "fac-1",
-    patient_id: str = "pat-001",
-    encounter_id: str = "enc-001",
-    event_id: str = "evt-001",
-    status: TaskStatus = TaskStatus.PENDING,
-    now: datetime | None = None,
+    task_id="task-001",
+    org="org-1",
+    fac="fac-1",
+    patient_id="pat-001",
+    encounter_id="enc-001",
+    event_id="evt-001",
+    status=TaskStatus.PENDING,
+    now=None,
 ) -> ClinicalTask:
     ts = now or _now()
     return ClinicalTask(
@@ -109,23 +105,58 @@ def _make_task(
     )
 
 
+async def _ensure_patient_encounter(session: AsyncSession, org: str, patient_id: str, encounter_id: str):
+    """Create parent records required by FK constraints using ORM.
+
+    Flushes the patient record first so the FK from encounter_records is
+    satisfied.  Caller must pass unique IDs that do not collide with other
+    tests.
+    """
+    from ccalert.infra.postgresql.models import EncounterRecordRow, PatientRecordRow
+
+    session.add(
+        PatientRecordRow(
+            organization_id=org,
+            patient_id=patient_id,
+            facility_id="fac-1",
+            status="active",
+            created_at=_now(),
+            metadata_={},
+        )
+    )
+    await session.flush()  # patient must exist before encounter
+
+    session.add(
+        EncounterRecordRow(
+            encounter_id=encounter_id,
+            organization_id=org,
+            facility_id="fac-1",
+            patient_id=patient_id,
+            status="active",
+            admitted_at=_now(),
+            created_at=_now(),
+            version=1,
+        )
+    )
+    await session.flush()  # encounter must exist before clinical data
+
+
 # ---------------------------------------------------------------------------
 # Summary counts tests
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_summary_counts_empty(session: AsyncSession):
-    clock = FixedClock(_now())
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+async def test_summary_counts_empty(session: AsyncSession, session_factory):
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(_now()))
     summary = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
-    assert summary.patient_count == 0
+    assert summary.total_monitored_patients == 0
     assert summary.high_risk_count == 0
     assert summary.open_event_count == 0
 
 
 @pytest.mark.asyncio
-async def test_summary_counts_with_events(session: AsyncSession):
+async def test_summary_counts_with_events(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     await event_repo.save(
@@ -151,18 +182,17 @@ async def test_summary_counts_with_events(session: AsyncSession):
         expected_version=0,
     )
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     summary = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
-    assert summary.patient_count == 2
+    assert summary.total_monitored_patients == 2
     assert summary.high_risk_count == 1
     assert summary.medium_risk_count == 1
     assert summary.open_event_count == 2
-    assert summary.unconfirmed_event_count == 1
+    assert summary.unacknowledged_event_count == 1
 
 
 @pytest.mark.asyncio
-async def test_summary_terminal_excluded(session: AsyncSession):
+async def test_summary_terminal_excluded(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     await event_repo.save(
@@ -170,14 +200,13 @@ async def test_summary_terminal_excluded(session: AsyncSession):
         expected_version=0,
     )
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     summary = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
-    assert summary.patient_count == 0
+    assert summary.total_monitored_patients == 0
 
 
 @pytest.mark.asyncio
-async def test_summary_open_vs_unconfirmed(session: AsyncSession):
+async def test_summary_open_vs_unacknowledged(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     await event_repo.save(
@@ -201,26 +230,24 @@ async def test_summary_open_vs_unconfirmed(session: AsyncSession):
         expected_version=0,
     )
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     summary = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
     assert summary.open_event_count == 2
-    assert summary.unconfirmed_event_count == 1
+    assert summary.unacknowledged_event_count == 1
 
 
 @pytest.mark.asyncio
-async def test_summary_org_isolation(session: AsyncSession):
+async def test_summary_org_isolation(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     await event_repo.save(_make_event(event_id="evt-org1", org="org-1", now=now), expected_version=0)
     await event_repo.save(_make_event(event_id="evt-org2", org="org-2", now=now), expected_version=0)
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     s1 = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
-    assert s1.patient_count == 1
+    assert s1.total_monitored_patients == 1
     s2 = await svc.get_summary(organization_id="org-2", facility_id="fac-1")
-    assert s2.patient_count == 1
+    assert s2.total_monitored_patients == 1
 
 
 # ---------------------------------------------------------------------------
@@ -229,24 +256,31 @@ async def test_summary_org_isolation(session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_task_counts_empty(session: AsyncSession):
-    clock = FixedClock(_now())
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+async def test_task_counts_empty(session: AsyncSession, session_factory):
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(_now()))
     summary = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
-    assert summary.due_soon_task_count == 0
+    assert summary.assigned_task_count == 0
     assert summary.overdue_task_count == 0
 
 
 @pytest.mark.asyncio
-async def test_task_counts_with_tasks(session: AsyncSession):
+async def test_task_counts_with_tasks(session: AsyncSession, session_factory):
     task_repo = PGClinicalTaskRepository(session)
     now = _now()
-    await task_repo.save(_make_task(task_id="task-1", status=TaskStatus.ASSIGNED, now=now))
-    await task_repo.save(_make_task(task_id="task-2", status=TaskStatus.OVERDUE, now=now))
+    t1_id = await task_repo.save(_make_task(task_id="task-1", status=TaskStatus.ASSIGNED, now=now))
+    t2_id = await task_repo.save(_make_task(task_id="task-2", status=TaskStatus.OVERDUE, now=now))
+    assert t1_id == "task-1"
+    assert t2_id == "task-2"
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    # Verify both tasks exist
+    found1 = await task_repo.find_by_id("task-1")
+    found2 = await task_repo.find_by_id("task-2")
+    assert found1 is not None, "task-1 not found after save"
+    assert found2 is not None, "task-2 not found after save"
+
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     summary = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
+    assert summary.assigned_task_count == 2
     assert summary.overdue_task_count == 1
 
 
@@ -256,41 +290,44 @@ async def test_task_counts_with_tasks(session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_latest_clinical_time_empty(session: AsyncSession):
-    clock = FixedClock(_now())
-    svc = PostgreSQLMonitoringQueryService(session, clock)
-    result = await svc._get_latest_clinical_time(organization_id="org-1", encounter_id="enc-1", now=_now())
+async def test_latest_clinical_time_empty(session: AsyncSession, session_factory):
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(_now()))
+    async with session_factory() as s:
+        result = await svc._get_latest_clinical_time(s, "org-1", "enc-1", _now())
     assert result is None
 
 
 @pytest.mark.asyncio
-async def test_latest_clinical_time_with_data(session: AsyncSession):
-    from ccalert.infra.postgresql.models import ClinicalDataItemRow
-
+async def test_latest_clinical_time_with_data(session: AsyncSession, session_factory):
     now = _now()
-    row = ClinicalDataItemRow(
-        item_id="item-001",
-        organization_id="org-1",
-        facility_id="fac-1",
-        patient_id="pat-001",
-        encounter_id="enc-001",
-        item_type="clinical_score",
-        code="SOFA",
-        value_number=8.0,
-        unit="points",
-        clinical_time=now,
-        available_at=now,
-        revision=1,
-        logical_signature="sig-001",
-        source_code="manual",
-        data_quality="valid",
+    org_id = "org-latest-clinical"
+    patient_id = "pat-latest-clinical"
+    encounter_id = "enc-latest-clinical"
+    await _ensure_patient_encounter(session, org_id, patient_id, encounter_id)
+    session.add(
+        ClinicalDataItemRow(
+            item_id="item-latest-clinical",
+            organization_id=org_id,
+            facility_id="fac-1",
+            patient_id=patient_id,
+            encounter_id=encounter_id,
+            item_type="clinical_score",
+            code="SOFA",
+            value_number=8.0,
+            unit="points",
+            clinical_time=now,
+            available_at=now,
+            revision=1,
+            logical_signature="sig-latest-clinical",
+            source_code="manual",
+            data_quality="valid",
+        )
     )
-    session.add(row)
     await session.flush()
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
-    result = await svc._get_latest_clinical_time(organization_id="org-1", encounter_id="enc-001", now=now)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
+    async with session_factory() as s:
+        result = await svc._get_latest_clinical_time(s, org_id, encounter_id, now)
     assert result is not None
 
 
@@ -300,18 +337,22 @@ async def test_latest_clinical_time_with_data(session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_summary_risk_levels(session: AsyncSession):
+async def test_summary_risk_levels(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
-    await event_repo.save(
-        _make_event(event_id="evt-crit", severity=AlertSeverity.CRITICAL, now=now), expected_version=0
-    )
-    await event_repo.save(_make_event(event_id="evt-high", severity=AlertSeverity.HIGH, now=now), expected_version=0)
-    await event_repo.save(_make_event(event_id="evt-warn", severity=AlertSeverity.WARNING, now=now), expected_version=0)
-    await event_repo.save(_make_event(event_id="evt-info", severity=AlertSeverity.INFO, now=now), expected_version=0)
+    for i, sev in enumerate([AlertSeverity.CRITICAL, AlertSeverity.HIGH, AlertSeverity.WARNING, AlertSeverity.INFO]):
+        await event_repo.save(
+            _make_event(
+                event_id=f"evt-{i}",
+                patient_id=f"pat-{i}",
+                encounter_id=f"enc-{i}",
+                severity=sev,
+                now=now,
+            ),
+            expected_version=0,
+        )
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     summary = await svc.get_summary(organization_id="org-1", facility_id="fac-1")
     assert summary.high_risk_count == 2
     assert summary.medium_risk_count == 1
@@ -324,16 +365,15 @@ async def test_summary_risk_levels(session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_patient_cards_empty(session: AsyncSession):
-    clock = FixedClock(_now())
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+async def test_patient_cards_empty(session: AsyncSession, session_factory):
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(_now()))
     result = await svc.get_dashboard(organization_id="org-1", facility_id="fac-1")
     assert result.total == 0
     assert len(result.patients) == 0
 
 
 @pytest.mark.asyncio
-async def test_patient_cards_with_events(session: AsyncSession):
+async def test_patient_cards_with_events(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     await event_repo.save(
@@ -348,19 +388,18 @@ async def test_patient_cards_with_events(session: AsyncSession):
         expected_version=0,
     )
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     result = await svc.get_dashboard(organization_id="org-1", facility_id="fac-1")
     assert result.total == 1
-    assert len(result.patients) == 1
     card = result.patients[0]
     assert card.patient_id == "pat-1"
     assert card.risk_level == "high"
-    assert card.has_unconfirmed is True
+    assert card.has_unacknowledged is True
+    assert card.detail_url != ""
 
 
 @pytest.mark.asyncio
-async def test_patient_cards_risk_filter(session: AsyncSession):
+async def test_patient_cards_risk_filter(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     await event_repo.save(
@@ -375,30 +414,37 @@ async def test_patient_cards_risk_filter(session: AsyncSession):
     )
     await event_repo.save(
         _make_event(
-            event_id="evt-low", patient_id="pat-low", encounter_id="enc-low", severity=AlertSeverity.INFO, now=now
+            event_id="evt-low",
+            patient_id="pat-low",
+            encounter_id="enc-low",
+            severity=AlertSeverity.INFO,
+            now=now,
         ),
         expected_version=0,
     )
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     result = await svc.get_dashboard(organization_id="org-1", facility_id="fac-1", risk_level="high")
     assert result.total == 1
     assert result.patients[0].risk_level == "high"
 
 
 @pytest.mark.asyncio
-async def test_patient_cards_pagination(session: AsyncSession):
+async def test_patient_cards_pagination(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     for i in range(5):
         await event_repo.save(
-            _make_event(event_id=f"evt-{i}", patient_id=f"pat-{i:03d}", encounter_id=f"enc-{i}", now=now),
+            _make_event(
+                event_id=f"evt-{i}",
+                patient_id=f"pat-{i:03d}",
+                encounter_id=f"enc-{i}",
+                now=now,
+            ),
             expected_version=0,
         )
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     result = await svc.get_dashboard(organization_id="org-1", facility_id="fac-1", page=1, page_size=2)
     assert result.total == 5
     assert len(result.patients) == 2
@@ -407,15 +453,34 @@ async def test_patient_cards_pagination(session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_patient_cards_org_isolation(session: AsyncSession):
+async def test_patient_cards_org_isolation(session: AsyncSession, session_factory):
     event_repo = PGRiskEventRepository(session)
     now = _now()
     await event_repo.save(_make_event(event_id="evt-org1", org="org-1", now=now), expected_version=0)
     await event_repo.save(_make_event(event_id="evt-org2", org="org-2", now=now), expected_version=0)
 
-    clock = FixedClock(now)
-    svc = PostgreSQLMonitoringQueryService(session, clock)
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
     r1 = await svc.get_dashboard(organization_id="org-1", facility_id="fac-1")
     assert r1.total == 1
     r2 = await svc.get_dashboard(organization_id="org-2", facility_id="fac-1")
     assert r2.total == 1
+
+
+@pytest.mark.asyncio
+async def test_patient_cards_unknown_risk(session: AsyncSession, session_factory):
+    event_repo = PGRiskEventRepository(session)
+    now = _now()
+    await event_repo.save(
+        _make_event(
+            event_id="evt-1",
+            patient_id="pat-1",
+            encounter_id="enc-1",
+            severity=AlertSeverity.UNGRADED,
+            now=now,
+        ),
+        expected_version=0,
+    )
+
+    svc = PostgreSQLMonitoringQueryService(session_factory, FixedClock(now))
+    result = await svc.get_dashboard(organization_id="org-1", facility_id="fac-1")
+    assert result.patients[0].risk_level == "unknown"

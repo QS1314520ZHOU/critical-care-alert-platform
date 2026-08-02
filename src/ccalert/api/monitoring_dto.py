@@ -1,8 +1,7 @@
 """实时监测大屏 API DTO。
 
-匹配前端 9993dc0 契约。
-所有 DTO 都是 frozen 且禁止额外字段。
-不返回 PII。
+完整契约：匹配前端需求 + 补充后端必要字段。
+所有 DTO frozen、extra="forbid"。
 """
 
 from __future__ import annotations
@@ -10,33 +9,36 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 
 # ---------------------------------------------------------------------------
-# Monitoring Summary DTO (前端契约)
+# Monitoring Summary DTO — 完整 12 字段
 # ---------------------------------------------------------------------------
 
 
 class MonitoringSummaryDTO(BaseModel):
-    """大屏汇总统计 — 匹配前端 9 字段。"""
+    """大屏汇总统计。"""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    patient_count: int = 0
+    total_monitored_patients: int = 0
     high_risk_count: int = 0
     medium_risk_count: int = 0
     low_risk_count: int = 0
+    unknown_risk_count: int = 0
     open_event_count: int = 0
-    unconfirmed_event_count: int = 0
-    due_soon_task_count: int = 0
+    unacknowledged_event_count: int = 0
+    assigned_task_count: int = 0
+    near_due_task_count: int = 0
     overdue_task_count: int = 0
-    data_interrupted_count: int = 0
+    stale_data_count: int = 0
+    generated_at: str = ""
 
 
 # ---------------------------------------------------------------------------
-# Monitoring Event DTO (前端 events[] 数组元素)
+# Monitoring Event DTO
 # ---------------------------------------------------------------------------
 
 
 class MonitoringEventDTO(BaseModel):
-    """单个事件摘要 — 匹配前端 events[] 字段。"""
+    """单个事件摘要。"""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -44,43 +46,52 @@ class MonitoringEventDTO(BaseModel):
     event_type: str
     severity: str
     status: str
+    risk_score: float = 0.0
 
 
 # ---------------------------------------------------------------------------
-# Monitoring Patient Card DTO (前端 patients[] 数组元素)
+# Monitoring Patient Card DTO — 完整字段
 # ---------------------------------------------------------------------------
 
 
 class MonitoringPatientCardDTO(BaseModel):
-    """单个患者监测卡片 — 匹配前端 10 字段 + events 数组。"""
+    """单个患者监测卡片。"""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     patient_id: str
+    display_code: str = ""
     encounter_id: str
-    dept_code: str = ""
-    bed_code: str = ""
+    facility_id: str = ""
+    ward: str = ""
+    bed: str = ""
     risk_level: str = ""
-    active_event_count: int = 0
-    has_unconfirmed: bool = False
-    data_quality_status: str = "valid"
+    latest_score: float | None = None
+    trend: str = "stable"
+    latest_clinical_time: str | None = None
     freshness: str = "unknown"
+    active_event_count: int = 0
+    event_status: str = ""
+    has_unacknowledged: bool = False
+    pending_task_count: int = 0
+    overdue_task_count: int = 0
+    allowed_actions: list[str] = []
+    data_quality_status: str = "valid"
     events: list[MonitoringEventDTO] = []
+    detail_url: str = ""
 
 
 # ---------------------------------------------------------------------------
-# Monitoring Dashboard Response DTO (前端顶层结构)
+# Monitoring Dashboard Response DTO
 # ---------------------------------------------------------------------------
 
 
 class MonitoringDashboardResponseDTO(BaseModel):
-    """大屏完整响应 — 匹配前端 6 个顶层字段。
-
-    使用 offset 分页（page/page_size），匹配前端分页组件。
-    """
+    """大屏完整响应。"""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    summary: MonitoringSummaryDTO
     patients: list[MonitoringPatientCardDTO]
     total: int = 0
     page: int = 1
