@@ -94,7 +94,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .badge.expired { background: var(--danger-light); color: var(--danger); }
 .badge.dq-partial { background: var(--warning-light); color: var(--warning); }
 .badge.dq-valid { background: var(--success-light); color: var(--success); }
-.badge.unconfirmed { background: var(--danger-light); color: var(--danger); font-size: 10px; padding: 1px 6px; margin-left: 6px; }
+.badge.unacknowledged { background: var(--danger-light); color: var(--danger); font-size: 10px; padding: 1px 6px; margin-left: 6px; }
 .card-footer { display: flex; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); }
 .card-footer .link-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 11px; color: var(--primary); text-decoration: none; }
 .card-footer .link-btn:hover { background: var(--primary-light); border-color: var(--primary); }
@@ -151,12 +151,12 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
   <div class="stat-card"><div class="label">中风险</div><div class="value warning" id="stat-medium">--</div></div>
   <div class="stat-card"><div class="label">低风险</div><div class="value success" id="stat-low">--</div></div>
   <div class="stat-card"><div class="label">开放事件</div><div class="value info" id="stat-open-events">--</div></div>
-  <div class="stat-card"><div class="label">未确认事件</div><div class="value danger" id="stat-unconfirmed">--</div></div>
+  <div class="stat-card"><div class="label">未确认事件</div><div class="value danger" id="stat-unacknowledged">--</div></div>
 </div>
 <div class="stats-row" id="stats-row-2">
   <div class="stat-card"><div class="label">即将超时任务</div><div class="value warning" id="stat-due-soon">--</div></div>
   <div class="stat-card"><div class="label">已超时任务</div><div class="value danger" id="stat-overdue">--</div></div>
-  <div class="stat-card"><div class="label">数据中断患者</div><div class="value warning" id="stat-data-interrupted">--</div></div>
+  <div class="stat-card"><div class="label">数据异常患者</div><div class="value warning" id="stat-stale-data">--</div></div>
   <div class="stat-card" style="visibility:hidden"></div>
   <div class="stat-card" style="visibility:hidden"></div>
   <div class="stat-card" style="visibility:hidden"></div>
@@ -299,10 +299,10 @@ async function loadSummary() {
     safeText('stat-medium', data.medium_risk_count);
     safeText('stat-low', data.low_risk_count);
     safeText('stat-open-events', data.open_event_count);
-    safeText('stat-unconfirmed', data.unconfirmed_event_count);
+    safeText('stat-unacknowledged', data.unacknowledged_event_count);
     safeText('stat-due-soon', data.due_soon_task_count);
     safeText('stat-overdue', data.overdue_task_count);
-    safeText('stat-data-interrupted', data.data_interrupted_count);
+    safeText('stat-stale-data', data.stale_data_count);
   } catch (_e) {
     // Non-critical: dashboard cards may still load
   }
@@ -387,7 +387,7 @@ function renderCards(patients) {
     html += '<span>事件: ' + (p.active_event_count || 0) + '</span>';
     html += '<span class="badge dq-' + (p.data_quality_status || 'valid') + '">' + (p.data_quality_status === 'partial' ? '数据中断' : '数据完整') + '</span>';
     html += '<span class="badge ' + (p.freshness || 'unknown') + '">' + freshnessLabel(p.freshness) + '</span>';
-    if (p.has_unconfirmed) html += '<span class="badge unconfirmed">待确认</span>';
+    if (p.has_unconfirmed) html += '<span class="badge unacknowledged">待确认</span>';
     html += '</div>';
 
     if (p.events && p.events.length) {

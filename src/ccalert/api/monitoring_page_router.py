@@ -86,7 +86,7 @@ async def monitoring_summary(
     high_risk = 0
     medium_risk = 0
     low_risk = 0
-    data_interrupted = 0
+    stale_data = 0
 
     for s in summaries:
         level = _SEVERITY_TO_RISK.get(s.highest_severity, "low")
@@ -96,8 +96,9 @@ async def monitoring_summary(
             medium_risk += 1
         else:
             low_risk += 1
-        if s.data_quality_status == "partial":
-            data_interrupted += 1
+        # Count patients with any non-valid data quality status
+        if s.data_quality_status != "valid":
+            stale_data += 1
 
     # Event counts
     try:
@@ -111,7 +112,7 @@ async def monitoring_summary(
         return _error_response(500, "query_error", "事件数据查询失败")
 
     open_events = 0
-    unconfirmed_events = 0
+    unacknowledged_events = 0
     for e in all_events_result.events:
         if e.status not in {
             RiskEventStatus.RESOLVED,
@@ -119,8 +120,9 @@ async def monitoring_summary(
             RiskEventStatus.CANCELLED_DATA_ERROR,
         }:
             open_events += 1
+        # OPEN = detected but not yet acknowledged by a clinician
         if e.status == RiskEventStatus.OPEN:
-            unconfirmed_events += 1
+            unacknowledged_events += 1
 
     # Task counts
     due_soon_count = 0
@@ -147,10 +149,10 @@ async def monitoring_summary(
             "medium_risk_count": medium_risk,
             "low_risk_count": low_risk,
             "open_event_count": open_events,
-            "unconfirmed_event_count": unconfirmed_events,
+            "unacknowledged_event_count": unacknowledged_events,
             "due_soon_task_count": due_soon_count,
             "overdue_task_count": overdue_count,
-            "data_interrupted_count": data_interrupted,
+            "stale_data_count": stale_data,
         }
     )
 

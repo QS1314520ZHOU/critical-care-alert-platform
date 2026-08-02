@@ -411,9 +411,10 @@ async def test_summary_stats_display(client: AsyncClient):
     assert "低风险" in html
     assert "开放事件" in html
     assert "未确认事件" in html
+    assert "stat-unacknowledged" in html
     assert "即将超时任务" in html
     assert "已超时任务" in html
-    assert "数据中断患者" in html
+    assert "数据异常患者" in html
 
 
 # ---------------------------------------------------------------------------

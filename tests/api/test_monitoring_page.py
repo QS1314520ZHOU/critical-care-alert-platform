@@ -69,10 +69,10 @@ async def test_monitoring_summary(client: AsyncClient):
     assert "medium_risk_count" in data
     assert "low_risk_count" in data
     assert "open_event_count" in data
-    assert "unconfirmed_event_count" in data
+    assert "unacknowledged_event_count" in data
     assert "due_soon_task_count" in data
     assert "overdue_task_count" in data
-    assert "data_interrupted_count" in data
+    assert "stale_data_count" in data
 
 
 # ---------------------------------------------------------------------------
