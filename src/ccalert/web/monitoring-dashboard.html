@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>实时监测大屏 — 开发演示</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+<style>
+:root {
+  --bg: #f0f2f5; --card: #ffffff; --border: #e2e8f0;
+  --text: #1a202c; --text-muted: #718096;
+  --primary: #3182ce; --primary-light: #ebf8ff;
+  --danger: #e53e3e; --danger-light: #fff5f5;
+  --warning: #dd6b20; --warning-light: #fffaf0;
+  --success: #38a169; --success-light: #f0fff4;
+  --info: #3182ce; --info-light: #ebf8ff;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "SF Mono", "Fira Code", monospace;
+  --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; min-height: 100vh; }
+.warning-banner { background: var(--danger-light); border-bottom: 2px solid var(--danger); padding: 8px 16px; text-align: center; font-weight: 600; color: var(--danger); font-size: 12px; }
+.header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; }
+.header h1 { font-size: 18px; font-weight: 700; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.user-card { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--primary-light); border-radius: 6px; font-size: 12px; }
+.user-card .user-name { font-weight: 700; font-size: 13px; color: var(--primary); }
+.user-card .user-org { color: var(--text-muted); }
+.user-card .role-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; background: var(--primary); color: white; margin-left: 4px; }
+.refresh-controls { display: flex; align-items: center; gap: 8px; }
+.refresh-btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; font-weight: 600; }
+.refresh-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.refresh-btn.primary { background: var(--primary); color: white; border-color: var(--primary); }
+.refresh-btn.primary:hover { opacity: 0.85; }
+.interval-select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--card); }
+.pause-btn { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; }
+.pause-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.pause-btn.paused { background: var(--warning); color: white; border-color: var(--warning); }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.status-dot.live { background: var(--success); animation: pulse 1.5s infinite; }
+.status-dot.paused { background: var(--warning); }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; padding: 16px 24px; background: var(--bg); }
+.stat-card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); text-align: center; }
+.stat-card .label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.3px; }
+.stat-card .value { font-size: 26px; font-weight: 700; }
+.stat-card .value.danger { color: var(--danger); }
+.stat-card .value.warning { color: var(--warning); }
+.stat-card .value.success { color: var(--success); }
+.stat-card .value.info { color: var(--info); }
+.toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.toolbar label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.toolbar select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--card); }
+.toolbar .separator { width: 1px; height: 24px; background: var(--border); }
+.pagination { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.pagination button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; }
+.pagination button:hover:not(:disabled) { background: var(--primary-light); border-color: var(--primary); }
+.pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
+.pagination .page-info { font-size: 12px; color: var(--text-muted); }
+.cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; padding: 16px 24px; }
+.patient-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 2px solid transparent; overflow: hidden; transition: border-color 0.2s; cursor: pointer; }
+.patient-card:hover { border-color: var(--primary); }
+.patient-card.risk-high { border-left: 4px solid var(--danger); }
+.patient-card.risk-medium { border-left: 4px solid var(--warning); }
+.patient-card.risk-low { border-left: 4px solid var(--success); }
+.card-header { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 14px 8px; }
+.card-header .patient-id { font-weight: 700; font-size: 14px; }
+.card-header .bed-code { font-size: 12px; color: var(--text-muted); }
+.card-header .risk-badge { padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+.card-header .risk-badge.high { background: var(--danger-light); color: var(--danger); }
+.card-header .risk-badge.medium { background: var(--warning-light); color: var(--warning); }
+.card-header .risk-badge.low { background: var(--success-light); color: var(--success); }
+.card-body { padding: 0 14px 12px; }
+.card-body .meta-row { display: flex; gap: 12px; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; flex-wrap: wrap; }
+.card-body .meta-row span { display: flex; align-items: center; gap: 3px; }
+.card-body .event-list { margin-top: 6px; }
+.card-body .event-item { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 4px; margin-bottom: 3px; font-size: 12px; background: var(--bg); cursor: pointer; }
+.card-body .event-item:hover { background: var(--primary-light); }
+.card-body .event-item .event-type { font-weight: 600; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600; }
+.badge.severity-critical { background: var(--danger-light); color: var(--danger); }
+.badge.severity-high { background: var(--danger-light); color: var(--danger); }
+.badge.severity-warning { background: var(--warning-light); color: var(--warning); }
+.badge.severity-info { background: var(--info-light); color: var(--info); }
+.badge.status-open { background: var(--danger-light); color: var(--danger); }
+.badge.status-acknowledged { background: var(--warning-light); color: var(--warning); }
+.badge.status-assessing { background: var(--info-light); color: var(--info); }
+.badge.status-action_in_progress { background: #faf5ff; color: #805ad5; }
+.badge.status-pending_review { background: #faf5ff; color: #805ad5; }
+.badge.fresh { background: var(--success-light); color: var(--success); }
+.badge.recent { background: var(--info-light); color: var(--info); }
+.badge.stale { background: var(--warning-light); color: var(--warning); }
+.badge.expired { background: var(--danger-light); color: var(--danger); }
+.badge.dq-partial { background: var(--warning-light); color: var(--warning); }
+.badge.dq-valid { background: var(--success-light); color: var(--success); }
+.badge.unconfirmed { background: var(--danger-light); color: var(--danger); font-size: 10px; padding: 1px 6px; margin-left: 6px; }
+.card-footer { display: flex; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--border); }
+.card-footer .link-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 11px; color: var(--primary); text-decoration: none; }
+.card-footer .link-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+/* Loading, empty, error states */
+.state-overlay { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; text-align: center; }
+.state-overlay .icon { font-size: 48px; margin-bottom: 16px; }
+.state-overlay .title { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+.state-overlay .desc { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; }
+.state-overlay .retry-btn { padding: 8px 20px; border: none; border-radius: 6px; background: var(--primary); color: white; cursor: pointer; font-size: 13px; font-weight: 600; }
+.state-overlay .retry-btn:hover { opacity: 0.85; }
+.spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.toast { position: fixed; top: 16px; right: 16px; padding: 12px 20px; border-radius: 8px; font-weight: 600; z-index: 1000; font-size: 13px; animation: fadeIn 0.3s; }
+.toast.success { background: var(--success); color: white; }
+.toast.error { background: var(--danger); color: white; }
+.toast.info { background: var(--info); color: white; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } }
+.footer { text-align: center; padding: 12px; font-size: 11px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<div class="warning-banner">
+  ⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据
+</div>
+
+<div class="header">
+  <div>
+    <h1>实时监测大屏</h1>
+  </div>
+  <div class="header-right">
+    <div class="user-card" id="user-card">
+      <div>
+        <div class="user-name" id="user-display-name">正在加载用户……</div>
+        <div class="user-org" id="user-org-display">--</div>
+      </div>
+    </div>
+    <div class="refresh-controls">
+      <span class="status-dot live" id="status-dot"></span>
+      <select class="interval-select" id="interval-select" title="自动刷新间隔">
+        <option value="15">15秒</option>
+        <option value="30" selected>30秒</option>
+        <option value="60">60秒</option>
+      </select>
+      <button class="pause-btn" id="pause-btn" onclick="togglePause()">暂停</button>
+      <button class="refresh-btn primary" id="refresh-btn" onclick="manualRefresh()">手动刷新</button>
+    </div>
+  </div>
+</div>
+
+<div class="stats-row" id="stats-row">
+  <div class="stat-card"><div class="label">患者总数</div><div class="value info" id="stat-patients">--</div></div>
+  <div class="stat-card"><div class="label">高风险</div><div class="value danger" id="stat-high">--</div></div>
+  <div class="stat-card"><div class="label">中风险</div><div class="value warning" id="stat-medium">--</div></div>
+  <div class="stat-card"><div class="label">低风险</div><div class="value success" id="stat-low">--</div></div>
+  <div class="stat-card"><div class="label">开放事件</div><div class="value info" id="stat-open-events">--</div></div>
+  <div class="stat-card"><div class="label">未确认事件</div><div class="value danger" id="stat-unconfirmed">--</div></div>
+</div>
+<div class="stats-row" id="stats-row-2">
+  <div class="stat-card"><div class="label">即将超时任务</div><div class="value warning" id="stat-due-soon">--</div></div>
+  <div class="stat-card"><div class="label">已超时任务</div><div class="value danger" id="stat-overdue">--</div></div>
+  <div class="stat-card"><div class="label">数据中断患者</div><div class="value warning" id="stat-data-interrupted">--</div></div>
+  <div class="stat-card" style="visibility:hidden"></div>
+  <div class="stat-card" style="visibility:hidden"></div>
+  <div class="stat-card" style="visibility:hidden"></div>
+</div>
+
+<div class="toolbar" id="toolbar">
+  <label>病区</label>
+  <select id="filter-ward"><option value="">全部</option></select>
+  <div class="separator"></div>
+  <label>风险</label>
+  <select id="filter-risk">
+    <option value="">全部</option>
+    <option value="high">高风险</option>
+    <option value="medium">中风险</option>
+    <option value="low">低风险</option>
+  </select>
+  <div class="separator"></div>
+  <label>事件状态</label>
+  <select id="filter-event-status">
+    <option value="">全部</option>
+    <option value="open">待确认</option>
+    <option value="acknowledged">已确认</option>
+    <option value="assessing">评估中</option>
+    <option value="action_in_progress">处置中</option>
+    <option value="pending_review">待复查</option>
+  </select>
+  <div class="separator"></div>
+  <label>新鲜度</label>
+  <select id="filter-freshness">
+    <option value="">全部</option>
+    <option value="fresh">最新 (&lt;5分钟)</option>
+    <option value="recent">较新 (&lt;1小时)</option>
+    <option value="stale">陈旧 (&lt;24小时)</option>
+    <option value="expired">过期 (&gt;24小时)</option>
+  </select>
+  <div class="separator"></div>
+  <label>排序</label>
+  <select id="sort-by">
+    <option value="risk">风险等级</option>
+    <option value="score">风险评分</option>
+    <option value="updated">更新时间</option>
+  </select>
+  <select id="sort-order">
+    <option value="desc">降序</option>
+    <option value="asc">升序</option>
+  </select>
+  <div class="pagination">
+    <button id="prev-page" onclick="changePage(-1)" disabled>上一页</button>
+    <span class="page-info" id="page-info">1 / 1</span>
+    <button id="next-page" onclick="changePage(1)" disabled>下一页</button>
+  </div>
+</div>
+
+<div id="content-area">
+  <div class="state-overlay" id="loading-state">
+    <div class="spinner"></div>
+    <div class="title">正在加载监测数据……</div>
+  </div>
+</div>
+
+<div class="footer">实时监测大屏 v0.1.0 · 内存存储 · 非生产环境 · 仅限开发演示</div>
+
+<script>
+// ====================================================================
+// State
+// ====================================================================
+let currentActor = null;
+let summaryData = null;
+let dashboardData = null;
+let currentPage = 1;
+let pageSize = 20;
+let totalPages = 1;
+let isPaused = false;
+let refreshTimer = null;
+let isFetching = false;
+let failCount = 0;
+const MAX_BACKOFF = 120000;
+
+// ====================================================================
+// API helper
+// ====================================================================
+async function api(path, opts) {
+  const response = await fetch('/api/v1' + path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', ...(opts && opts.headers || {}) },
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    let msg = '请求失败 (' + response.status + ')';
+    try { const j = JSON.parse(text); if (j.detail) msg = j.detail; else if (j.error) msg = j.error; } catch (_e) {}
+    throw new Error(msg);
+  }
+  return response.json();
+}
+
+function safeText(id, value) {
+  var el = document.getElementById(id);
+  if (el) el.textContent = (value === null || value === undefined) ? '--' : String(value);
+}
+
+function showToast(message, type) {
+  var existing = document.querySelector('.toast');
+  if (existing) existing.remove();
+  var toast = document.createElement('div');
+  toast.className = 'toast ' + (type || 'info');
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(function() { if (toast.parentNode) toast.remove(); }, 3000);
+}
+
+// ====================================================================
+// Session / Current Actor
+// ====================================================================
+async function loadCurrentActor() {
+  try {
+    var data = await api('/session/current');
+    currentActor = data;
+    safeText('user-display-name', data.display_name || data.actor_id);
+    safeText('user-org-display', (data.organization_display || data.organization_id) + ' · ' + (data.facility_display || data.facility_id));
+  } catch (_e) {
+    safeText('user-display-name', '未接入认证系统');
+    safeText('user-org-display', '请联系管理员');
+    currentActor = null;
+  }
+}
+
+function getOrgId() { return currentActor ? currentActor.organization_id : ''; }
+function getFacId() { return currentActor ? currentActor.facility_id : ''; }
+
+// ====================================================================
+// Summary
+// ====================================================================
+async function loadSummary() {
+  if (!currentActor) return;
+  try {
+    var data = await api('/monitoring/summary');
+    summaryData = data;
+    safeText('stat-patients', data.patient_count);
+    safeText('stat-high', data.high_risk_count);
+    safeText('stat-medium', data.medium_risk_count);
+    safeText('stat-low', data.low_risk_count);
+    safeText('stat-open-events', data.open_event_count);
+    safeText('stat-unconfirmed', data.unconfirmed_event_count);
+    safeText('stat-due-soon', data.due_soon_task_count);
+    safeText('stat-overdue', data.overdue_task_count);
+    safeText('stat-data-interrupted', data.data_interrupted_count);
+  } catch (_e) {
+    // Non-critical: dashboard cards may still load
+  }
+}
+
+// ====================================================================
+// Dashboard
+// ====================================================================
+async function loadDashboard() {
+  if (!currentActor || isFetching) return;
+  isFetching = true;
+
+  var ward = document.getElementById('filter-ward').value;
+  var risk = document.getElementById('filter-risk').value;
+  var eventStatus = document.getElementById('filter-event-status').value;
+  var freshness = document.getElementById('filter-freshness').value;
+  var sortBy = document.getElementById('sort-by').value;
+  var sortOrder = document.getElementById('sort-order').value;
+
+  var params = new URLSearchParams();
+  params.set('page', currentPage);
+  params.set('page_size', pageSize);
+  params.set('sort_by', sortBy);
+  params.set('sort_order', sortOrder);
+  if (ward) params.set('ward', ward);
+  if (risk) params.set('risk_level', risk);
+  if (eventStatus) params.set('event_status', eventStatus);
+  if (freshness) params.set('freshness', freshness);
+
+  try {
+    var data = await api('/monitoring/dashboard?' + params.toString());
+    dashboardData = data;
+    failCount = 0;
+    totalPages = data.total_pages || 1;
+    renderWards(data.wards || []);
+    renderCards(data.patients || []);
+    renderPagination(data);
+  } catch (e) {
+    failCount++;
+    showError(e.message);
+  } finally {
+    isFetching = false;
+  }
+}
+
+function renderWards(wards) {
+  var select = document.getElementById('filter-ward');
+  var current = select.value;
+  // Keep first option (全部), replace rest
+  while (select.options.length > 1) select.remove(1);
+  for (var i = 0; i < wards.length; i++) {
+    var opt = document.createElement('option');
+    opt.value = wards[i];
+    opt.textContent = wards[i];
+    select.appendChild(opt);
+  }
+  select.value = current;
+}
+
+function renderCards(patients) {
+  var area = document.getElementById('content-area');
+  if (!patients.length) {
+    area.innerHTML = '<div class="state-overlay" id="empty-state"><div class="icon">📋</div><div class="title">暂无监测数据</div><div class="desc">当前筛选条件下没有患者数据，请调整筛选条件或等待数据接入。</div></div>';
+    return;
+  }
+
+  var html = '<div class="cards-grid">';
+  for (var i = 0; i < patients.length; i++) {
+    var p = patients[i];
+    var riskLevel = p.risk_level || 'low';
+    var riskLabel = { high: '高风险', medium: '中风险', low: '低风险' }[riskLevel] || riskLevel;
+
+    html += '<div class="patient-card risk-' + riskLevel + '" data-patient-id="' + escapeAttr(p.patient_id) + '" data-encounter-id="' + escapeAttr(p.encounter_id) + '">';
+    html += '<div class="card-header">';
+    html += '<div><div class="patient-id">' + escapeHtml(p.patient_id) + '</div>';
+    html += '<div class="bed-code">' + escapeHtml(p.dept_code || '--') + ' · ' + escapeHtml(p.bed_code || '--') + '</div></div>';
+    html += '<span class="risk-badge ' + riskLevel + '">' + riskLabel + '</span>';
+    html += '</div>';
+
+    html += '<div class="card-body">';
+    html += '<div class="meta-row">';
+    html += '<span>事件: ' + (p.active_event_count || 0) + '</span>';
+    html += '<span class="badge dq-' + (p.data_quality_status || 'valid') + '">' + (p.data_quality_status === 'partial' ? '数据中断' : '数据完整') + '</span>';
+    html += '<span class="badge ' + (p.freshness || 'unknown') + '">' + freshnessLabel(p.freshness) + '</span>';
+    if (p.has_unconfirmed) html += '<span class="badge unconfirmed">待确认</span>';
+    html += '</div>';
+
+    if (p.events && p.events.length) {
+      html += '<div class="event-list">';
+      for (var j = 0; j < p.events.length && j < 5; j++) {
+        var ev = p.events[j];
+        html += '<div class="event-item" data-event-id="' + escapeAttr(ev.event_id) + '">';
+        html += '<span class="event-type">' + escapeHtml(ev.event_type) + '</span>';
+        html += '<span><span class="badge severity-' + escapeAttr(ev.severity) + '">' + severityLabel(ev.severity) + '</span> ';
+        html += '<span class="badge status-' + escapeAttr(ev.status) + '">' + statusLabel(ev.status) + '</span></span>';
+        html += '</div>';
+      }
+      if (p.events.length > 5) html += '<div style="font-size:11px;color:var(--text-muted);padding:4px 8px;">+' + (p.events.length - 5) + ' 更多</div>';
+      html += '</div>';
+    }
+    html += '</div>';
+
+    html += '<div class="card-footer">';
+    html += '<a class="link-btn" href="/patient-monitor" title="患者详情">患者详情</a>';
+    html += '<a class="link-btn" href="/workbench" title="RiskEvent">风险事件</a>';
+    html += '<a class="link-btn" href="/workbench" title="Task中心">任务中心</a>';
+    html += '</div>';
+    html += '</div>';
+  }
+  html += '</div>';
+  area.innerHTML = html;
+
+  // Bind event clicks
+  var eventItems = area.querySelectorAll('.event-item');
+  for (var k = 0; k < eventItems.length; k++) {
+    eventItems[k].addEventListener('click', function(e) {
+      e.stopPropagation();
+      var eid = this.getAttribute('data-event-id');
+      if (eid) window.location.href = '/workbench';
+    });
+  }
+}
+
+function renderPagination(data) {
+  safeText('page-info', (data.page || 1) + ' / ' + (data.total_pages || 1) + ' (共' + (data.total || 0) + '条)');
+  document.getElementById('prev-page').disabled = (data.page || 1) <= 1;
+  document.getElementById('next-page').disabled = (data.page || 1) >= (data.total_pages || 1);
+}
+
+function changePage(delta) {
+  var newPage = currentPage + delta;
+  if (newPage < 1 || newPage > totalPages) return;
+  currentPage = newPage;
+  loadDashboard();
+}
+
+function showError(message) {
+  var area = document.getElementById('content-area');
+  area.innerHTML = '<div class="state-overlay" id="error-state"><div class="icon">⚠️</div><div class="title">数据加载失败</div><div class="desc">' + escapeHtml(message || '请检查网络连接后重试') + '</div><button class="retry-btn" onclick="manualRefresh()">重试</button></div>';
+}
+
+function showLoading() {
+  var area = document.getElementById('content-area');
+  area.innerHTML = '<div class="state-overlay" id="loading-state"><div class="spinner"></div><div class="title">正在加载监测数据……</div></div>';
+}
+
+// ====================================================================
+// Labels
+// ====================================================================
+function severityLabel(s) {
+  return { critical: '危急', high: '高', warning: '中', info: '低', ungraded: '未分级' }[s] || s;
+}
+
+function statusLabel(s) {
+  return {
+    open: '待确认', acknowledged: '已确认', assessing: '评估中',
+    action_in_progress: '处置中', pending_review: '待复查',
+    resolved: '已解除', dismissed_false_positive: '误报',
+    cancelled_data_error: '数据取消'
+  }[s] || s;
+}
+
+function freshnessLabel(f) {
+  return { fresh: '最新', recent: '较新', stale: '陈旧', expired: '过期', unknown: '未知' }[f] || f;
+}
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  var div = document.createElement('div');
+  div.textContent = String(str);
+  return div.innerHTML;
+}
+
+function escapeAttr(str) {
+  if (str === null || str === undefined) return '';
+  return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// ====================================================================
+// Auto-refresh
+// ====================================================================
+function getInterval() {
+  return parseInt(document.getElementById('interval-select').value, 10) * 1000;
+}
+
+function startTimer() {
+  stopTimer();
+  if (isPaused) return;
+  refreshTimer = setInterval(function() {
+    if (!isPaused && !isFetching) {
+      refreshAll();
+    }
+  }, getInterval());
+  updateStatusDot();
+}
+
+function stopTimer() {
+  if (refreshTimer) {
+    clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+function togglePause() {
+  isPaused = !isPaused;
+  var btn = document.getElementById('pause-btn');
+  if (isPaused) {
+    btn.textContent = '继续';
+    btn.classList.add('paused');
+    stopTimer();
+  } else {
+    btn.textContent = '暂停';
+    btn.classList.remove('paused');
+    startTimer();
+  }
+  updateStatusDot();
+}
+
+function updateStatusDot() {
+  var dot = document.getElementById('status-dot');
+  if (isPaused) {
+    dot.className = 'status-dot paused';
+  } else {
+    dot.className = 'status-dot live';
+  }
+}
+
+function manualRefresh() {
+  failCount = 0;
+  refreshAll();
+}
+
+async function refreshAll() {
+  if (isFetching) return;
+  showLoading();
+  await loadCurrentActor();
+  await Promise.all([loadSummary(), loadDashboard()]);
+}
+
+// ====================================================================
+// Filter / Sort handlers
+// ====================================================================
+function onFilterChange() {
+  currentPage = 1;
+  loadDashboard();
+}
+
+function setupFilterListeners() {
+  var ids = ['filter-ward', 'filter-risk', 'filter-event-status', 'filter-freshness', 'sort-by', 'sort-order'];
+  for (var i = 0; i < ids.length; i++) {
+    document.getElementById(ids[i]).addEventListener('change', onFilterChange);
+  }
+  document.getElementById('interval-select').addEventListener('change', function() {
+    if (!isPaused) startTimer();
+  });
+}
+
+// ====================================================================
+// Page visibility
+// ====================================================================
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) {
+    stopTimer();
+  } else if (!isPaused) {
+    startTimer();
+    refreshAll();
+  }
+});
+
+// ====================================================================
+// Cleanup on unload
+// ====================================================================
+window.addEventListener('beforeunload', function() {
+  stopTimer();
+});
+
+// ====================================================================
+// Init
+// ====================================================================
+(async function init() {
+  setupFilterListeners();
+  await loadCurrentActor();
+  await Promise.all([loadSummary(), loadDashboard()]);
+  startTimer();
+})();
+</script>
+</body>
+</html>
