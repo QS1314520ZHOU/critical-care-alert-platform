@@ -111,7 +111,6 @@ class OwnerRole(StrEnum):
     DIRECTOR = "director"
     PHARMACIST = "pharmacist"
     RESPIRATORY_THERAPIST = "respiratory_therapist"
-    RRT = "rrt"
     DEVICE_ENGINEER = "device_engineer"
     IT_STAFF = "it_staff"
 

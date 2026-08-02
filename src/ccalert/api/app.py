@@ -12,8 +12,12 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .deps import AppState
+from .evaluation_router import router as evaluation_router
+from .import_router import router as import_router
+from .patient_router import router as patient_router
 from .router import router
 from .task_router import router as task_router
+from .trends_router import router as trends_router
 
 
 def create_app() -> FastAPI:
@@ -37,6 +41,10 @@ def create_app() -> FastAPI:
     # Include API routers
     app.include_router(router)
     app.include_router(task_router)
+    app.include_router(patient_router)
+    app.include_router(trends_router)
+    app.include_router(import_router)
+    app.include_router(evaluation_router)
 
     # Serve static files
     static_dir = Path(__file__).parent.parent / "web" / "static"
@@ -54,9 +62,21 @@ def create_app() -> FastAPI:
             )
         return HTMLResponse(content="<h1>Workbench page not found</h1>", status_code=404)
 
+    # Serve patient monitor page
+    @app.get("/patient-monitor", response_class=HTMLResponse)
+    async def patient_monitor() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        html_file = Path(__file__).parent.parent / "web" / "patient-monitor.html"
+        if html_file.exists():
+            return HTMLResponse(
+                content=html_file.read_text(encoding="utf-8"),
+                headers={"Cache-Control": "no-store"},
+            )
+        return HTMLResponse(content="<h1>Patient monitor page not found</h1>", status_code=404)
+
     # Serve root redirect
     @app.get("/", response_class=HTMLResponse)
     async def root() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        return HTMLResponse(content='<html><head><meta http-equiv="refresh" content="0;url=/workbench"></head></html>')
+        redirect_html = '<html><head><meta http-equiv="refresh" content="0;url=/patient-monitor"></head></html>'
+        return HTMLResponse(content=redirect_html)
 
     return app

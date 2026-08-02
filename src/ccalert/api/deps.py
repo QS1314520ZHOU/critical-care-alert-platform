@@ -10,6 +10,7 @@ import asyncio
 import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import Header, Request
 from fastapi.responses import JSONResponse
@@ -46,15 +47,20 @@ from ..domain.event_generation.risk_event_factory import RiskEventFactory
 from ..domain.event_generation.severity_mapping_policy import RulepackMetadataSeverityMappingPolicy
 from ..domain.task_sla_policy import create_demo_sla_policy
 from ..infra.memory_repository import (
+    MemoryClinicalDataRepository,
     MemoryClinicalTaskRepository,
     MemoryCommandLogRepository,
+    MemoryEncounterRecordRepository,
     MemoryEventGenerationReceiptRepository,
     MemoryEventHistoryRepository,
     MemoryFullUnitOfWorkFactory,
+    MemoryImportSessionRepository,
     MemoryInAppNotificationRepository,
     MemoryLifecycleUnitOfWork,
+    MemoryPatientRecordRepository,
     MemoryRiskEventRepository,
 )
+from ..infra.storage_backend import is_postgresql_backend
 
 # ---------------------------------------------------------------------------
 # Synthetic actor for demo mode
@@ -161,16 +167,16 @@ class MemoryLifecycleUnitOfWorkFactory:
 class AppState:
     """Shared application state for the clinical risk workbench."""
 
-    # Repositories (shared across all requests)
-    event_repo: MemoryRiskEventRepository = field(default_factory=MemoryRiskEventRepository)
-    history_repo: MemoryEventHistoryRepository = field(default_factory=MemoryEventHistoryRepository)
-    command_repo: MemoryCommandLogRepository = field(default_factory=MemoryCommandLogRepository)
-    receipt_repo: MemoryEventGenerationReceiptRepository = field(default_factory=MemoryEventGenerationReceiptRepository)
-    task_repo: MemoryClinicalTaskRepository = field(default_factory=MemoryClinicalTaskRepository)
-    notification_repo: MemoryInAppNotificationRepository = field(default_factory=MemoryInAppNotificationRepository)
+    # Repositories (shared across all requests) — typed as Any to support both memory and PG backends
+    event_repo: Any = field(default_factory=MemoryRiskEventRepository)
+    history_repo: Any = field(default_factory=MemoryEventHistoryRepository)
+    command_repo: Any = field(default_factory=MemoryCommandLogRepository)
+    receipt_repo: Any = field(default_factory=MemoryEventGenerationReceiptRepository)
+    task_repo: Any = field(default_factory=MemoryClinicalTaskRepository)
+    notification_repo: Any = field(default_factory=MemoryInAppNotificationRepository)
 
     # UoW factory
-    uow_factory: MemoryLifecycleUnitOfWorkFactory | None = None
+    uow_factory: Any = None
 
     # Services (initialized after repos)
     lifecycle_service: RiskEventLifecycleService | None = None
@@ -184,6 +190,15 @@ class AppState:
     notification_service: NotificationService | None = None
     task_operations_service: TaskOperationsService | None = None
     workflow_service: ClinicalWorkflowService | None = None
+
+    # M7 patient/encounter/clinical data repositories
+    patient_record_repo: Any = field(default_factory=MemoryPatientRecordRepository)
+    encounter_record_repo: Any = field(default_factory=MemoryEncounterRecordRepository)
+    clinical_data_repo: Any = field(default_factory=MemoryClinicalDataRepository)
+    import_session_repo: Any = field(default_factory=MemoryImportSessionRepository)
+
+    # M7 clinical data workflow service
+    clinical_data_workflow_service: Any = None
 
     # Query services
     patient_query: PatientRiskQueryService | None = None
@@ -202,15 +217,55 @@ class AppState:
     # SLA policy
     sla_policy: object = field(default_factory=create_demo_sla_policy)
 
+    # Storage backend name (set during initialize)
+    storage_backend: str = "memory"
+
     def initialize(self) -> None:
         """Initialize all services from the shared repositories."""
+        # Determine storage backend
+        if is_postgresql_backend():
+            self._initialize_postgresql()
+        else:
+            self._initialize_memory()
+
+    def _initialize_memory(self) -> None:
+        """Initialize with in-memory repositories."""
+        self.storage_backend = "memory"
         self.uow_factory = MemoryLifecycleUnitOfWorkFactory(
             events=self.event_repo,
             history=self.history_repo,
             commands=self.command_repo,
             receipts=self.receipt_repo,
         )
+        self._init_services()
 
+    def _initialize_postgresql(self) -> None:
+        """Initialize with PostgreSQL repositories."""
+        self.storage_backend = "postgresql"
+        from ..infra.storage_backend import create_repositories_and_uow
+
+        repos = create_repositories_and_uow()
+
+        # Replace repositories with PostgreSQL implementations
+        self.event_repo = repos["event_repo"]
+        self.history_repo = repos["history_repo"]
+        self.command_repo = repos["command_repo"]
+        self.receipt_repo = repos["receipt_repo"]
+        self.task_repo = repos["task_repo"]
+        self.notification_repo = repos["notification_repo"]
+        self.patient_record_repo = repos["patient_record_repo"]
+        self.encounter_record_repo = repos["encounter_record_repo"]
+        self.clinical_data_repo = repos["clinical_data_repo"]
+        self.import_session_repo = repos["import_session_repo"]
+
+        # Set UoW factories
+        self.uow_factory = repos["uow_factory"]
+        self._full_uow_factory = repos["full_uow_factory"]
+
+        self._init_services()
+
+    def _init_services(self) -> None:
+        """Initialize all services (shared between memory and PG backends)."""
         self.lifecycle_service = RiskEventLifecycleService(
             uow_factory=self.uow_factory,
             clock=self.clock,
@@ -237,14 +292,15 @@ class AppState:
         generation_policy = EventGenerationPolicy(EventGenerationPolicyConfig(block_on_ungraded=False))
 
         # Create FullUoW factory for workflow service (covers event + task + notification)
-        self._full_uow_factory = MemoryFullUnitOfWorkFactory(
-            events=self.event_repo,
-            history=self.history_repo,
-            commands=self.command_repo,
-            receipts=self.receipt_repo,
-            tasks=self.task_repo,
-            notifications=self.notification_repo,
-        )
+        if self.storage_backend == "memory":
+            self._full_uow_factory = MemoryFullUnitOfWorkFactory(
+                events=self.event_repo,
+                history=self.history_repo,
+                commands=self.command_repo,
+                receipts=self.receipt_repo,
+                tasks=self.task_repo,
+                notifications=self.notification_repo,
+            )
 
         self.event_service = RiskEventService(
             uow_factory=self.uow_factory,
@@ -323,3 +379,15 @@ class AppState:
             sla_policy=sla,
         )
         self.notification_query = NotificationQueryService(notification_repo=self.notification_repo)
+
+        # M7 ClinicalDataWorkflowService
+        from ..application.clinical_data_workflow_service import ClinicalDataWorkflowService
+
+        self.clinical_data_workflow_service = ClinicalDataWorkflowService(
+            clinical_data_repo=self.clinical_data_repo,
+            encounter_record_repo=self.encounter_record_repo,
+            evaluation_service=self.evaluation_service,
+            event_service=self.event_service,
+            task_repo=self.task_repo,
+            clock=self.clock,
+        )

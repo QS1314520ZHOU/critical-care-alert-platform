@@ -5,8 +5,9 @@ Repository 只负责 CRUD，不负责状态转换、审计、通知。
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
+from .clinical_data import ClinicalDataItem
 from .clinical_task import ClinicalTask
 from .delivery import DeliveryRecord
 from .enums import NotificationStatus, TaskStatus
@@ -18,8 +19,10 @@ from .event_history import (
     EventReopened,
     EventReview,
 )
+from .import_session import ImportRow, ImportSession
 from .notification import InAppNotification
 from .patient_context import PatientContext
+from .patient_record import EncounterRecord, PatientRecord
 from .risk_event import RiskEvent
 
 
@@ -290,3 +293,187 @@ class InAppNotificationRepository(Protocol):
     def snapshot(self) -> dict[str, InAppNotification]: ...
 
     def restore(self, snapshot: dict[str, InAppNotification]) -> None: ...
+
+
+# ---------------------------------------------------------------------------
+# PatientRecord Repository
+# ---------------------------------------------------------------------------
+
+
+@runtime_checkable
+class PatientRecordRepository(Protocol):
+    """患者记录持久化。"""
+
+    async def save(self, record: PatientRecord) -> str:
+        """保存患者记录。返回 patient_id。"""
+        ...
+
+    async def find_by_id(
+        self,
+        organization_id: str,
+        patient_id: str,
+    ) -> PatientRecord | None:
+        """查找患者。跨组织返回 None。"""
+        ...
+
+    async def list_by_org(
+        self,
+        organization_id: str,
+        facility_id: str | None = None,
+        status: str | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> list[PatientRecord]:
+        """列出组织下的患者。"""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# EncounterRecord Repository
+# ---------------------------------------------------------------------------
+
+
+class EncounterNotFoundError(Exception):
+    """住院记录不存在。"""
+
+    def __init__(self, encounter_id: str) -> None:
+        self.encounter_id = encounter_id
+        super().__init__(f"Encounter not found: {encounter_id}")
+
+
+class EncounterAlreadyDischargedError(Exception):
+    """住院记录已出院。"""
+
+    def __init__(self, encounter_id: str) -> None:
+        self.encounter_id = encounter_id
+        super().__init__(f"Encounter already discharged: {encounter_id}")
+
+
+@runtime_checkable
+class EncounterRecordRepository(Protocol):
+    """住院记录持久化。"""
+
+    async def save(self, record: EncounterRecord, *, expected_version: int) -> str:
+        """保存住院记录。返回 encounter_id。
+
+        expected_version: 乐观锁版本号。
+        """
+        ...
+
+    async def find_by_id(
+        self,
+        organization_id: str,
+        encounter_id: str,
+    ) -> EncounterRecord | None:
+        """查找住院记录。跨组织返回 None。"""
+        ...
+
+    async def list_by_patient(
+        self,
+        organization_id: str,
+        patient_id: str,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> list[EncounterRecord]:
+        """列出患者的所有住院记录。"""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# ClinicalDataItem Repository
+# ---------------------------------------------------------------------------
+
+
+@runtime_checkable
+class ClinicalDataRepository(Protocol):
+    """临床数据持久化。"""
+
+    async def save(self, item: ClinicalDataItem) -> str:
+        """保存临床数据记录。返回 item_id。"""
+        ...
+
+    async def find_by_id(
+        self,
+        organization_id: str,
+        item_id: str,
+    ) -> ClinicalDataItem | None:
+        """查找单条记录。"""
+        ...
+
+    async def list_by_encounter(
+        self,
+        organization_id: str,
+        encounter_id: str,
+        code: str | None = None,
+        start_time: object | None = None,
+        end_time: object | None = None,
+        limit: int = 200,
+        include_history: bool = False,
+    ) -> list[ClinicalDataItem]:
+        """列出住院记录的临床数据。
+
+        include_history=False 时只返回每个 logical_signature 的最新修订。
+        """
+        ...
+
+    async def find_latest_by_code(
+        self,
+        organization_id: str,
+        encounter_id: str,
+        code: str,
+    ) -> ClinicalDataItem | None:
+        """查找指定代码的最新修订。"""
+        ...
+
+    async def find_by_logical_signature(
+        self,
+        organization_id: str,
+        logical_signature: str,
+    ) -> list[ClinicalDataItem]:
+        """查找同一逻辑签名的所有修订。"""
+        ...
+
+    async def count_by_encounter(
+        self,
+        organization_id: str,
+        encounter_id: str,
+    ) -> int:
+        """统计住院记录的临床数据条数。"""
+        ...
+
+
+# ---------------------------------------------------------------------------
+# ImportSession Repository
+# ---------------------------------------------------------------------------
+
+
+@runtime_checkable
+class ImportSessionRepository(Protocol):
+    """导入会话持久化。"""
+
+    async def save_session(self, session: ImportSession) -> str:
+        """保存导入会话。返回 import_id。"""
+        ...
+
+    async def find_session_by_id(self, import_id: str) -> ImportSession | None:
+        """查找导入会话。"""
+        ...
+
+    async def save_rows(self, rows: list[ImportRow]) -> None:
+        """保存导入行。"""
+        ...
+
+    async def find_rows_by_import(self, import_id: str) -> list[ImportRow]:
+        """查找导入会话的所有行。"""
+        ...
+
+    async def update_session_status(
+        self,
+        import_id: str,
+        status: str,
+        *,
+        confirmed_at: Any | None = None,
+        version: int | None = None,
+    ) -> None:
+        """更新导入会话状态。"""
+        ...

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ..application.lifecycle_service import OptimisticLockError
+from ..domain.clinical_data import ClinicalDataItem
 from ..domain.clinical_task import ClinicalTask
 from ..domain.delivery import DeliveryRecord
 from ..domain.enums import NotificationStatus, RiskEventStatus, TaskStatus
@@ -19,8 +20,13 @@ from ..domain.event_history import (
     EventReopened,
     EventReview,
 )
+from ..domain.import_session import ImportRow, ImportSession
 from ..domain.notification import InAppNotification
-from ..domain.repository import DuplicateNotificationError, DuplicateReceiptError
+from ..domain.patient_record import EncounterRecord, PatientRecord
+from ..domain.repository import (
+    DuplicateNotificationError,
+    DuplicateReceiptError,
+)
 from ..domain.risk_event import RiskEvent
 
 # 终态集合，用于过滤活跃事件
@@ -784,3 +790,289 @@ class MemoryFullUnitOfWorkFactory:
             notifications=self._notifications,
             lock=self._lock,
         )
+
+
+# ---------------------------------------------------------------------------
+# MemoryPatientRecordRepository
+# ---------------------------------------------------------------------------
+
+
+class MemoryPatientRecordRepository:
+    """内存患者记录仓库。"""
+
+    def __init__(self) -> None:
+        # Key: (organization_id, patient_id) -> PatientRecord
+        self._store: dict[tuple[str, str], PatientRecord] = {}
+
+    async def save(self, record: PatientRecord) -> str:
+        key = (record.organization_id, record.patient_id)
+        self._store[key] = record.model_copy(deep=True)
+        return record.patient_id
+
+    async def find_by_id(
+        self,
+        organization_id: str,
+        patient_id: str,
+    ) -> PatientRecord | None:
+        key = (organization_id, patient_id)
+        record = self._store.get(key)
+        return record.model_copy(deep=True) if record else None
+
+    async def list_by_org(
+        self,
+        organization_id: str,
+        facility_id: str | None = None,
+        status: str | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> list[PatientRecord]:
+        results = [r for r in self._store.values() if r.organization_id == organization_id]
+        if facility_id is not None:
+            results = [r for r in results if r.facility_id == facility_id]
+        if status is not None:
+            results = [r for r in results if r.status == status]
+        results.sort(key=lambda r: (r.created_at, r.patient_id), reverse=True)
+        if cursor:
+            found = False
+            filtered: list[PatientRecord] = []
+            for r in results:
+                if found:
+                    filtered.append(r)
+                elif r.patient_id == cursor:
+                    found = True
+            results = filtered
+        return [r.model_copy(deep=True) for r in results[:limit]]
+
+    def snapshot(self) -> dict[tuple[str, str], PatientRecord]:
+        return {k: v.model_copy(deep=True) for k, v in self._store.items()}
+
+    def restore(self, snapshot: dict[tuple[str, str], PatientRecord]) -> None:
+        self._store = {k: v.model_copy(deep=True) for k, v in snapshot.items()}
+
+
+# ---------------------------------------------------------------------------
+# MemoryEncounterRecordRepository
+# ---------------------------------------------------------------------------
+
+
+class MemoryEncounterRecordRepository:
+    """内存住院记录仓库。"""
+
+    def __init__(self) -> None:
+        # Key: (organization_id, encounter_id) -> EncounterRecord
+        self._store: dict[tuple[str, str], EncounterRecord] = {}
+
+    async def save(self, record: EncounterRecord, *, expected_version: int) -> str:
+        key = (record.organization_id, record.encounter_id)
+        if key in self._store:
+            stored = self._store[key]
+            if stored.version != expected_version:
+                raise OptimisticLockError(record.encounter_id, expected_version, stored.version)
+        self._store[key] = record.model_copy(deep=True)
+        return record.encounter_id
+
+    async def find_by_id(
+        self,
+        organization_id: str,
+        encounter_id: str,
+    ) -> EncounterRecord | None:
+        key = (organization_id, encounter_id)
+        record = self._store.get(key)
+        return record.model_copy(deep=True) if record else None
+
+    async def list_by_patient(
+        self,
+        organization_id: str,
+        patient_id: str,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> list[EncounterRecord]:
+        results = [
+            r for r in self._store.values() if r.organization_id == organization_id and r.patient_id == patient_id
+        ]
+        if status is not None:
+            results = [r for r in results if r.status == status]
+        results.sort(key=lambda r: (r.admitted_at, r.encounter_id), reverse=True)
+        return [r.model_copy(deep=True) for r in results[:limit]]
+
+    def snapshot(self) -> dict[tuple[str, str], EncounterRecord]:
+        return {k: v.model_copy(deep=True) for k, v in self._store.items()}
+
+    def restore(self, snapshot: dict[tuple[str, str], EncounterRecord]) -> None:
+        self._store = {k: v.model_copy(deep=True) for k, v in snapshot.items()}
+
+
+# ---------------------------------------------------------------------------
+# MemoryClinicalDataRepository
+# ---------------------------------------------------------------------------
+
+
+class MemoryClinicalDataRepository:
+    """内存临床数据仓库。"""
+
+    def __init__(self) -> None:
+        self._store: dict[str, ClinicalDataItem] = {}  # item_id -> ClinicalDataItem
+        # 索引: (organization_id, encounter_id) -> list[item_id]
+        self._encounter_index: dict[tuple[str, str], list[str]] = {}
+        # 索引: logical_signature -> list[item_id]
+        self._sig_index: dict[str, list[str]] = {}
+
+    async def save(self, item: ClinicalDataItem) -> str:
+        self._store[item.item_id] = item.model_copy(deep=True)
+        enc_key = (item.organization_id, item.encounter_id)
+        if enc_key not in self._encounter_index:
+            self._encounter_index[enc_key] = []
+        if item.item_id not in self._encounter_index[enc_key]:
+            self._encounter_index[enc_key].append(item.item_id)
+        if item.logical_signature:
+            if item.logical_signature not in self._sig_index:
+                self._sig_index[item.logical_signature] = []
+            if item.item_id not in self._sig_index[item.logical_signature]:
+                self._sig_index[item.logical_signature].append(item.item_id)
+        return item.item_id
+
+    async def find_by_id(
+        self,
+        organization_id: str,
+        item_id: str,
+    ) -> ClinicalDataItem | None:
+        item = self._store.get(item_id)
+        if item and item.organization_id == organization_id:
+            return item.model_copy(deep=True)
+        return None
+
+    async def list_by_encounter(
+        self,
+        organization_id: str,
+        encounter_id: str,
+        code: str | None = None,
+        start_time: object | None = None,
+        end_time: object | None = None,
+        limit: int = 200,
+        include_history: bool = False,
+    ) -> list[ClinicalDataItem]:
+        enc_key = (organization_id, encounter_id)
+        item_ids = self._encounter_index.get(enc_key, [])
+        items = [self._store[iid] for iid in item_ids if iid in self._store]
+
+        if code is not None:
+            items = [i for i in items if i.code == code]
+
+        if start_time is not None:
+            items = [i for i in items if i.clinical_time >= start_time]  # type: ignore[operator]
+        if end_time is not None:
+            items = [i for i in items if i.clinical_time <= end_time]  # type: ignore[operator]
+
+        if not include_history:
+            # 只保留每个 logical_signature 的最新修订
+            sig_map: dict[str, ClinicalDataItem] = {}
+            for item in items:
+                sig = item.logical_signature or item.item_id
+                existing = sig_map.get(sig)
+                if existing is None or item.revision > existing.revision:
+                    sig_map[sig] = item
+            items = list(sig_map.values())
+
+        items.sort(key=lambda i: (i.clinical_time, i.item_id))
+        return [i.model_copy(deep=True) for i in items[:limit]]
+
+    async def find_latest_by_code(
+        self,
+        organization_id: str,
+        encounter_id: str,
+        code: str,
+    ) -> ClinicalDataItem | None:
+        enc_key = (organization_id, encounter_id)
+        item_ids = self._encounter_index.get(enc_key, [])
+        candidates = [self._store[iid] for iid in item_ids if iid in self._store and self._store[iid].code == code]
+        if not candidates:
+            return None
+        latest = max(candidates, key=lambda i: (i.revision, i.clinical_time))
+        return latest.model_copy(deep=True)
+
+    async def find_by_logical_signature(
+        self,
+        organization_id: str,
+        logical_signature: str,
+    ) -> list[ClinicalDataItem]:
+        item_ids = self._sig_index.get(logical_signature, [])
+        items = [
+            self._store[iid]
+            for iid in item_ids
+            if iid in self._store and self._store[iid].organization_id == organization_id
+        ]
+        items.sort(key=lambda i: i.revision)
+        return [i.model_copy(deep=True) for i in items]
+
+    async def count_by_encounter(
+        self,
+        organization_id: str,
+        encounter_id: str,
+    ) -> int:
+        enc_key = (organization_id, encounter_id)
+        return len(self._encounter_index.get(enc_key, []))
+
+    def snapshot(self) -> dict[str, ClinicalDataItem]:
+        return {k: v.model_copy(deep=True) for k, v in self._store.items()}
+
+    def restore(self, snapshot: dict[str, ClinicalDataItem]) -> None:
+        self._store = {k: v.model_copy(deep=True) for k, v in snapshot.items()}
+        self._encounter_index = {}
+        self._sig_index = {}
+        for item in self._store.values():
+            enc_key = (item.organization_id, item.encounter_id)
+            if enc_key not in self._encounter_index:
+                self._encounter_index[enc_key] = []
+            self._encounter_index[enc_key].append(item.item_id)
+            if item.logical_signature:
+                if item.logical_signature not in self._sig_index:
+                    self._sig_index[item.logical_signature] = []
+                self._sig_index[item.logical_signature].append(item.item_id)
+
+
+# ---------------------------------------------------------------------------
+# MemoryImportSessionRepository
+# ---------------------------------------------------------------------------
+
+
+class MemoryImportSessionRepository:
+    """内存导入会话仓库。"""
+
+    def __init__(self) -> None:
+        self._sessions: dict[str, ImportSession] = {}
+        self._rows: dict[str, list[ImportRow]] = {}  # import_id -> rows
+
+    async def save_session(self, session: ImportSession) -> str:
+        self._sessions[session.import_id] = session.model_copy(deep=True)
+        return session.import_id
+
+    async def find_session_by_id(self, import_id: str) -> ImportSession | None:
+        session = self._sessions.get(import_id)
+        return session.model_copy(deep=True) if session else None
+
+    async def save_rows(self, rows: list[ImportRow]) -> None:
+        for row in rows:
+            if row.import_id not in self._rows:
+                self._rows[row.import_id] = []
+            self._rows[row.import_id].append(row.model_copy(deep=True))
+
+    async def find_rows_by_import(self, import_id: str) -> list[ImportRow]:
+        rows = self._rows.get(import_id, [])
+        return [r.model_copy(deep=True) for r in sorted(rows, key=lambda r: r.row_number)]
+
+    async def update_session_status(
+        self,
+        import_id: str,
+        status: str,
+        *,
+        confirmed_at: object | None = None,
+        version: int | None = None,
+    ) -> None:
+        session = self._sessions.get(import_id)
+        if session is not None:
+            updated = session.model_copy(update={"status": status})
+            if confirmed_at is not None:
+                updated = updated.model_copy(update={"confirmed_at": confirmed_at})
+            if version is not None:
+                updated = updated.model_copy(update={"version": version})
+            self._sessions[import_id] = updated

@@ -54,5 +54,4 @@ class TestEnumValues:
     def test_owner_role_values(self):
         assert OwnerRole.CHARGE_NURSE.value == "charge_nurse"
         assert OwnerRole.DIRECTOR.value == "director"
-        assert OwnerRole.RRT.value == "rrt"
         assert OwnerRole.RESPIRATORY_THERAPIST.value == "respiratory_therapist"
