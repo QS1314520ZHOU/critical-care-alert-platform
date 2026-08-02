@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>临床风险事件工作台 — 开发演示</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<style>
+:root {
+  --bg: #f5f7fa; --card: #ffffff; --border: #e2e8f0;
+  --text: #1a202c; --text-muted: #718096;
+  --primary: #3182ce; --primary-light: #ebf8ff;
+  --danger: #e53e3e; --danger-light: #fff5f5;
+  --warning: #dd6b20; --warning-light: #fffaf0;
+  --success: #38a169; --success-light: #f0fff4;
+  --info: #3182ce; --info-light: #ebf8ff;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "SF Mono", "Fira Code", monospace;
+  --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; }
+.warning-banner { background: var(--danger-light); border-bottom: 2px solid var(--danger); padding: 8px 16px; text-align: center; font-weight: 600; color: var(--danger); }
+.header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; }
+.header h1 { font-size: 18px; font-weight: 700; }
+.header .version { color: var(--text-muted); font-size: 12px; }
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 16px 24px; background: var(--bg); }
+.stat-card { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); text-align: center; }
+.stat-card .label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+.stat-card .value { font-size: 28px; font-weight: 700; }
+.stat-card .value.danger { color: var(--danger); }
+.stat-card .value.warning { color: var(--warning); }
+.stat-card .value.info { color: var(--info); }
+.main-layout { display: grid; grid-template-columns: 280px 1fr 400px; gap: 0; height: calc(100vh - 180px); overflow: hidden; }
+.panel { border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.panel:last-child { border-right: none; }
+.panel-header { padding: 12px 16px; font-weight: 600; font-size: 14px; background: var(--card); border-bottom: 1px solid var(--border); }
+.panel-body { flex: 1; overflow-y: auto; padding: 8px; }
+.list-item { padding: 10px 12px; border-radius: 6px; cursor: pointer; margin-bottom: 4px; border: 1px solid transparent; }
+.list-item:hover { background: var(--primary-light); }
+.list-item.active { background: var(--primary-light); border-color: var(--primary); }
+.list-item .item-title { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+.list-item .item-sub { font-size: 12px; color: var(--text-muted); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+.badge.critical { background: var(--danger-light); color: var(--danger); }
+.badge.high { background: var(--warning-light); color: var(--warning); }
+.badge.warning { background: var(--warning-light); color: var(--warning); }
+.badge.info { background: var(--info-light); color: var(--info); }
+.badge.open { background: var(--danger-light); color: var(--danger); }
+.badge.acknowledged { background: var(--warning-light); color: var(--warning); }
+.badge.assessing { background: var(--info-light); color: var(--info); }
+.badge.action_in_progress { background: #faf5ff; color: #805ad5; }
+.badge.pending_review { background: #faf5ff; color: #805ad5; }
+.badge.resolved { background: var(--success-light); color: var(--success); }
+.detail-section { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.detail-section h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 13px; }
+.detail-grid .label { color: var(--text-muted); }
+.detail-grid .value { font-weight: 500; word-break: break-all; }
+.evidence-table { width: 100%; font-size: 12px; border-collapse: collapse; }
+.evidence-table th, .evidence-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+.evidence-table th { color: var(--text-muted); font-weight: 600; }
+.lifecycle-btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; margin: 4px; transition: opacity 0.2s; }
+.lifecycle-btn:hover { opacity: 0.85; }
+.lifecycle-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.lifecycle-btn.ack { background: var(--primary); color: white; }
+.lifecycle-btn.assess { background: #805ad5; color: white; }
+.lifecycle-btn.action { background: var(--warning); color: white; }
+.lifecycle-btn.review { background: #319795; color: white; }
+.lifecycle-btn.resolve { background: var(--success); color: white; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px; }
+.demo-section { background: var(--card); border-top: 1px solid var(--border); padding: 12px 24px; }
+.demo-section h3 { font-size: 13px; margin-bottom: 8px; color: var(--text-muted); }
+.scenario-btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; margin: 2px; }
+.scenario-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.scenario-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+.scenario-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+#load-all-demo-button { padding: 6px 12px; border: 1px solid var(--primary); border-radius: 6px; background: var(--primary); color: white; cursor: pointer; font-size: 12px; font-weight: 600; }
+#load-all-demo-button:hover { opacity: 0.85; }
+#load-all-demo-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.toast { position: fixed; top: 16px; right: 16px; padding: 12px 20px; border-radius: 8px; font-weight: 600; z-index: 1000; animation: fadeIn 0.3s, fadeOut 0.3s 2.7s; }
+.toast.success { background: var(--success); color: white; }
+.toast.error { background: var(--danger); color: white; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes fadeOut { to { opacity: 0; } }
+.timeline-entry { padding: 8px 12px; border-left: 3px solid var(--border); margin-left: 8px; margin-bottom: 8px; font-size: 12px; }
+.timeline-entry .time { color: var(--text-muted); font-size: 11px; }
+.timeline-entry .type { font-weight: 600; text-transform: uppercase; font-size: 11px; }
+.history-timeline .timeline-entry.ack { border-left-color: var(--primary); }
+.history-timeline .timeline-entry.action { border-left-color: var(--warning); }
+.history-timeline .timeline-entry.review { border-left-color: var(--success); }
+.history-timeline .timeline-entry.escalation { border-left-color: var(--danger); }
+.history-timeline .timeline-entry.reopen { border-left-color: #805ad5; }
+.empty-state { text-align: center; padding: 32px; color: var(--text-muted); }
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; display: none; align-items: center; justify-content: center; }
+.modal-overlay.show { display: flex; }
+.modal { background: var(--card); border-radius: 12px; padding: 24px; max-width: 400px; width: 90%; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+.modal h3 { margin-bottom: 16px; }
+.modal input, .modal textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 12px; font-size: 13px; font-family: var(--font); }
+.modal textarea { resize: vertical; min-height: 60px; }
+.modal .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.modal .modal-actions button { padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; }
+.modal .modal-actions .cancel { background: var(--border); color: var(--text); }
+.modal .modal-actions .confirm { background: var(--primary); color: white; }
+details.tech-info { margin-top: 4px; }
+details.tech-info summary { font-size: 12px; color: var(--text-muted); cursor: pointer; user-select: none; }
+details.tech-info summary:hover { color: var(--primary); }
+.tech-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 11px; margin-top: 8px; }
+.tech-grid .label { color: var(--text-muted); font-family: var(--mono); }
+.tech-grid .value { font-family: var(--mono); font-size: 10px; word-break: break-all; cursor: pointer; }
+.tech-grid .value:hover { color: var(--primary); }
+.resolved-banner { background: var(--success-light); border: 1px solid var(--success); border-radius: 6px; padding: 12px 16px; text-align: center; color: var(--success); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="warning-banner">
+  ⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据
+</div>
+
+<div class="header">
+  <div>
+    <h1>临床风险事件工作台</h1>
+    <span class="version">Clinical Risk Event Workbench v0.1.0 · 内存存储 · 非生产环境</span>
+  </div>
+  <div>
+    <button type="button" id="load-all-demo-button" title="加载所有演示场景">加载全部演示</button>
+  </div>
+</div>
+
+<div class="stats-row">
+  <div class="stat-card"><div class="label">活跃患者</div><div class="value info" id="stat-patients">0</div></div>
+  <div class="stat-card"><div class="label">开放风险事件</div><div class="value" id="stat-open-events">0</div></div>
+  <div class="stat-card"><div class="label">高危事件</div><div class="value danger" id="stat-high-events">0</div></div>
+  <div class="stat-card"><div class="label">待确认事件</div><div class="value warning" id="stat-pending-events">0</div></div>
+</div>
+
+<div class="main-layout">
+  <div class="panel">
+    <div class="panel-header">患者列表</div>
+    <div class="panel-body" id="patient-list"><div class="empty-state">请先加载演示数据</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-header">风险事件列表</div>
+    <div class="panel-body" id="event-list"><div class="empty-state">选择患者查看事件</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-header">事件详情</div>
+    <div class="panel-body" id="event-detail"><div class="empty-state">选择事件查看详情</div></div>
+  </div>
+</div>
+
+<div class="demo-section">
+  <h3>📋 演示数据 — 选择脱敏时间线执行回放</h3>
+  <div id="scenario-buttons"></div>
+  <div id="replay-result" style="margin-top: 8px; font-size: 12px; max-height: 120px; overflow-y: auto;"></div>
+</div>
+
+<div class="modal-overlay" id="action-modal">
+  <div class="modal">
+    <h3 id="modal-title">确认操作</h3>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button class="cancel" id="modal-cancel-button">取消</button>
+      <button class="confirm" id="modal-confirm-button">确认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ====================================================================
+// Constants
+// ====================================================================
+
+const ORG_ID = 'org-demo';
+const FAC_ID = 'fac-demo';
+const ACTOR_ID = 'demo-clinician-001';
+const API = '/api/v1';
+
+const DEMO_SCENARIOS = [
+  'gradual-deterioration', 'same-time-revision', 'missing-data',
+  'future-data', 'post-intervention-improvement', 'relapse-after-resolution',
+];
+
+// ====================================================================
+// Chinese translations — centralized dictionary
+// ====================================================================
+
+const SEVERITY_CN = {
+  critical: '危急', high: '高危', warning: '中危', moderate: '中危',
+  info: '提示', low: '低危', ungraded: '未分级',
+};
+
+const STATUS_CN = {
+  open: '待确认', acknowledged: '已确认', assessing: '评估中',
+  action_in_progress: '处置中', pending_review: '待复查',
+  resolved: '已解除', dismissed_false_positive: '已驳回',
+  cancelled_data_error: '已取消（数据错误）', closed: '已关闭',
+};
+
+const PRIORITY_CN = {
+  p0: 'P0 · 紧急', p1: 'P1 · 高优先级',
+  p2: 'P2 · 中优先级', p3: 'P3 · 低优先级',
+};
+
+const DATA_QUALITY_CN = {
+  valid: '有效', suspect: '可疑', invalid: '无效',
+  missing: '缺失', stale: '过期', future: '未来数据，已排除',
+};
+
+const ACTION_CN = {
+  create: '新建事件', refresh: '更新事件', escalate: '风险升级',
+  reopen: '重新开启', ignore: '已忽略',
+};
+
+// Lifecycle history type display
+const HISTORY_TYPE_CN = {
+  ACKNOWLEDGEMENT: '确认事件',
+  ASSESSMENT_STARTED: '开始临床评估',
+  ASSESSMENT: '临床评估',
+  ACTION: '记录处置',
+  INTERVENTION: '处置措施',
+  REVIEW_SCHEDULED: '安排复查',
+  REVIEW: '临床复查',
+  RESOLUTION: '解除事件',
+  RESOLVED: '已解除',
+  REOPENED: '重新开启',
+  CANCELLED: '已取消',
+  DISMISSED_FALSE_POSITIVE: '排除误报',
+  CANCELLED_DATA_ERROR: '因数据问题取消',
+  ESCALATION: '风险升级',
+};
+
+// History field label translations
+const HISTORY_FIELD_CN = {
+  by: '操作人', at: '操作时间', reason: '原因', note: '备注',
+  action: '处置措施', review: '复查结果', status: '状态', version: '版本',
+};
+
+// Actor display mapping
+const ACTOR_CN = {
+  'demo-clinician-001': '演示临床人员001',
+};
+
+// Scenario display names
+const SCENARIO_CN = {
+  'gradual-deterioration': '渐进性恶化',
+  'same-time-revision': '同时间数据修订',
+  'missing-data': '数据缺失',
+  'future-data': '未来数据排除',
+  'post-intervention-improvement': '干预后改善',
+  'relapse-after-resolution': '解除后复发',
+};
+
+// Rule display names
+const RULE_CN = {
+  'scoresofa_2_2025': 'SOFA-2 器官功能评分（2025版）',
+  'scorenews2_2017': 'NEWS2 早期预警评分（2017版）',
+  'scoreqsofa_sepsis3_2016': 'qSOFA 脓毒症筛查（2016版）',
+  'scoreclassic_sofa_1996': '经典SOFA评分（1996版）',
+  'scorekdigo_aki_2012': 'KDIGO 急性肾损伤（2012版）',
+  'scoremews_candidate': 'MEWS 早期预警评分',
+};
+
+const RESULT_STATUS_CN = {
+  complete: '完整', partial: '部分数据', failed: '失败',
+  ineligible: '不符合条件', success: '成功', retryable: '可重试',
+};
+
+const EVIDENCE_CODE_CN = {
+  GCS: '格拉斯哥昏迷评分（GCS）', PaO2: '动脉血氧分压（PaO₂）',
+  FiO2: '吸入氧浓度（FiO₂）', PLT: '血小板计数（PLT）',
+  TBIL: '总胆红素（TBIL）', CREA: '肌酐（CREA）',
+  MAP: '平均动脉压（MAP）', HR: '心率（HR）',
+  RR: '呼吸频率（RR）', SpO2: '血氧饱和度（SpO₂）',
+  TEMP: '体温', SBP: '收缩压', DBP: '舒张压',
+  WBC: '白细胞计数', LAC: '乳酸',
+};
+
+// Lifecycle action config — single source of truth for UI
+const LIFECYCLE_ACTIONS = {
+  acknowledge: { label: '确认事件', endpoint: 'acknowledge', confirmTitle: '确认风险事件', cls: 'ack' },
+  start_assessment: { label: '开始评估', endpoint: 'start-assessment', confirmTitle: '开始临床评估', cls: 'assess' },
+  record_action: { label: '记录干预', endpoint: 'actions', confirmTitle: '记录处置措施', cls: 'action' },
+  schedule_review: { label: '安排复查', endpoint: 'schedule-review', confirmTitle: '安排临床复查', cls: 'review' },
+  resolve: { label: '解除事件', endpoint: 'resolve', confirmTitle: '解除风险事件', cls: 'resolve' },
+};
+
+// Error message mapping
+const ERROR_MESSAGES_CN = {
+  invalid_lifecycle_transition: '当前状态不允许执行该操作，请刷新后重试。',
+  optimistic_lock_conflict: '该事件已被其他用户更新，页面将重新加载最新状态。',
+  version_conflict: '该事件已被其他用户更新，页面将重新加载最新状态。',
+  not_found: '风险事件不存在或您无权访问。',
+  validation_error: '提交内容不完整，请检查后重试。',
+};
+
+function cn(dict, key, fallback) {
+  if (key == null) return fallback || '—';
+  const k = String(key).toLowerCase();
+  return dict[k] || fallback || key;
+}
+
+function fmtId(id) {
+  if (!id || id.length <= 16) return id || '—';
+  return id.slice(0, 8) + '…' + id.slice(-6);
+}
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  try { return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso)); } catch (_e) { return iso; }
+}
+
+// ====================================================================
+// State
+// ====================================================================
+
+let currentPatients = [];
+let currentEvents = [];
+let selectedPatient = null;
+let selectedEvent = null;
+let pendingAction = null;
+let loadingAllDemo = false;
+let lifecycleRequestInFlight = false;
+
+// ====================================================================
+// Toast
+// ====================================================================
+
+function showToast(msg, type = 'success') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ====================================================================
+// API calls
+// ====================================================================
+
+async function safeErrorMessage(response) {
+  try { const d = await response.json(); return d.detail || d.error || `HTTP ${response.status}`; } catch (_e) { return `HTTP ${response.status}`; }
+}
+
+async function api(path, opts = {}) {
+  try {
+    const res = await fetch(API + path, { headers: { 'Content-Type': 'application/json', ...opts.headers }, ...opts });
+    const data = await res.json();
+    if (!res.ok) {
+      const err = new Error(data.detail || data.error || `HTTP ${res.status}`);
+      err.code = data.code || '';
+      err.currentStatus = data.current_status || '';
+      err.requestedAction = data.requested_action || '';
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  } catch (e) {
+    if (!e.code) {
+      const cnMsg = cn(ERROR_MESSAGES_CN, e.code, e.message);
+      showToast(cnMsg, 'error');
+    } else {
+      showToast(cn(ERROR_MESSAGES_CN, e.code, e.message), 'error');
+    }
+    throw e;
+  }
+}
+
+// ====================================================================
+// Demo scenario replay
+// ====================================================================
+
+async function replayDemoScenario(scenario) {
+  const res = await fetch(`${API}/demo/timelines/${encodeURIComponent(scenario)}/replay`, {
+    method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, body: '{}',
+  });
+  if (!res.ok) { const m = await safeErrorMessage(res); throw new Error(`场景 ${scenario} 加载失败: ${res.status} ${m}`); }
+  return await res.json();
+}
+
+async function loadDemo(scenario) {
+  const btn = document.querySelector(`[data-scenario="${scenario}"]`);
+  const displayName = cn(SCENARIO_CN, scenario, scenario);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + displayName; }
+  try {
+    const report = await replayDemoScenario(scenario);
+    if (btn) { btn.textContent = '✅ ' + displayName; btn.className = 'scenario-btn active'; }
+    renderReplayResult(scenario, report);
+    await refreshAll();
+  } catch (e) {
+    if (btn) btn.textContent = '❌ ' + displayName;
+    showToast(e.message, 'error');
+  } finally { if (btn) setTimeout(() => { btn.disabled = false; }, 500); }
+}
+
+function setDemoButtonsDisabled(disabled) {
+  document.querySelectorAll('.scenario-btn[data-scenario]').forEach(b => { b.disabled = disabled; });
+  const lb = document.getElementById('load-all-demo-button');
+  if (lb) lb.disabled = disabled;
+}
+
+async function loadAllDemo() {
+  if (loadingAllDemo) return;
+  loadingAllDemo = true;
+  setDemoButtonsDisabled(true);
+  document.getElementById('replay-result').innerHTML = '<b>正在加载全部演示场景…</b>';
+  try {
+    const results = [];
+    for (const s of DEMO_SCENARIOS) {
+      const displayName = cn(SCENARIO_CN, s, s);
+      try {
+        const r = await replayDemoScenario(s);
+        results.push({ scenario: s, report: r, error: null });
+        const btn = document.querySelector(`[data-scenario="${s}"]`);
+        if (btn) { btn.textContent = '✅ ' + displayName; btn.className = 'scenario-btn active'; }
+      } catch (e) {
+        results.push({ scenario: s, report: null, error: e.message });
+        const btn = document.querySelector(`[data-scenario="${s}"]`);
+        if (btn) btn.textContent = '❌ ' + displayName;
+      }
+    }
+    renderReplayResults(results);
+    await refreshAll();
+  } catch (e) { showToast('加载演示数据失败: ' + e.message, 'error'); }
+  finally { loadingAllDemo = false; setDemoButtonsDisabled(false); }
+}
+
+function renderReplayResult(scenario, report) {
+  const displayName = cn(SCENARIO_CN, scenario, scenario);
+  document.getElementById('replay-result').innerHTML =
+    `<b>${displayName}</b>: ${cn(RESULT_STATUS_CN, report.result_status)} — ${report.total_steps} 步, ${report.created_event_count} 个事件`;
+}
+
+function renderReplayResults(results) {
+  document.getElementById('replay-result').innerHTML = results.map(r => {
+    const displayName = cn(SCENARIO_CN, r.scenario, r.scenario);
+    return r.error ? `<div>❌ <b>${displayName}</b>: ${r.error}</div>`
+    : `<div>✅ <b>${displayName}</b>: ${cn(RESULT_STATUS_CN, r.report.result_status)} — ${r.report.total_steps} 步, ${r.report.created_event_count} 个事件</div>`;
+  }).join('');
+}
+
+// ====================================================================
+// Load scenario buttons
+// ====================================================================
+
+async function loadScenarios() {
+  try {
+    const scenarios = await api('/demo/scenarios');
+    const container = document.getElementById('scenario-buttons');
+    container.innerHTML = '';
+    for (const [key, desc] of Object.entries(scenarios)) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'scenario-btn';
+      btn.setAttribute('data-scenario', key);
+      btn.textContent = cn(SCENARIO_CN, key, key);
+      btn.title = `${key} — ${desc}`;
+      btn.addEventListener('click', () => loadDemo(key));
+      container.appendChild(btn);
+    }
+  } catch (_e) {}
+}
+
+// ====================================================================
+// Refresh data
+// ====================================================================
+
+async function refreshAll() { await Promise.all([loadPatients(), loadEvents()]); updateStats(); }
+
+async function loadPatients() {
+  try { const d = await api(`/patients?organization_id=${ORG_ID}&limit=100`); currentPatients = d.patients; renderPatients(); } catch (_e) {}
+}
+
+async function loadEvents() {
+  try {
+    let url = `/risk-events?organization_id=${ORG_ID}&limit=100`;
+    if (selectedPatient) url += `&patient_id=${selectedPatient.patient_id}&encounter_id=${selectedPatient.encounter_id}`;
+    const d = await api(url); currentEvents = d.events; renderEvents();
+  } catch (_e) {}
+}
+
+async function loadEventDetail(eventId) {
+  try {
+    const event = await api(`/risk-events/${eventId}?organization_id=${ORG_ID}`);
+    selectedEvent = event;
+    const history = await api(`/risk-events/${eventId}/history?organization_id=${ORG_ID}`);
+    renderEventDetail(event, history);
+  } catch (_e) {}
+}
+
+// ====================================================================
+// Render
+// ====================================================================
+
+function renderPatients() {
+  const c = document.getElementById('patient-list');
+  if (!currentPatients.length) { c.innerHTML = '<div class="empty-state">无活跃患者</div>'; return; }
+  c.innerHTML = currentPatients.map(p => `
+    <div class="list-item ${selectedPatient && selectedPatient.patient_id === p.patient_id ? 'active' : ''}"
+         onclick="selectPatient('${p.patient_id}', '${p.encounter_id}')">
+      <div class="item-title">${p.patient_id}</div>
+      <div class="item-sub">${p.encounter_id} · ${p.active_event_count} 事件 <span class="badge ${p.highest_severity}">${cn(SEVERITY_CN, p.highest_severity)}</span></div>
+    </div>`).join('');
+}
+
+function renderEvents() {
+  const c = document.getElementById('event-list');
+  if (!currentEvents.length) { c.innerHTML = '<div class="empty-state">无风险事件</div>'; return; }
+  c.innerHTML = currentEvents.map(e => `
+    <div class="list-item ${selectedEvent && selectedEvent.event_id === e.event_id ? 'active' : ''}"
+         onclick="loadEventDetail('${e.event_id}')">
+      <div class="item-title">
+        <span class="badge ${e.severity}">${cn(SEVERITY_CN, e.severity)}</span>
+        <span class="badge ${e.status}">${cn(STATUS_CN, e.status)}</span>
+        ${cn(PRIORITY_CN, e.priority)}
+      </div>
+      <div class="item-sub">${cn(RULE_CN, e.rule_id, e.rule_id)} · ${fmtTime(e.updated_at)}</div>
+    </div>`).join('');
+}
+
+function renderEventDetail(event, history) {
+  const c = document.getElementById('event-detail');
+  const allowedActions = event.allowed_actions || [];
+  const actionsHtml = allowedActions.map(a => {
+    const cfg = LIFECYCLE_ACTIONS[a];
+    if (!cfg) return '';
+    return `<button class="lifecycle-btn ${cfg.cls}" data-action="${a}" onclick="executeLifecycleAction('${a}')">${cfg.label}</button>`;
+  }).join('');
+
+  const isResolved = event.status === 'resolved';
+
+  c.innerHTML = `
+    <div class="detail-section">
+      <h3>临床信息</h3>
+      <div class="detail-grid">
+        <div class="label">风险类型</div><div class="value">${event.event_type}</div>
+        <div class="label">严重程度</div><div class="value"><span class="badge ${event.severity}">${cn(SEVERITY_CN, event.severity)}</span></div>
+        <div class="label">当前状态</div><div class="value"><span class="badge ${event.status}">${cn(STATUS_CN, event.status)}</span></div>
+        <div class="label">优先级</div><div class="value">${cn(PRIORITY_CN, event.priority)}</div>
+        <div class="label">风险分数</div><div class="value">${event.risk_score}</div>
+        <div class="label">置信度</div><div class="value">${event.confidence != null ? event.confidence : '—'}</div>
+        <div class="label">创建时间</div><div class="value">${fmtTime(event.created_at)}</div>
+        <div class="label">更新时间</div><div class="value">${fmtTime(event.updated_at)}</div>
+        <div class="label">最后评估</div><div class="value">${fmtTime(event.last_evaluated_at)}</div>
+        <div class="label">复查时间</div><div class="value">${event.next_review_at ? fmtTime(event.next_review_at) : '—'}</div>
+      </div>
+    </div>
+    ${event.evidence.length ? `
+    <div class="detail-section">
+      <h3>临床证据 (${event.evidence.length})</h3>
+      <table class="evidence-table">
+        <tr><th>临床指标</th><th>数值</th><th>单位</th><th>数据质量</th></tr>
+        ${event.evidence.map(ev => `<tr>
+          <td>${cn(EVIDENCE_CODE_CN, ev.code, ev.display_name)}</td>
+          <td>${ev.value_number ?? ev.value_text ?? '—'}</td><td>${ev.unit || '—'}</td>
+          <td><span class="badge ${ev.data_quality === 'valid' ? 'info' : 'warning'}">${cn(DATA_QUALITY_CN, ev.data_quality)}</span></td>
+        </tr>`).join('')}
+      </table>
+    </div>` : ''}
+    ${event.missing_data.length ? `
+    <div class="detail-section">
+      <h3>缺失数据 (${event.missing_data.length})</h3>
+      <table class="evidence-table">
+        <tr><th>临床指标</th><th>分类</th><th>原因</th></tr>
+        ${event.missing_data.map(md => `<tr><td>${cn(EVIDENCE_CODE_CN, md.code, md.display_name)}</td><td>${md.category}</td><td>${md.reason || '—'}</td></tr>`).join('')}
+      </table>
+    </div>` : ''}
+    <div class="detail-section">
+      <h3>处置操作</h3>
+      ${isResolved ? '<div class="resolved-banner">该事件已解除</div>' : `<div class="btn-row" id="lifecycle-actions">${actionsHtml || '<span style="color:var(--text-muted)">当前状态无可执行操作</span>'}</div>`}
+    </div>
+    <div class="detail-section">
+      <h3>生命周期历史</h3>
+      <div class="history-timeline">
+        ${history.entries.length ? history.entries.map(e => `
+          <div class="timeline-entry ${e.record_type.toLowerCase()}">
+            <div class="time">${fmtTime(e.timestamp)}</div>
+            <div class="type">${cn(HISTORY_TYPE_CN, e.record_type, e.record_type)}</div>
+            <div>${e.detail}</div>
+            <div style="color:var(--text-muted)">操作人：${cn(ACTOR_CN, e.actor, e.actor)}</div>
+          </div>`).join('') : '<div class="empty-state">暂无历史记录</div>'}
+      </div>
+    </div>
+    <div class="detail-section">
+      <details class="tech-info">
+        <summary>技术信息（点击展开）</summary>
+        <div class="tech-grid">
+          <div class="label">Event ID</div><div class="value" onclick="copyId('${event.event_id}')" title="点击复制完整 ID">${fmtId(event.event_id)}</div>
+          <div class="label">Finding ID</div><div class="value" onclick="copyId('${event.source_finding_id}')" title="点击复制完整 ID">${fmtId(event.source_finding_id)}</div>
+          <div class="label">Episode Key</div><div class="value" onclick="copyId('${event.episode_key}')" title="点击复制完整 ID">${fmtId(event.episode_key)}</div>
+          <div class="label">Dedup Key</div><div class="value" onclick="copyId('${event.deduplication_key}')" title="点击复制完整 ID">${fmtId(event.deduplication_key)}</div>
+          <div class="label">规则</div><div class="value">${cn(RULE_CN, event.rule_id, event.rule_id)} (v${event.rule_version})</div>
+          <div class="label">版本</div><div class="value">v${event.version}</div>
+        </div>
+      </details>
+    </div>`;
+}
+
+function copyId(id) {
+  navigator.clipboard.writeText(id).then(() => showToast('已复制', 'success')).catch(() => {});
+}
+
+// ====================================================================
+// Lifecycle actions — driven by allowed_actions from backend
+// ====================================================================
+
+async function executeLifecycleAction(actionCode) {
+  if (lifecycleRequestInFlight) return;
+  if (!selectedEvent) return;
+
+  const allowedActions = selectedEvent.allowed_actions || [];
+  if (!allowedActions.includes(actionCode)) {
+    showToast('当前状态不允许执行该操作，请刷新后重试。', 'error');
+    return;
+  }
+
+  const cfg = LIFECYCLE_ACTIONS[actionCode];
+  if (!cfg) { showToast('未知操作', 'error'); return; }
+
+  // For actions that need extra input, show modal
+  if (actionCode === 'record_action' || actionCode === 'acknowledge' || actionCode === 'resolve') {
+    pendingAction = actionCode;
+    openActionModal(actionCode);
+    return;
+  }
+
+  // Direct execute for start_assessment and schedule_review
+  await sendLifecycleCommand(actionCode, {});
+}
+
+function openActionModal(actionCode) {
+  const cfg = LIFECYCLE_ACTIONS[actionCode];
+  if (!cfg) return;
+  document.getElementById('modal-title').textContent = cfg.confirmTitle;
+  let fields = '';
+  if (actionCode === 'record_action') {
+    fields += '<input id="modal-action-type" placeholder="干预类型 (如 medication_change)">';
+    fields += '<textarea id="modal-description" placeholder="干预描述"></textarea>';
+  }
+  if (actionCode === 'acknowledge' || actionCode === 'resolve') {
+    fields += '<textarea id="modal-note" placeholder="备注 (可选)"></textarea>';
+  }
+  document.getElementById('modal-body').innerHTML = fields || '<p style="color:var(--text-muted)">确认执行此操作？</p>';
+  document.getElementById('action-modal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('action-modal').classList.remove('show');
+  pendingAction = null;
+}
+
+async function confirmModalAction() {
+  if (!pendingAction) return;
+  const action = pendingAction;
+  closeModal();
+
+  const extra = {};
+  if (action === 'record_action') {
+    extra.action_type = document.getElementById('modal-action-type')?.value || 'clinical_intervention';
+    extra.description = document.getElementById('modal-description')?.value || 'Intervention recorded';
+  }
+  if (action === 'acknowledge' || action === 'resolve') {
+    extra.note = document.getElementById('modal-note')?.value || '';
+  }
+  await sendLifecycleCommand(action, extra);
+}
+
+async function sendLifecycleCommand(actionCode, extra) {
+  if (!selectedEvent) return;
+  lifecycleRequestInFlight = true;
+  setLifecycleButtonsDisabled(true);
+
+  const cfg = LIFECYCLE_ACTIONS[actionCode];
+  const event = selectedEvent;
+  const body = {
+    organization_id: ORG_ID, actor_id: ACTOR_ID,
+    occurred_at: new Date().toISOString(),
+    expected_version: event.version,
+    correlation_id: 'cmd-' + Date.now(),
+    ...extra,
+  };
+
+  try {
+    await api(`/risk-events/${event.event_id}/${cfg.endpoint}`, { method: 'POST', body: JSON.stringify(body) });
+    showToast('操作成功');
+    await loadEventDetail(event.event_id);
+    await refreshAll();
+  } catch (e) {
+    if (e.code === 'optimistic_lock_conflict' || e.code === 'version_conflict') {
+      await loadEventDetail(event.event_id);
+    }
+  } finally {
+    lifecycleRequestInFlight = false;
+    setLifecycleButtonsDisabled(false);
+  }
+}
+
+function setLifecycleButtonsDisabled(disabled) {
+  document.querySelectorAll('#lifecycle-actions .lifecycle-btn').forEach(b => { b.disabled = disabled; });
+}
+
+// ====================================================================
+// Patient selection
+// ====================================================================
+
+function selectPatient(patientId, encounterId) {
+  selectedPatient = { patient_id: patientId, encounter_id: encounterId };
+  selectedEvent = null;
+  document.getElementById('event-detail').innerHTML = '<div class="empty-state">选择事件查看详情</div>';
+  loadEvents();
+  renderPatients();
+}
+
+// ====================================================================
+// Stats
+// ====================================================================
+
+function updateStats() {
+  document.getElementById('stat-patients').textContent = currentPatients.length;
+  const open = currentEvents.filter(e => !['resolved', 'dismissed_false_positive', 'cancelled_data_error'].includes(e.status));
+  document.getElementById('stat-open-events').textContent = open.length;
+  document.getElementById('stat-high-events').textContent = open.filter(e => ['high', 'critical'].includes(e.severity)).length;
+  document.getElementById('stat-pending-events').textContent = open.filter(e => e.status === 'open').length;
+}
+
+// ====================================================================
+// Init
+// ====================================================================
+
+document.addEventListener('DOMContentLoaded', function() {
+  document.getElementById('load-all-demo-button').addEventListener('click', loadAllDemo);
+  document.getElementById('modal-cancel-button').addEventListener('click', closeModal);
+  document.getElementById('modal-confirm-button').addEventListener('click', confirmModalAction);
+  loadScenarios();
+  refreshAll();
+});
+</script>
+</body>
+</html>

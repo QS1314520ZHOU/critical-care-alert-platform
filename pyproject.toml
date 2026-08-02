@@ -9,6 +9,8 @@ description = "全院危重症早期预警与处置平台 — 领域核心"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.0,<3.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
 ]
 
 [project.optional-dependencies]
@@ -17,6 +19,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "ruff>=0.5",
     "pyright>=1.1.370",
+    "httpx>=0.28",
 ]
 
 [tool.hatch.build.targets.wheel]
