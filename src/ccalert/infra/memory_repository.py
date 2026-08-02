@@ -8,8 +8,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ..application.lifecycle_service import OptimisticLockError
+from ..domain.clinical_task import ClinicalTask
 from ..domain.delivery import DeliveryRecord
-from ..domain.enums import RiskEventStatus
+from ..domain.enums import NotificationStatus, RiskEventStatus, TaskStatus
 from ..domain.event_generation.receipt import EventGenerationReceipt
 from ..domain.event_history import (
     EventAcknowledgement,
@@ -18,7 +19,8 @@ from ..domain.event_history import (
     EventReopened,
     EventReview,
 )
-from ..domain.repository import DuplicateReceiptError
+from ..domain.notification import InAppNotification
+from ..domain.repository import DuplicateNotificationError, DuplicateReceiptError
 from ..domain.risk_event import RiskEvent
 
 # 终态集合，用于过滤活跃事件
@@ -377,3 +379,408 @@ class MemoryLifecycleUnitOfWork:
 def _deep_copy_event(event: RiskEvent) -> RiskEvent:
     """深拷贝 RiskEvent。"""
     return event.model_copy(deep=True)
+
+
+def _deep_copy_task(task: ClinicalTask) -> ClinicalTask:
+    """深拷贝 ClinicalTask。"""
+    return task.model_copy(deep=True)
+
+
+def _deep_copy_notification(notification: InAppNotification) -> InAppNotification:
+    """深拷贝 InAppNotification。"""
+    return notification.model_copy(deep=True)
+
+
+# ---------------------------------------------------------------------------
+# 任务终态集合
+# ---------------------------------------------------------------------------
+
+_TASK_TERMINAL = frozenset({TaskStatus.COMPLETED, TaskStatus.CANCELLED})
+
+
+# ---------------------------------------------------------------------------
+# MemoryClinicalTaskRepository
+# ---------------------------------------------------------------------------
+
+
+class MemoryClinicalTaskRepository:
+    """内存临床任务仓库。"""
+
+    def __init__(self) -> None:
+        self._store: dict[str, ClinicalTask] = {}
+
+    async def save(self, task: ClinicalTask) -> str:
+        """保存任务。如果 task_key 已存在，返回已有 task_id（幂等）。"""
+        # 幂等检查：task_key 唯一
+        for existing in self._store.values():
+            if existing.task_key == task.task_key and existing.task_id != task.task_id:
+                return existing.task_id
+
+        self._store[task.task_id] = _deep_copy_task(task)
+        return task.task_id
+
+    async def find_by_id(self, task_id: str) -> ClinicalTask | None:
+        task = self._store.get(task_id)
+        return _deep_copy_task(task) if task else None
+
+    async def find_by_task_key(self, task_key: str) -> ClinicalTask | None:
+        for task in self._store.values():
+            if task.task_key == task_key:
+                return _deep_copy_task(task)
+        return None
+
+    async def find_open_by_event(
+        self,
+        organization_id: str,
+        event_id: str,
+    ) -> list[ClinicalTask]:
+        return [
+            _deep_copy_task(t)
+            for t in self._store.values()
+            if t.organization_id == organization_id and t.event_id == event_id and t.is_open
+        ]
+
+    async def find_by_assignee(
+        self,
+        organization_id: str,
+        assigned_actor_id: str,
+        status: TaskStatus | None = None,
+    ) -> list[ClinicalTask]:
+        results = [
+            t
+            for t in self._store.values()
+            if t.organization_id == organization_id and t.assigned_actor_id == assigned_actor_id
+        ]
+        if status is not None:
+            results = [t for t in results if t.status == status]
+        return [_deep_copy_task(t) for t in results]
+
+    async def list_tasks(
+        self,
+        organization_id: str,
+        facility_id: str | None = None,
+        assigned_actor_id: str | None = None,
+        assigned_role: str | None = None,
+        status: TaskStatus | None = None,
+        task_type: str | None = None,
+        event_id: str | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> list[ClinicalTask]:
+        results = [t for t in self._store.values() if not organization_id or t.organization_id == organization_id]
+        if facility_id is not None:
+            results = [t for t in results if t.facility_id == facility_id]
+        if assigned_actor_id is not None:
+            results = [t for t in results if t.assigned_actor_id == assigned_actor_id]
+        if assigned_role is not None:
+            results = [t for t in results if t.assigned_role == assigned_role]
+        if status is not None:
+            results = [t for t in results if t.status == status]
+        if task_type is not None:
+            results = [t for t in results if t.task_type.value == task_type]
+        if event_id is not None:
+            results = [t for t in results if t.event_id == event_id]
+
+        # Sort by created_at desc, then task_id for determinism
+        results.sort(key=lambda t: (t.created_at, t.task_id), reverse=True)
+
+        # Cursor pagination
+        if cursor:
+            found = False
+            filtered: list[ClinicalTask] = []
+            for t in results:
+                if found:
+                    filtered.append(t)
+                elif t.task_id == cursor:
+                    found = True
+            results = filtered
+
+        return [_deep_copy_task(t) for t in results[:limit]]
+
+    async def count_by_status(
+        self,
+        organization_id: str,
+        assigned_actor_id: str | None = None,
+    ) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for t in self._store.values():
+            if t.organization_id != organization_id:
+                continue
+            if assigned_actor_id and t.assigned_actor_id != assigned_actor_id:
+                continue
+            key = t.status.value
+            counts[key] = counts.get(key, 0) + 1
+        return counts
+
+    def snapshot(self) -> dict[str, ClinicalTask]:
+        return {k: _deep_copy_task(v) for k, v in self._store.items()}
+
+    def restore(self, snapshot: dict[str, ClinicalTask]) -> None:
+        self._store = {k: _deep_copy_task(v) for k, v in snapshot.items()}
+
+
+# ---------------------------------------------------------------------------
+# MemoryInAppNotificationRepository
+# ---------------------------------------------------------------------------
+
+
+class MemoryInAppNotificationRepository:
+    """内存站内通知仓库。"""
+
+    def __init__(self) -> None:
+        self._store: dict[str, InAppNotification] = {}
+
+    async def save(self, notification: InAppNotification) -> str:
+        """保存通知。如果 deduplication_key 已存在且不是同一通知，抛出异常。"""
+        # 幂等检查：允许更新同一 notification_id
+        for existing in self._store.values():
+            same_key = existing.deduplication_key == notification.deduplication_key
+            same_id = existing.notification_id == notification.notification_id
+            if same_key and not same_id:
+                raise DuplicateNotificationError(notification.deduplication_key)
+
+        self._store[notification.notification_id] = _deep_copy_notification(notification)
+        return notification.notification_id
+
+    async def find_by_id(self, notification_id: str) -> InAppNotification | None:
+        n = self._store.get(notification_id)
+        return _deep_copy_notification(n) if n else None
+
+    async def find_by_dedup_key(self, deduplication_key: str) -> InAppNotification | None:
+        for n in self._store.values():
+            if n.deduplication_key == deduplication_key:
+                return _deep_copy_notification(n)
+        return None
+
+    async def list_by_recipient(
+        self,
+        organization_id: str,
+        recipient_actor_id: str,
+        status: NotificationStatus | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> list[InAppNotification]:
+        results = [
+            n
+            for n in self._store.values()
+            if n.organization_id == organization_id and n.recipient_actor_id == recipient_actor_id
+        ]
+        if status is not None:
+            results = [n for n in results if n.status == status]
+
+        # Sort by created_at desc
+        results.sort(key=lambda n: (n.created_at, n.notification_id), reverse=True)
+
+        # Cursor pagination
+        if cursor:
+            found = False
+            filtered: list[InAppNotification] = []
+            for n in results:
+                if found:
+                    filtered.append(n)
+                elif n.notification_id == cursor:
+                    found = True
+            results = filtered
+
+        return [_deep_copy_notification(n) for n in results[:limit]]
+
+    async def count_unread(
+        self,
+        organization_id: str,
+        recipient_actor_id: str,
+    ) -> int:
+        return sum(
+            1
+            for n in self._store.values()
+            if n.organization_id == organization_id
+            and n.recipient_actor_id == recipient_actor_id
+            and n.status == NotificationStatus.UNREAD
+        )
+
+    def snapshot(self) -> dict[str, InAppNotification]:
+        return {k: _deep_copy_notification(v) for k, v in self._store.items()}
+
+    def restore(self, snapshot: dict[str, InAppNotification]) -> None:
+        self._store = {k: _deep_copy_notification(v) for k, v in snapshot.items()}
+
+
+# ---------------------------------------------------------------------------
+# 组合 UoW：覆盖事件、历史、命令、回执、任务、通知
+# ---------------------------------------------------------------------------
+
+
+class MemoryTaskUnitOfWork:
+    """内存任务工作单元，覆盖任务和通知仓库。
+
+    与 MemoryLifecycleUnitOfWork 共享同一个 asyncio.Lock，
+    确保生命周期操作和任务操作之间的事务一致性。
+    """
+
+    def __init__(
+        self,
+        tasks: MemoryClinicalTaskRepository,
+        notifications: MemoryInAppNotificationRepository,
+        lock: asyncio.Lock | None = None,
+    ) -> None:
+        self.tasks = tasks
+        self.notifications = notifications
+        self._lock = lock or asyncio.Lock()
+        self._tasks_snap: dict[str, ClinicalTask] | None = None
+        self._notifications_snap: dict[str, InAppNotification] | None = None
+        self._committed = False
+        self._entered = False
+
+    async def commit(self) -> None:
+        if self._committed:
+            raise RuntimeError("UnitOfWork 已提交，不能重复 commit")
+        self._committed = True
+        self._tasks_snap = None
+        self._notifications_snap = None
+
+    async def rollback(self) -> None:
+        if self._tasks_snap is not None:
+            self.tasks.restore(self._tasks_snap)
+        if self._notifications_snap is not None:
+            self.notifications.restore(self._notifications_snap)
+
+    async def __aenter__(self) -> MemoryTaskUnitOfWork:
+        if self._entered:
+            raise RuntimeError("UnitOfWork 不能重复进入")
+        self._entered = True
+        await self._lock.acquire()
+        self._tasks_snap = self.tasks.snapshot()
+        self._notifications_snap = self.notifications.snapshot()
+        self._committed = False
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: Any,
+    ) -> None:
+        try:
+            if exc_type is not None and not self._committed:
+                await self.rollback()
+        finally:
+            self._lock.release()
+
+
+class MemoryFullUnitOfWork:
+    """内存完整工作单元，同时覆盖事件生命周期和任务/通知。
+
+    确保事件更新、任务完成/创建、通知创建在同一事务中。
+    """
+
+    def __init__(
+        self,
+        events: MemoryRiskEventRepository,
+        history: MemoryEventHistoryRepository,
+        commands: MemoryCommandLogRepository,
+        receipts: MemoryEventGenerationReceiptRepository,
+        tasks: MemoryClinicalTaskRepository,
+        notifications: MemoryInAppNotificationRepository,
+        lock: asyncio.Lock | None = None,
+    ) -> None:
+        self.events = events
+        self.history = history
+        self.commands = commands
+        self.receipts = receipts
+        self.tasks = tasks
+        self.notifications = notifications
+        self._lock = lock or asyncio.Lock()
+        self._events_snap: dict[str, RiskEvent] | None = None
+        self._history_snap: dict[str, Any] | None = None
+        self._commands_snap: dict[str, CommandRecord] | None = None
+        self._receipts_snap: dict[tuple[str, str], EventGenerationReceipt] | None = None
+        self._tasks_snap: dict[str, ClinicalTask] | None = None
+        self._notifications_snap: dict[str, InAppNotification] | None = None
+        self._committed = False
+        self._entered = False
+
+    async def commit(self) -> None:
+        if self._committed:
+            raise RuntimeError("UnitOfWork 已提交，不能重复 commit")
+        self._committed = True
+        self._events_snap = None
+        self._history_snap = None
+        self._commands_snap = None
+        self._receipts_snap = None
+        self._tasks_snap = None
+        self._notifications_snap = None
+
+    async def rollback(self) -> None:
+        if self._events_snap is not None:
+            self.events.restore(self._events_snap)
+        if self._history_snap is not None:
+            self.history.restore(self._history_snap)
+        if self._commands_snap is not None:
+            self.commands.restore(self._commands_snap)
+        if self._receipts_snap is not None:
+            self.receipts.restore(self._receipts_snap)
+        if self._tasks_snap is not None:
+            self.tasks.restore(self._tasks_snap)
+        if self._notifications_snap is not None:
+            self.notifications.restore(self._notifications_snap)
+
+    async def __aenter__(self) -> MemoryFullUnitOfWork:
+        if self._entered:
+            raise RuntimeError("UnitOfWork 不能重复进入")
+        self._entered = True
+        await self._lock.acquire()
+        self._events_snap = self.events.snapshot()
+        self._history_snap = self.history.snapshot()
+        self._commands_snap = self.commands.snapshot()
+        self._receipts_snap = self.receipts.snapshot()
+        self._tasks_snap = self.tasks.snapshot()
+        self._notifications_snap = self.notifications.snapshot()
+        self._committed = False
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: Any,
+    ) -> None:
+        try:
+            if exc_type is not None and not self._committed:
+                await self.rollback()
+        finally:
+            self._lock.release()
+
+
+class MemoryFullUnitOfWorkFactory:
+    """工厂：创建 MemoryFullUnitOfWork 实例。
+
+    所有实例共享相同的底层仓库和锁，
+    确保数据在同一进程内跨请求持久化。
+    """
+
+    def __init__(
+        self,
+        events: MemoryRiskEventRepository,
+        history: MemoryEventHistoryRepository,
+        commands: MemoryCommandLogRepository,
+        receipts: MemoryEventGenerationReceiptRepository,
+        tasks: MemoryClinicalTaskRepository,
+        notifications: MemoryInAppNotificationRepository,
+    ) -> None:
+        self._events = events
+        self._history = history
+        self._commands = commands
+        self._receipts = receipts
+        self._tasks = tasks
+        self._notifications = notifications
+        self._lock = asyncio.Lock()
+
+    def __call__(self) -> MemoryFullUnitOfWork:
+        return MemoryFullUnitOfWork(
+            events=self._events,
+            history=self._history,
+            commands=self._commands,
+            receipts=self._receipts,
+            tasks=self._tasks,
+            notifications=self._notifications,
+            lock=self._lock,
+        )

@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .deps import AppState
 from .router import router
+from .task_router import router as task_router
 
 
 def create_app() -> FastAPI:
@@ -33,20 +34,24 @@ def create_app() -> FastAPI:
     state.initialize()
     app.state.app_state = state
 
-    # Include API router
+    # Include API routers
     app.include_router(router)
+    app.include_router(task_router)
 
     # Serve static files
     static_dir = Path(__file__).parent.parent / "web" / "static"
     if static_dir.exists():
         app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
-    # Serve workbench page
+    # Serve workbench page (no-cache for development)
     @app.get("/workbench", response_class=HTMLResponse)
     async def workbench() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         html_file = Path(__file__).parent.parent / "web" / "workbench.html"
         if html_file.exists():
-            return HTMLResponse(content=html_file.read_text(encoding="utf-8"))
+            return HTMLResponse(
+                content=html_file.read_text(encoding="utf-8"),
+                headers={"Cache-Control": "no-store"},
+            )
         return HTMLResponse(content="<h1>Workbench page not found</h1>", status_code=404)
 
     # Serve root redirect

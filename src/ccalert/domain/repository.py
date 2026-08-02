@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
+from .clinical_task import ClinicalTask
 from .delivery import DeliveryRecord
+from .enums import NotificationStatus, TaskStatus
 from .event_generation.receipt import EventGenerationReceipt
 from .event_history import (
     EventAcknowledgement,
@@ -16,6 +18,7 @@ from .event_history import (
     EventReopened,
     EventReview,
 )
+from .notification import InAppNotification
 from .patient_context import PatientContext
 from .risk_event import RiskEvent
 
@@ -166,3 +169,124 @@ class CommandLogRepository(Protocol):
     ) -> bool:
         """检查 command_id 的请求指纹是否匹配。匹配返回 True，冲突返回 False。"""
         ...
+
+
+# ---------------------------------------------------------------------------
+# ClinicalTask Repository
+# ---------------------------------------------------------------------------
+
+
+@runtime_checkable
+class ClinicalTaskRepository(Protocol):
+    """临床任务持久化。"""
+
+    async def save(self, task: ClinicalTask) -> str:
+        """保存任务。返回 task_id。
+
+        如果 task_key 已存在，返回已有 task_id（幂等）。
+        """
+        ...
+
+    async def find_by_id(self, task_id: str) -> ClinicalTask | None: ...
+
+    async def find_by_task_key(self, task_key: str) -> ClinicalTask | None:
+        """通过幂等键查找任务。"""
+        ...
+
+    async def find_open_by_event(
+        self,
+        organization_id: str,
+        event_id: str,
+    ) -> list[ClinicalTask]:
+        """查找事件的所有开放任务。"""
+        ...
+
+    async def find_by_assignee(
+        self,
+        organization_id: str,
+        assigned_actor_id: str,
+        status: TaskStatus | None = None,
+    ) -> list[ClinicalTask]:
+        """查找指派给某人的任务。"""
+        ...
+
+    async def list_tasks(
+        self,
+        organization_id: str,
+        facility_id: str | None = None,
+        assigned_actor_id: str | None = None,
+        assigned_role: str | None = None,
+        status: TaskStatus | None = None,
+        task_type: str | None = None,
+        event_id: str | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> list[ClinicalTask]:
+        """列出任务，支持筛选。"""
+        ...
+
+    async def count_by_status(
+        self,
+        organization_id: str,
+        assigned_actor_id: str | None = None,
+    ) -> dict[str, int]:
+        """按状态统计任务数量。"""
+        ...
+
+    def snapshot(self) -> dict[str, ClinicalTask]: ...
+
+    def restore(self, snapshot: dict[str, ClinicalTask]) -> None: ...
+
+
+# ---------------------------------------------------------------------------
+# InAppNotification Repository
+# ---------------------------------------------------------------------------
+
+
+class DuplicateNotificationError(Exception):
+    """同一 deduplication_key 重复保存。"""
+
+    def __init__(self, deduplication_key: str) -> None:
+        self.deduplication_key = deduplication_key
+        super().__init__(f"notification already exists: dedup_key={deduplication_key}")
+
+
+@runtime_checkable
+class InAppNotificationRepository(Protocol):
+    """站内通知持久化。"""
+
+    async def save(self, notification: InAppNotification) -> str:
+        """保存通知。返回 notification_id。
+
+        如果 deduplication_key 已存在，抛出 DuplicateNotificationError。
+        """
+        ...
+
+    async def find_by_id(self, notification_id: str) -> InAppNotification | None: ...
+
+    async def find_by_dedup_key(self, deduplication_key: str) -> InAppNotification | None:
+        """通过去重键查找通知。"""
+        ...
+
+    async def list_by_recipient(
+        self,
+        organization_id: str,
+        recipient_actor_id: str,
+        status: NotificationStatus | None = None,
+        limit: int = 50,
+        cursor: str | None = None,
+    ) -> list[InAppNotification]:
+        """列出接收人的通知。"""
+        ...
+
+    async def count_unread(
+        self,
+        organization_id: str,
+        recipient_actor_id: str,
+    ) -> int:
+        """统计未读通知数量。"""
+        ...
+
+    def snapshot(self) -> dict[str, InAppNotification]: ...
+
+    def restore(self, snapshot: dict[str, InAppNotification]) -> None: ...

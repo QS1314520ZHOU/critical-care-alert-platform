@@ -433,22 +433,57 @@ async def get_event_history(
 
 
 # ---------------------------------------------------------------------------
-# Lifecycle Commands
+# Lifecycle Commands (via ClinicalWorkflowService)
 # ---------------------------------------------------------------------------
 
 
-async def _validate_event_scope(
+async def _execute_workflow(
     state: AppState,
+    action: str,
     event_id: str,
+    *,
+    actor: str,
     organization_id: str,
-) -> tuple[RiskEvent, int] | JSONResponse:
-    """Validate event exists and belongs to the organization."""
-    event = await state.event_repo.find_by_id(event_id)
-    if event is None:
-        return _error_response(404, "not_found", "Event not found")
-    if event.organization_id != organization_id:
-        return _error_response(404, "not_found", "Event not found")
-    return event, event.version
+    expected_version: int,
+    note: str = "",
+    action_type: str = "",
+    description: str = "",
+    command_id: str | None = None,
+) -> RiskEventDTO | JSONResponse:
+    """Execute a lifecycle action via ClinicalWorkflowService."""
+    try:
+        assert state.workflow_service is not None
+        result = await state.workflow_service.execute_lifecycle_action(
+            action=action,
+            event_id=event_id,
+            actor=actor,
+            organization_id=organization_id,
+            expected_version=expected_version,
+            note=note,
+            action_type=action_type,
+            description=description,
+            command_id=command_id,
+        )
+    except OptimisticLockError:
+        return _error_response(
+            409,
+            "version_conflict",
+            "该事件已被其他用户更新，页面将重新加载最新状态。",
+            code="optimistic_lock_conflict",
+        )
+    except InvalidTransitionError as e:
+        return _error_response(
+            409,
+            "invalid_transition",
+            f"当前状态不允许执行该操作: {e.current.value} → {e.target.value}",
+            code="invalid_lifecycle_transition",
+            current_status=e.current.value,
+            requested_action=e.target.value,
+        )
+    except ValueError as e:
+        return _error_response(422, "invalid_input", str(e))
+
+    return _event_to_dto(result.event)
 
 
 @router.post("/risk-events/{event_id}/acknowledge", response_model=RiskEventDTO)
@@ -458,41 +493,16 @@ async def acknowledge_event(
     request: Request,
 ) -> RiskEventDTO | JSONResponse:
     """Acknowledge a risk event."""
-    state = _get_state(request)
-
-    validation = await _validate_event_scope(state, event_id, body.organization_id)
-    if isinstance(validation, JSONResponse):
-        return validation
-
-    try:
-        assert state.lifecycle_service is not None
-        event = await state.lifecycle_service.acknowledge(
-            event_id=event_id,
-            actor=body.actor_id,
-            note=body.note,
-            expected_version=body.expected_version,
-            command_id=body.correlation_id or None,
-        )
-    except OptimisticLockError:
-        return _error_response(
-            409,
-            "version_conflict",
-            "该事件已被其他用户更新，页面将重新加载最新状态。",
-            code="optimistic_lock_conflict",
-        )
-    except InvalidTransitionError as e:
-        return _error_response(
-            409,
-            "invalid_transition",
-            f"当前状态不允许执行该操作: {e.current.value} → {e.target.value}",
-            code="invalid_lifecycle_transition",
-            current_status=e.current.value,
-            requested_action=e.target.value,
-        )
-    except ValueError as e:
-        return _error_response(422, "invalid_input", str(e))
-
-    return _event_to_dto(event)
+    return await _execute_workflow(
+        _get_state(request),
+        "acknowledge",
+        event_id,
+        actor=body.actor_id,
+        organization_id=body.organization_id,
+        expected_version=body.expected_version,
+        note=body.note,
+        command_id=body.correlation_id or None,
+    )
 
 
 @router.post("/risk-events/{event_id}/start-assessment", response_model=RiskEventDTO)
@@ -502,40 +512,15 @@ async def start_assessment(
     request: Request,
 ) -> RiskEventDTO | JSONResponse:
     """Start assessment of a risk event."""
-    state = _get_state(request)
-
-    validation = await _validate_event_scope(state, event_id, body.organization_id)
-    if isinstance(validation, JSONResponse):
-        return validation
-
-    try:
-        assert state.lifecycle_service is not None
-        event = await state.lifecycle_service.start_assessment(
-            event_id=event_id,
-            actor=body.actor_id,
-            expected_version=body.expected_version,
-            command_id=body.correlation_id or None,
-        )
-    except OptimisticLockError:
-        return _error_response(
-            409,
-            "version_conflict",
-            "该事件已被其他用户更新，页面将重新加载最新状态。",
-            code="optimistic_lock_conflict",
-        )
-    except InvalidTransitionError as e:
-        return _error_response(
-            409,
-            "invalid_transition",
-            f"当前状态不允许执行该操作: {e.current.value} → {e.target.value}",
-            code="invalid_lifecycle_transition",
-            current_status=e.current.value,
-            requested_action=e.target.value,
-        )
-    except ValueError as e:
-        return _error_response(422, "invalid_input", str(e))
-
-    return _event_to_dto(event)
+    return await _execute_workflow(
+        _get_state(request),
+        "start_assessment",
+        event_id,
+        actor=body.actor_id,
+        organization_id=body.organization_id,
+        expected_version=body.expected_version,
+        command_id=body.correlation_id or None,
+    )
 
 
 @router.post("/risk-events/{event_id}/actions", response_model=RiskEventDTO)
@@ -545,42 +530,17 @@ async def record_action(
     request: Request,
 ) -> RiskEventDTO | JSONResponse:
     """Record an intervention action on a risk event."""
-    state = _get_state(request)
-
-    validation = await _validate_event_scope(state, event_id, body.organization_id)
-    if isinstance(validation, JSONResponse):
-        return validation
-
-    try:
-        assert state.lifecycle_service is not None
-        event = await state.lifecycle_service.record_action(
-            event_id=event_id,
-            actor=body.actor_id,
-            action_type=body.action_type,
-            description=body.description,
-            expected_version=body.expected_version,
-            command_id=body.correlation_id or None,
-        )
-    except OptimisticLockError:
-        return _error_response(
-            409,
-            "version_conflict",
-            "该事件已被其他用户更新，页面将重新加载最新状态。",
-            code="optimistic_lock_conflict",
-        )
-    except InvalidTransitionError as e:
-        return _error_response(
-            409,
-            "invalid_transition",
-            f"当前状态不允许执行该操作: {e.current.value} → {e.target.value}",
-            code="invalid_lifecycle_transition",
-            current_status=e.current.value,
-            requested_action=e.target.value,
-        )
-    except ValueError as e:
-        return _error_response(422, "invalid_input", str(e))
-
-    return _event_to_dto(event)
+    return await _execute_workflow(
+        _get_state(request),
+        "record_action",
+        event_id,
+        actor=body.actor_id,
+        organization_id=body.organization_id,
+        expected_version=body.expected_version,
+        action_type=body.action_type,
+        description=body.description,
+        command_id=body.correlation_id or None,
+    )
 
 
 @router.post("/risk-events/{event_id}/schedule-review", response_model=RiskEventDTO)
@@ -590,40 +550,15 @@ async def schedule_review(
     request: Request,
 ) -> RiskEventDTO | JSONResponse:
     """Schedule a review for a risk event."""
-    state = _get_state(request)
-
-    validation = await _validate_event_scope(state, event_id, body.organization_id)
-    if isinstance(validation, JSONResponse):
-        return validation
-
-    try:
-        assert state.lifecycle_service is not None
-        event = await state.lifecycle_service.schedule_review(
-            event_id=event_id,
-            actor=body.actor_id,
-            expected_version=body.expected_version,
-            command_id=body.correlation_id or None,
-        )
-    except OptimisticLockError:
-        return _error_response(
-            409,
-            "version_conflict",
-            "该事件已被其他用户更新，页面将重新加载最新状态。",
-            code="optimistic_lock_conflict",
-        )
-    except InvalidTransitionError as e:
-        return _error_response(
-            409,
-            "invalid_transition",
-            f"当前状态不允许执行该操作: {e.current.value} → {e.target.value}",
-            code="invalid_lifecycle_transition",
-            current_status=e.current.value,
-            requested_action=e.target.value,
-        )
-    except ValueError as e:
-        return _error_response(422, "invalid_input", str(e))
-
-    return _event_to_dto(event)
+    return await _execute_workflow(
+        _get_state(request),
+        "schedule_review",
+        event_id,
+        actor=body.actor_id,
+        organization_id=body.organization_id,
+        expected_version=body.expected_version,
+        command_id=body.correlation_id or None,
+    )
 
 
 @router.post("/risk-events/{event_id}/resolve", response_model=RiskEventDTO)
@@ -633,38 +568,13 @@ async def resolve_event(
     request: Request,
 ) -> RiskEventDTO | JSONResponse:
     """Resolve a risk event."""
-    state = _get_state(request)
-
-    validation = await _validate_event_scope(state, event_id, body.organization_id)
-    if isinstance(validation, JSONResponse):
-        return validation
-
-    try:
-        assert state.lifecycle_service is not None
-        event = await state.lifecycle_service.resolve(
-            event_id=event_id,
-            actor=body.actor_id,
-            note=body.note,
-            expected_version=body.expected_version,
-            command_id=body.correlation_id or None,
-        )
-    except OptimisticLockError:
-        return _error_response(
-            409,
-            "version_conflict",
-            "该事件已被其他用户更新，页面将重新加载最新状态。",
-            code="optimistic_lock_conflict",
-        )
-    except InvalidTransitionError as e:
-        return _error_response(
-            409,
-            "invalid_transition",
-            f"当前状态不允许执行该操作: {e.current.value} → {e.target.value}",
-            code="invalid_lifecycle_transition",
-            current_status=e.current.value,
-            requested_action=e.target.value,
-        )
-    except ValueError as e:
-        return _error_response(422, "invalid_input", str(e))
-
-    return _event_to_dto(event)
+    return await _execute_workflow(
+        _get_state(request),
+        "resolve",
+        event_id,
+        actor=body.actor_id,
+        organization_id=body.organization_id,
+        expected_version=body.expected_version,
+        note=body.note,
+        command_id=body.correlation_id or None,
+    )

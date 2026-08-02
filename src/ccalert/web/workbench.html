@@ -110,6 +110,64 @@ details.tech-info summary:hover { color: var(--primary); }
 .tech-grid .value { font-family: var(--mono); font-size: 10px; word-break: break-all; cursor: pointer; }
 .tech-grid .value:hover { color: var(--primary); }
 .resolved-banner { background: var(--success-light); border: 1px solid var(--success); border-radius: 6px; padding: 12px 16px; text-align: center; color: var(--success); font-weight: 600; }
+/* Notification bell */
+.notification-bell { position: relative; cursor: pointer; font-size: 20px; padding: 4px 8px; border-radius: 6px; }
+.notification-bell:hover { background: var(--primary-light); }
+.bell-badge { position: absolute; top: -2px; right: -2px; background: var(--danger); color: white; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 10px; min-width: 16px; text-align: center; }
+/* Notification dropdown */
+.notification-dropdown { position: fixed; top: 50px; right: 24px; width: 360px; max-height: 400px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); z-index: 200; overflow: hidden; }
+.notification-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.notification-list { max-height: 340px; overflow-y: auto; }
+.notification-item { padding: 10px 16px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+.notification-item:hover { background: var(--primary-light); }
+.notification-item.unread { background: #fffbe6; border-left: 3px solid var(--warning); }
+.notification-item .notif-title { font-weight: 600; margin-bottom: 2px; }
+.notification-item .notif-time { font-size: 11px; color: var(--text-muted); }
+/* Clock display */
+.clock-display { font-size: 13px; color: var(--text-muted); padding: 4px 8px; background: var(--bg); border-radius: 6px; font-family: var(--mono); }
+/* Clock controls */
+.clock-controls { min-width: 200px; }
+.clock-buttons { display: flex; gap: 4px; margin-top: 4px; }
+.clock-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 12px; }
+.clock-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+/* Current user card */
+.user-card { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: var(--primary-light); border-radius: 6px; font-size: 12px; }
+.user-card .user-name { font-weight: 700; font-size: 13px; color: var(--primary); }
+.user-card .user-detail { color: var(--text-muted); }
+.user-card .user-roles { display: flex; gap: 4px; flex-wrap: wrap; }
+.user-card .role-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; background: var(--primary); color: white; }
+.user-card .mode-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; background: var(--warning); color: white; }
+/* Task stats row */
+.task-stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 8px 24px; background: var(--bg); }
+.task-stat { background: var(--card); border-radius: var(--radius); padding: 10px 12px; box-shadow: var(--shadow); text-align: center; cursor: pointer; transition: border-color 0.2s; border: 2px solid transparent; }
+.task-stat:hover { border-color: var(--primary); }
+.task-stat .label { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+.task-stat .value { font-size: 22px; font-weight: 700; }
+.task-stat .value.danger { color: var(--danger); }
+.task-stat .value.warning { color: var(--warning); }
+.task-stat .value.info { color: var(--info); }
+.task-stat .value.success { color: var(--success); }
+/* Task section */
+.task-section { background: var(--card); border-top: 2px solid var(--primary); padding: 0; }
+.task-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.task-header h3 { margin: 0; font-size: 14px; }
+.close-btn { background: none; border: none; cursor: pointer; font-size: 16px; color: var(--text-muted); }
+.task-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+.task-tab { padding: 8px 16px; border: none; background: none; cursor: pointer; font-size: 13px; color: var(--text-muted); border-bottom: 2px solid transparent; }
+.task-tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.task-tab:hover { background: var(--primary-light); }
+.task-list { max-height: 300px; overflow-y: auto; padding: 8px; }
+.task-item { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; cursor: pointer; }
+.task-item:hover { border-color: var(--primary); background: var(--primary-light); }
+.task-item .task-title { font-weight: 600; font-size: 13px; }
+.task-item .task-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.task-item.overdue { border-left: 3px solid var(--danger); }
+.task-item.due-soon { border-left: 3px solid var(--warning); }
+.task-item.escalated { border-left: 3px solid #8b0000; }
+/* Task action buttons */
+.task-action-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 11px; margin: 2px; }
+.task-action-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.task-action-btn.primary { background: var(--primary); color: white; border-color: var(--primary); }
 </style>
 </head>
 <body>
@@ -123,8 +181,33 @@ details.tech-info summary:hover { color: var(--primary); }
     <h1>临床风险事件工作台</h1>
     <span class="version">Clinical Risk Event Workbench v0.1.0 · 内存存储 · 非生产环境</span>
   </div>
-  <div>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <div class="user-card" id="user-card">
+      <div>
+        <div class="user-name" id="user-display-name">正在加载用户……</div>
+        <div class="user-detail" id="user-roles-display">--</div>
+      </div>
+      <div>
+        <div class="user-detail" id="user-org-display">--</div>
+        <div class="user-detail" id="user-mode-display"></div>
+      </div>
+    </div>
+    <div class="notification-bell" id="notification-bell" title="站内通知">
+      🔔 <span class="bell-badge" id="bell-badge" style="display:none">0</span>
+    </div>
+    <div class="clock-display" id="clock-display" title="演示时钟">🕐 08:00</div>
     <button type="button" id="load-all-demo-button" title="加载所有演示场景">加载全部演示</button>
+  </div>
+</div>
+
+<!-- Notification dropdown -->
+<div class="notification-dropdown" id="notification-dropdown" style="display:none">
+  <div class="notification-header">
+    <span>站内通知</span>
+    <button onclick="closeNotifications()" style="background:none;border:none;cursor:pointer;">✕</button>
+  </div>
+  <div id="notification-list" class="notification-list">
+    <div class="empty-state">暂无通知</div>
   </div>
 </div>
 
@@ -133,6 +216,14 @@ details.tech-info summary:hover { color: var(--primary); }
   <div class="stat-card"><div class="label">开放风险事件</div><div class="value" id="stat-open-events">0</div></div>
   <div class="stat-card"><div class="label">高危事件</div><div class="value danger" id="stat-high-events">0</div></div>
   <div class="stat-card"><div class="label">待确认事件</div><div class="value warning" id="stat-pending-events">0</div></div>
+</div>
+
+<div class="task-stats-row">
+  <div class="task-stat" onclick="filterTasks('my')"><div class="label">我的待办</div><div class="value info" id="stat-my-tasks">0</div></div>
+  <div class="task-stat" onclick="filterTasks('available')"><div class="label">病区可领取</div><div class="value success" id="stat-available-tasks">0</div></div>
+  <div class="task-stat" onclick="filterTasks('due-soon')"><div class="label">即将超时</div><div class="value warning" id="stat-due-soon">0</div></div>
+  <div class="task-stat" onclick="filterTasks('overdue')"><div class="label">已超时</div><div class="value danger" id="stat-overdue-tasks">0</div></div>
+  <div class="task-stat" onclick="toggleNotifications()"><div class="label">未读通知</div><div class="value warning" id="stat-unread-notif">0</div></div>
 </div>
 
 <div class="main-layout">
@@ -151,9 +242,39 @@ details.tech-info summary:hover { color: var(--primary); }
 </div>
 
 <div class="demo-section">
-  <h3>📋 演示数据 — 选择脱敏时间线执行回放</h3>
-  <div id="scenario-buttons"></div>
-  <div id="replay-result" style="margin-top: 8px; font-size: 12px; max-height: 120px; overflow-y: auto;"></div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
+    <div>
+      <h3>📋 演示数据 — 选择脱敏时间线执行回放</h3>
+      <div id="scenario-buttons"></div>
+      <div id="replay-result" style="margin-top: 8px; font-size: 12px; max-height: 120px; overflow-y: auto;"></div>
+    </div>
+    <div class="clock-controls">
+      <h3>⏱️ 演示时间推进</h3>
+      <div class="clock-buttons">
+        <button class="clock-btn" onclick="advanceClock(5)">+5分钟</button>
+        <button class="clock-btn" onclick="advanceClock(15)">+15分钟</button>
+        <button class="clock-btn" onclick="advanceClock(60)">+1小时</button>
+      </div>
+      <div id="clock-result" style="margin-top:4px;font-size:11px;color:var(--text-muted)"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Task panel -->
+<div class="task-section" id="task-section">
+  <div class="task-header">
+    <h3>📋 临床任务</h3>
+    <div class="task-user-info" id="task-user-info" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
+    <button class="close-btn" onclick="closeTaskSection()">✕</button>
+  </div>
+  <div class="task-tabs">
+    <button class="task-tab active" data-tab="my" onclick="filterTasks('my')">我的待办</button>
+    <button class="task-tab" data-tab="available" onclick="filterTasks('available')">病区待办</button>
+    <button class="task-tab" data-tab="overdue" onclick="filterTasks('overdue')">已超时</button>
+  </div>
+  <div id="task-list" class="task-list">
+    <div class="empty-state">暂无待办任务</div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="action-modal">
@@ -172,10 +293,8 @@ details.tech-info summary:hover { color: var(--primary); }
 // Constants
 // ====================================================================
 
-const ORG_ID = 'org-demo';
-const FAC_ID = 'fac-demo';
-const ACTOR_ID = 'demo-clinician-001';
 const API = '/api/v1';
+// ORG_ID 和 ACTOR_ID 通过 currentActor 获取
 
 const DEMO_SCENARIOS = [
   'gradual-deterioration', 'same-time-revision', 'missing-data',
@@ -322,6 +441,7 @@ let selectedEvent = null;
 let pendingAction = null;
 let loadingAllDemo = false;
 let lifecycleRequestInFlight = false;
+let currentActor = null;  // 从 /session/current 获取
 
 // ====================================================================
 // Toast
@@ -468,12 +588,12 @@ async function loadScenarios() {
 async function refreshAll() { await Promise.all([loadPatients(), loadEvents()]); updateStats(); }
 
 async function loadPatients() {
-  try { const d = await api(`/patients?organization_id=${ORG_ID}&limit=100`); currentPatients = d.patients; renderPatients(); } catch (_e) {}
+  try { const d = await api(`/patients?organization_id=${getOrgId()}&limit=100`); currentPatients = d.patients; renderPatients(); } catch (_e) {}
 }
 
 async function loadEvents() {
   try {
-    let url = `/risk-events?organization_id=${ORG_ID}&limit=100`;
+    let url = `/risk-events?organization_id=${getOrgId()}&limit=100`;
     if (selectedPatient) url += `&patient_id=${selectedPatient.patient_id}&encounter_id=${selectedPatient.encounter_id}`;
     const d = await api(url); currentEvents = d.events; renderEvents();
   } catch (_e) {}
@@ -481,9 +601,9 @@ async function loadEvents() {
 
 async function loadEventDetail(eventId) {
   try {
-    const event = await api(`/risk-events/${eventId}?organization_id=${ORG_ID}`);
+    const event = await api(`/risk-events/${eventId}?organization_id=${getOrgId()}`);
     selectedEvent = event;
-    const history = await api(`/risk-events/${eventId}/history?organization_id=${ORG_ID}`);
+    const history = await api(`/risk-events/${eventId}/history?organization_id=${getOrgId()}`);
     renderEventDetail(event, history);
   } catch (_e) {}
 }
@@ -647,6 +767,9 @@ function openActionModal(actionCode) {
 function closeModal() {
   document.getElementById('action-modal').classList.remove('show');
   pendingAction = null;
+  // Reset modal state
+  document.getElementById('modal-cancel-button').textContent = '取消';
+  document.getElementById('modal-confirm-button').style.display = '';
 }
 
 async function confirmModalAction() {
@@ -673,7 +796,7 @@ async function sendLifecycleCommand(actionCode, extra) {
   const cfg = LIFECYCLE_ACTIONS[actionCode];
   const event = selectedEvent;
   const body = {
-    organization_id: ORG_ID, actor_id: ACTOR_ID,
+    organization_id: getOrgId(), actor_id: currentActor ? currentActor.actor_id : '',
     occurred_at: new Date().toISOString(),
     expected_version: event.version,
     correlation_id: 'cmd-' + Date.now(),
@@ -724,15 +847,535 @@ function updateStats() {
 }
 
 // ====================================================================
+// Task and Notification translations
+// ====================================================================
+
+const TASK_TYPE_CN = {
+  acknowledge_event: '确认风险事件',
+  start_assessment: '开始临床评估',
+  record_intervention: '记录临床干预',
+  schedule_review: '安排临床复查',
+  complete_review: '完成复查并解除事件',
+  handoff_review: '交接班移交',
+};
+
+const TASK_STATUS_CN = {
+  pending: '待领取',
+  assigned: '已分配',
+  in_progress: '处理中',
+  completed: '已完成',
+  overdue: '已超时',
+  escalated: '已升级',
+  cancelled: '已取消',
+};
+
+const TASK_PRIORITY_CN = {
+  urgent: '紧急',
+  high: '高优先级',
+  medium: '中优先级',
+  low: '低优先级',
+};
+
+const NOTIF_TYPE_CN = {
+  task_assigned: '任务指派',
+  task_due_soon: '即将超时',
+  task_overdue: '任务超时',
+  task_escalated: '任务升级',
+  task_reassigned: '任务转派',
+  handoff_required: '交班移交',
+  event_escalated: '事件升级',
+  review_due: '复查到期',
+};
+
+const NOTIF_SEVERITY_CN = {
+  info: '提示',
+  warning: '警告',
+  critical: '紧急',
+};
+
+// ====================================================================
+// Task state
+// ====================================================================
+
+let currentTasks = [];
+let currentAvailableTasks = [];
+let currentNotifications = [];
+let unreadCount = 0;
+let taskFilter = 'my';
+
+// ====================================================================
+// Notification functions
+// ====================================================================
+
+async function loadNotifications() {
+  try {
+    const data = await api(`/notifications?organization_id=${getOrgId()}&actor_id=${currentActor ? currentActor.actor_id : ''}&limit=20`);
+    currentNotifications = data.notifications || [];
+    renderNotifications();
+  } catch (_e) {}
+}
+
+async function loadUnreadCount() {
+  try {
+    const data = await api(`/notifications/unread-count?organization_id=${getOrgId()}&actor_id=${currentActor ? currentActor.actor_id : ''}`);
+    unreadCount = data.unread_count || 0;
+    renderBellBadge();
+  } catch (_e) {}
+}
+
+function renderBellBadge() {
+  const badge = document.getElementById('bell-badge');
+  if (badge) {
+    if (unreadCount > 0) {
+      badge.style.display = 'inline';
+      badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+}
+
+function renderNotifications() {
+  const list = document.getElementById('notification-list');
+  if (!list) return;
+  if (!currentNotifications.length) {
+    list.innerHTML = '<div class="empty-state">暂无通知</div>';
+    return;
+  }
+  list.innerHTML = currentNotifications.map(n => `
+    <div class="notification-item ${n.status === 'unread' ? 'unread' : ''}" onclick="handleNotificationClick('${n.notification_id}', '${n.status}')">
+      <div class="notif-title">${cn(NOTIF_TYPE_CN, n.notification_type, n.notification_type)}</div>
+      <div>${cn(NOTIF_SEVERITY_CN, n.severity, n.severity)} · ${n.message_code}</div>
+      <div class="notif-time">${fmtTime(n.created_at)}</div>
+    </div>
+  `).join('');
+}
+
+async function handleNotificationClick(notificationId, status) {
+  if (status === 'unread') {
+    try {
+      await api(`/notifications/${notificationId}/read`, {
+        method: 'POST',
+        body: JSON.stringify({ organization_id: getOrgId(), assigned_actor_id: currentActor ? currentActor.actor_id : '', expected_version: 1 }),
+      });
+      await loadNotifications();
+      await loadUnreadCount();
+    } catch (_e) {}
+  }
+}
+
+function toggleNotifications() {
+  const dropdown = document.getElementById('notification-dropdown');
+  if (dropdown.style.display === 'none') {
+    dropdown.style.display = 'block';
+    loadNotifications();
+  } else {
+    dropdown.style.display = 'none';
+  }
+}
+
+function closeNotifications() {
+  document.getElementById('notification-dropdown').style.display = 'none';
+}
+
+// ====================================================================
+// Session / Current Actor
+// ====================================================================
+
+async function loadCurrentActor() {
+  try {
+    const data = await api('/session/current');
+    currentActor = data;
+    renderCurrentUser();
+  } catch (e) {
+    console.error('加载当前用户失败:', e);
+    currentActor = null;
+    document.getElementById('user-display-name').textContent = '未接入认证系统';
+    document.getElementById('user-roles-display').textContent = '请联系管理员';
+    document.getElementById('user-org-display').textContent = '';
+    document.getElementById('user-mode-display').textContent = '';
+    showToast('当前用户加载失败，任务功能不可用', 'error');
+  }
+}
+
+function renderCurrentUser() {
+  if (!currentActor) return;
+  document.getElementById('user-display-name').textContent = currentActor.display_name || currentActor.actor_id;
+  document.getElementById('user-roles-display').textContent = '角色：' + (currentActor.roles_cn || currentActor.roles).join('、');
+  document.getElementById('user-org-display').textContent = (currentActor.organization_display || currentActor.organization_id) + ' · ' + (currentActor.facility_display || currentActor.facility_id);
+  document.getElementById('user-mode-display').innerHTML = currentActor.demo_mode
+    ? '<span class="mode-badge">演示模式</span>'
+    : '';
+}
+
+function getOrgId() {
+  return currentActor ? currentActor.organization_id : '';
+}
+
+// ====================================================================
+// Task functions
+// ====================================================================
+
+async function loadTasks() {
+  if (!currentActor) return;
+
+  const orgId = getOrgId();
+
+  try {
+    const myData = await api(`/tasks/my?organization_id=${orgId}`);
+    currentTasks = myData.tasks || [];
+  } catch (e) {
+    console.error('加载我的待办失败:', e);
+    currentTasks = [];
+    showToast('任务加载失败，请检查当前用户信息', 'error');
+  }
+
+  try {
+    const availData = await api(`/tasks/available?organization_id=${orgId}`);
+    currentAvailableTasks = availData.tasks || [];
+  } catch (e) {
+    console.error('加载病区待办失败:', e);
+    currentAvailableTasks = [];
+  }
+
+  renderTasks();
+  updateTaskStats();
+}
+
+async function loadTaskStats() {
+  if (!currentActor) return;
+  const orgId = getOrgId();
+
+  try {
+    // 我的待办数量
+    document.getElementById('stat-my-tasks').textContent = currentTasks.length;
+
+    // 病区可领取数量
+    document.getElementById('stat-available-tasks').textContent = currentAvailableTasks.length;
+
+    // 即将超时和已超时
+    const allTasks = [...currentTasks, ...currentAvailableTasks];
+    const dueSoon = allTasks.filter(t => t.time_status && t.time_status.due_soon).length;
+    const overdue = allTasks.filter(t => t.time_status && t.time_status.overdue).length;
+    document.getElementById('stat-due-soon').textContent = dueSoon;
+    document.getElementById('stat-overdue-tasks').textContent = overdue;
+  } catch (_e) {}
+}
+
+function updateTaskStats() {
+  document.getElementById('stat-my-tasks').textContent = currentTasks.length;
+  document.getElementById('stat-available-tasks').textContent = currentAvailableTasks.length;
+  const allTasks = [...currentTasks, ...currentAvailableTasks];
+  document.getElementById('stat-due-soon').textContent = allTasks.filter(t => t.time_status && t.time_status.due_soon).length;
+  document.getElementById('stat-overdue-tasks').textContent = allTasks.filter(t => t.time_status && t.time_status.overdue).length;
+}
+
+function closeTaskSection() {
+  const section = document.getElementById('task-section');
+  if (section) section.style.display = 'none';
+}
+
+function filterTasks(filter) {
+  taskFilter = filter;
+  document.querySelectorAll('.task-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === filter);
+  });
+  renderTasks();
+}
+
+function renderTasks() {
+  const list = document.getElementById('task-list');
+  if (!list) return;
+
+  let filtered = [];
+  let showClaimButton = false;
+
+  if (taskFilter === 'my') {
+    filtered = currentTasks;
+  } else if (taskFilter === 'available') {
+    filtered = currentAvailableTasks;
+    showClaimButton = true;
+  } else if (taskFilter === 'due-soon') {
+    const all = [...currentTasks, ...currentAvailableTasks];
+    filtered = all.filter(t => t.time_status && t.time_status.due_soon && !t.time_status.overdue);
+  } else if (taskFilter === 'overdue') {
+    const all = [...currentTasks, ...currentAvailableTasks];
+    filtered = all.filter(t => t.time_status && t.time_status.overdue);
+  }
+
+  if (!filtered.length) {
+    const emptyMsgs = {
+      my: '当前没有分配给你的待办任务。',
+      available: '当前没有可领取的病区任务。',
+      'due-soon': '当前没有即将超时的任务。',
+      overdue: '当前没有已超时的任务。',
+    };
+    list.innerHTML = `<div class="empty-state">${emptyMsgs[taskFilter] || '暂无任务'}</div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map(t => {
+    const timeClass = t.time_status?.overdue ? 'overdue' : (t.time_status?.due_soon ? 'due-soon' : '');
+    const remainingText = formatRemaining(t.time_status?.remaining_seconds);
+    const priorityBadge = cn(TASK_PRIORITY_CN, t.priority, t.priority);
+    const claimBtn = showClaimButton && t.status === 'pending'
+      ? `<button class="task-action-btn primary" onclick="event.stopPropagation();assignTask('${t.task_id}', ${t.version})" style="font-size:11px;padding:4px 8px;margin-left:8px">领取</button>`
+      : '';
+
+    return `
+      <div class="task-item ${timeClass}" onclick="showTaskDetail('${t.task_id}')">
+        <div class="task-title">${cn(TASK_TYPE_CN, t.task_type, t.task_type)}</div>
+        <div class="task-meta">
+          <span class="badge ${t.status === 'overdue' ? 'critical' : 'info'}">${cn(TASK_STATUS_CN, t.status, t.status)}</span>
+          ${priorityBadge} · ${remainingText}
+          ${t.time_status?.overdue ? '<span style="color:var(--danger);font-weight:600">⚠️ 已超时</span>' : ''}
+          ${t.time_status?.due_soon ? '<span style="color:var(--warning);font-weight:600">⏰ 即将超时</span>' : ''}
+          ${claimBtn}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function formatRemaining(seconds) {
+  if (seconds == null) return '无截止时间';
+  if (seconds < 0) return `超时 ${Math.abs(Math.round(seconds / 60))} 分钟`;
+  if (seconds < 60) return `${Math.round(seconds)} 秒`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} 分钟`;
+  return `${Math.round(seconds / 3600)} 小时`;
+}
+
+async function showTaskDetail(taskId) {
+  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
+  try {
+    const orgId = getOrgId();
+    const task = await api(`/tasks/${taskId}?organization_id=${orgId}`);
+    const actions = [];
+
+    if (task.status === 'pending') {
+      actions.push(`<button class="task-action-btn primary" onclick="assignTask('${task.task_id}', ${task.version})">领取任务</button>`);
+    }
+    if (['assigned', 'in_progress'].includes(task.status)) {
+      actions.push(`<button class="task-action-btn" onclick="startTask('${task.task_id}', ${task.version})">开始办理</button>`);
+      actions.push(`<button class="task-action-btn" onclick="completeTask('${task.task_id}', ${task.version})">完成任务</button>`);
+      actions.push(`<button class="task-action-btn" onclick="reassignTask('${task.task_id}', ${task.version})">转派</button>`);
+      actions.push(`<button class="task-action-btn" onclick="handoffTask('${task.task_id}', ${task.version})">交班移交</button>`);
+    }
+
+    const remainingText = formatRemaining(task.time_status?.remaining_seconds);
+    const timeWarning = task.time_status?.overdue
+      ? '<div style="color:var(--danger);font-weight:600;margin-top:8px">⚠️ 该任务已超时</div>'
+      : task.time_status?.due_soon
+        ? '<div style="color:var(--warning);font-weight:600;margin-top:8px">⏰ 该任务即将超时</div>'
+        : '';
+
+    const assigneeDisplay = task.assigned_actor_id || task.assigned_role || '未指派';
+    const requiredStatus = cn(STATUS_CN, task.required_event_status, task.required_event_status || '--');
+    const targetStatus = cn(STATUS_CN, task.target_event_status, task.target_event_status || '--');
+
+    document.getElementById('modal-title').textContent = cn(TASK_TYPE_CN, task.task_type, task.task_type);
+    document.getElementById('modal-body').innerHTML = `
+      <div style="font-size:13px">
+        <p><strong>状态：</strong>${cn(TASK_STATUS_CN, task.status, task.status)}</p>
+        <p><strong>优先级：</strong>${cn(TASK_PRIORITY_CN, task.priority, task.priority)}</p>
+        <p><strong>责任人：</strong>${assigneeDisplay}</p>
+        <p><strong>责任角色：</strong>${task.assigned_role || '未指定'}</p>
+        <p><strong>截止时间：</strong>${task.due_at ? fmtTime(task.due_at) : '无'} (${remainingText})</p>
+        <p><strong>事件前置状态：</strong>${requiredStatus}</p>
+        <p><strong>完成后目标状态：</strong>${targetStatus}</p>
+        <p><strong>关联事件：</strong>${fmtId(task.event_id)}</p>
+        ${timeWarning}
+        <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:4px">${actions.join('')}</div>
+        <details class="tech-info" style="margin-top:8px">
+          <summary>技术信息</summary>
+          <div class="tech-grid">
+            <div class="label">Task ID</div><div class="value">${fmtId(task.task_id)}</div>
+            <div class="label">Task Key</div><div class="value">${fmtId(task.task_key)}</div>
+            <div class="label">版本</div><div class="value">v${task.version}</div>
+          </div>
+        </details>
+      </div>
+    `;
+    document.getElementById('modal-cancel-button').textContent = '关闭';
+    document.getElementById('modal-confirm-button').style.display = 'none';
+    document.getElementById('action-modal').classList.add('show');
+  } catch (_e) {}
+}
+
+let assignInFlight = false;
+
+async function assignTask(taskId, version) {
+  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
+  if (assignInFlight) return;  // 防止双击
+  assignInFlight = true;
+  try {
+    const orgId = getOrgId();
+    await api(`/tasks/${taskId}/assign`, {
+      method: 'POST',
+      body: JSON.stringify({
+        organization_id: orgId,
+        assigned_actor_id: currentActor.actor_id,
+        expected_version: version,
+      }),
+    });
+    showToast('任务领取成功');
+    closeModal();
+    await Promise.all([loadTasks(), loadNotifications(), loadUnreadCount()]);
+  } catch (e) {
+    if (e.status === 409) showToast('该任务已被其他人领取', 'error');
+    else if (e.status === 401) showToast('当前用户已失效，请刷新页面', 'error');
+    else if (e.status === 403) showToast('无权领取该任务', 'error');
+    else if (e.status === 404) showToast('任务不存在或不可见', 'error');
+    else showToast(e.message || '领取失败', 'error');
+  } finally {
+    assignInFlight = false;
+  }
+}
+
+async function startTask(taskId, version) {
+  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
+  try {
+    await api(`/tasks/${taskId}/start`, {
+      method: 'POST',
+      body: JSON.stringify({
+        organization_id: getOrgId(),
+        assigned_actor_id: currentActor.actor_id,
+        expected_version: version,
+      }),
+    });
+    showToast('任务已开始办理');
+    closeModal();
+    await loadTasks();
+  } catch (e) {
+    showToast(e.message || '操作失败', 'error');
+  }
+}
+
+async function completeTask(taskId, version) {
+  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
+  try {
+    await api(`/tasks/${taskId}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({
+        organization_id: getOrgId(),
+        assigned_actor_id: currentActor.actor_id,
+        expected_version: version,
+      }),
+    });
+    showToast('任务已完成');
+    closeModal();
+    await Promise.all([loadTasks(), loadUnreadCount()]);
+  } catch (e) {
+    showToast(e.message || '操作失败', 'error');
+  }
+}
+
+async function reassignTask(taskId, version) {
+  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
+  const newActor = prompt('请输入转派目标人员 ID：');
+  if (!newActor) return;
+  try {
+    await api(`/tasks/${taskId}/reassign`, {
+      method: 'POST',
+      body: JSON.stringify({
+        organization_id: getOrgId(),
+        new_actor_id: newActor,
+        expected_version: version,
+      }),
+    });
+    showToast('任务已转派');
+    closeModal();
+    await Promise.all([loadTasks(), loadNotifications()]);
+  } catch (e) {
+    showToast(e.message || '转派失败', 'error');
+  }
+}
+
+async function handoffTask(taskId, version) {
+  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
+  const toActor = prompt('请输入交班接手人 ID：');
+  if (!toActor) return;
+  const reason = prompt('交班原因（可选）：') || '交班移交';
+  try {
+    await api(`/tasks/${taskId}/handoff`, {
+      method: 'POST',
+      body: JSON.stringify({
+        organization_id: getOrgId(),
+        handoff_to_actor_id: toActor,
+        handoff_reason: reason,
+        expected_version: version,
+      }),
+    });
+    showToast('已完成交班移交');
+    closeModal();
+    await Promise.all([loadTasks(), loadNotifications()]);
+  } catch (e) {
+    showToast(e.message || '交班失败', 'error');
+  }
+}
+
+// ====================================================================
+// Demo clock advance
+// ====================================================================
+
+async function advanceClock(minutes) {
+  try {
+    const data = await api('/demo/clock/advance', {
+      method: 'POST',
+      body: JSON.stringify({ minutes }),
+    });
+    const clockDisplay = document.getElementById('clock-display');
+    if (clockDisplay && data.clock) {
+      const d = new Date(data.clock);
+      clockDisplay.textContent = '🕐 ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    }
+    const result = document.getElementById('clock-result');
+    if (result) {
+      result.textContent = `推进 ${minutes} 分钟 · 超时任务: ${data.overdue_tasks} · 即将超时: ${data.due_soon_tasks}`;
+    }
+    showToast(`时钟推进 ${minutes} 分钟`);
+    await loadTasks();
+    await loadUnreadCount();
+    await loadNotifications();
+  } catch (e) {
+    showToast('时间推进失败: ' + (e.message || '未知错误'), 'error');
+  }
+}
+
+// Update clock display
+function updateClockDisplay() {
+  const clockDisplay = document.getElementById('clock-display');
+  if (clockDisplay) {
+    // The clock is fixed at 2025-06-15T08:00:00Z initially
+    // After advance, we update from the API response
+    clockDisplay.textContent = '🕐 08:00';
+  }
+}
+
+// ====================================================================
 // Init
 // ====================================================================
 
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', async function() {
   document.getElementById('load-all-demo-button').addEventListener('click', loadAllDemo);
   document.getElementById('modal-cancel-button').addEventListener('click', closeModal);
   document.getElementById('modal-confirm-button').addEventListener('click', confirmModalAction);
+  document.getElementById('notification-bell').addEventListener('click', toggleNotifications);
+  updateClockDisplay();
   loadScenarios();
-  refreshAll();
+
+  // 1. 先加载当前用户
+  await loadCurrentActor();
+
+  // 2. CurrentActor 加载成功后才加载数据
+  if (currentActor) {
+    await Promise.all([
+      refreshAll(),
+      loadTasks(),
+      loadUnreadCount(),
+      loadTaskStats(),
+    ]);
+  }
 });
 </script>
 </body>

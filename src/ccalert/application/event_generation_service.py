@@ -82,6 +82,7 @@ class RiskEventService:
         deduplication_policy: DeduplicationPolicy | None = None,
         event_factory: RiskEventFactory | None = None,
         clock: Clock | None = None,
+        post_create_hook: Any | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._severity_mapping = severity_mapping
@@ -89,6 +90,7 @@ class RiskEventService:
         self._deduplication_policy = deduplication_policy or DeduplicationPolicy()
         self._event_factory = event_factory or RiskEventFactory()
         self._clock = clock or SystemClock()
+        self._post_create_hook = post_create_hook
 
     async def generate(self, command: EventGenerationCommand) -> EventGenerationResult:
         """Generate a RiskEvent from a RiskFinding."""
@@ -334,6 +336,9 @@ class RiskEventService:
                     correlation_id=command.correlation_id,
                 )
             )
+            # 自动生成初始任务（在同一事务中）
+            if self._post_create_hook is not None:
+                await self._post_create_hook(new_event, uow)
             await uow.commit()
         except OptimisticLockError:
             await uow.rollback()
@@ -546,6 +551,9 @@ class RiskEventService:
                     correlation_id=command.correlation_id,
                 )
             )
+            # reopen 后自动生成初始任务（在同一事务中）
+            if self._post_create_hook is not None:
+                await self._post_create_hook(reopened, uow)
             await uow.commit()
         except OptimisticLockError:
             await uow.rollback()

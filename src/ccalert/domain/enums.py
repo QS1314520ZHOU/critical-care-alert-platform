@@ -126,3 +126,57 @@ class ScoreVariant(StrEnum):
     KDIGO_AKI_2012 = "kdigo_aki_2012"
     EXTERNAL_GCS_TOTAL = "external_gcs_total"
     LEGACY_MEWS_CANDIDATE = "legacy_mews_candidate"
+
+
+class TaskType(StrEnum):
+    """临床任务类型。对应 RiskEvent 生命周期中的下一步操作。"""
+
+    ACKNOWLEDGE_EVENT = "acknowledge_event"
+    START_ASSESSMENT = "start_assessment"
+    RECORD_INTERVENTION = "record_intervention"
+    SCHEDULE_REVIEW = "schedule_review"
+    COMPLETE_REVIEW = "complete_review"
+    HANDOFF_REVIEW = "handoff_review"
+
+
+class TaskStatus(StrEnum):
+    """临床任务状态。"""
+
+    PENDING = "pending"
+    ASSIGNED = "assigned"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+    OVERDUE = "overdue"
+    ESCALATED = "escalated"
+    CANCELLED = "cancelled"
+
+
+class TaskPriority(StrEnum):
+    """临床任务优先级。"""
+
+    URGENT = "urgent"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class NotificationType(StrEnum):
+    """站内通知类型。"""
+
+    TASK_ASSIGNED = "task_assigned"
+    TASK_DUE_SOON = "task_due_soon"
+    TASK_OVERDUE = "task_overdue"
+    TASK_ESCALATED = "task_escalated"
+    TASK_REASSIGNED = "task_reassigned"
+    HANDOFF_REQUIRED = "handoff_required"
+    EVENT_ESCALATED = "event_escalated"
+    REVIEW_DUE = "review_due"
+
+
+class NotificationStatus(StrEnum):
+    """站内通知状态。"""
+
+    UNREAD = "unread"
+    READ = "read"
+    ACKNOWLEDGED = "acknowledged"
+    EXPIRED = "expired"
