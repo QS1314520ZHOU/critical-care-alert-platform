@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,17 @@ from fastapi.responses import HTMLResponse
 from httpx import ASGITransport, AsyncClient
 
 from ccalert.api.deps import AppState
+
+
+@pytest.fixture(autouse=True)
+def _demo_mode():
+    """Enable demo mode for all tests.
+
+    This ensures CurrentActor dependency works correctly.
+    """
+    os.environ["CCALERT_DEMO_MODE"] = "true"
+    yield
+    os.environ.pop("CCALERT_DEMO_MODE", None)
 
 
 def _create_test_app() -> FastAPI:
@@ -21,8 +33,10 @@ def _create_test_app() -> FastAPI:
     from ccalert.api.evaluation_router import router as evaluation_router
     from ccalert.api.import_router import router as import_router
     from ccalert.api.monitoring_page_router import router as monitoring_router
+    from ccalert.api.notification_page_router import router as notification_page_router
     from ccalert.api.patient_router import router as patient_router
     from ccalert.api.router import router
+    from ccalert.api.task_page_router import router as task_page_router
     from ccalert.api.task_router import router as task_router
     from ccalert.api.trends_router import router as trends_router
 
@@ -47,6 +61,12 @@ def _create_test_app() -> FastAPI:
 
     # Include monitoring page router (provides GET /monitoring-dashboard)
     app.include_router(monitoring_router)
+
+    # Include notification page router (provides GET /notification-center)
+    app.include_router(notification_page_router)
+
+    # Include task page router (provides GET /clinical-task-center)
+    app.include_router(task_page_router)
 
     # Serve workbench page (needed by existing tests)
     @app.get("/workbench", response_class=HTMLResponse)

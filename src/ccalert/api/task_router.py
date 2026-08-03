@@ -172,7 +172,7 @@ async def get_session_current(
 @router.get("/tasks", response_model=TaskListResponse)
 async def list_tasks(
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     facility_id: str | None = Query(None),
     assigned_actor_id: str | None = Query(None),
     assigned_role: str | None = Query(None),
@@ -183,15 +183,19 @@ async def list_tasks(
     limit: int = Query(50, ge=1, le=100),
     cursor: str | None = Query(None),
 ) -> TaskListResponse | JSONResponse:
-    """List tasks with filtering."""
+    """List tasks with filtering.
+
+    身份信息从 CurrentActor 获取，不允许客户端指定 organization_id。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
-    if not organization_id.strip():
-        return _error_response(422, "invalid_param", "organization_id is required")
 
     try:
         assert state.task_query is not None
         tasks = await state.task_query.list_tasks(
-            organization_id=organization_id,
+            organization_id=actor.organization_id,
             facility_id=facility_id,
             assigned_actor_id=assigned_actor_id,
             assigned_role=assigned_role,
@@ -281,18 +285,23 @@ async def list_available_tasks(
 @router.get("/tasks/status-counts", response_model=TaskStatusCountsDTO)
 async def get_task_status_counts(
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     actor_id: str | None = Query(None),
 ) -> TaskStatusCountsDTO | JSONResponse:
-    """Get task counts by status."""
+    """Get task counts by status.
+
+    身份信息从 CurrentActor 获取，不允许客户端指定 organization_id。
+    actor_id 参数可用于查询特定人员的任务统计。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
-    if not organization_id.strip():
-        return _error_response(422, "invalid_param", "organization_id is required")
 
     try:
         assert state.task_query is not None
         counts = await state.task_query.get_status_counts(
-            organization_id=organization_id,
+            organization_id=actor.organization_id,
             assigned_actor_id=actor_id,
         )
     except Exception:
@@ -305,14 +314,20 @@ async def get_task_status_counts(
 async def get_task(
     task_id: str,
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> TaskDTO | JSONResponse:
-    """Get a single task by ID."""
+    """Get a single task by ID.
+
+    身份信息从 CurrentActor 获取，跨组织返回 404。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     try:
         assert state.task_query is not None
-        task = await state.task_query.get_task(task_id=task_id, organization_id=organization_id)
+        task = await state.task_query.get_task(task_id=task_id, organization_id=actor.organization_id)
     except Exception:
         return _error_response(500, "query_error", "Failed to query task")
 
@@ -327,16 +342,23 @@ async def assign_task(
     task_id: str,
     body: AssignTaskRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> TaskDTO | JSONResponse:
-    """Assign a task to an actor."""
+    """Assign a task to an actor.
+
+    身份信息从 CurrentActor 获取，不允许客户端伪造 organization_id 和 assigned_actor_id。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     try:
         assert state.task_operations_service is not None
         task = await state.task_operations_service.assign_task(
             task_id=task_id,
-            organization_id=body.organization_id,
-            assigned_actor_id=body.assigned_actor_id,
+            organization_id=actor.organization_id,
+            assigned_actor_id=actor.actor_id,
             assigned_role=body.assigned_role,
             expected_version=body.expected_version,
         )
@@ -347,7 +369,7 @@ async def assign_task(
 
     # Fetch with time status
     assert state.task_query is not None
-    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=body.organization_id)
+    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=actor.organization_id)
     if task_with_status is None:
         return _error_response(404, "not_found", "Task not found after assign")
 
@@ -359,16 +381,23 @@ async def start_task(
     task_id: str,
     body: AssignTaskRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> TaskDTO | JSONResponse:
-    """Start working on a task."""
+    """Start working on a task.
+
+    身份信息从 CurrentActor 获取，不允许客户端伪造 organization_id 和 assigned_actor_id。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     try:
         assert state.task_operations_service is not None
         task = await state.task_operations_service.start_task(
             task_id=task_id,
-            organization_id=body.organization_id,
-            assigned_actor_id=body.assigned_actor_id,
+            organization_id=actor.organization_id,
+            assigned_actor_id=actor.actor_id,
             expected_version=body.expected_version,
         )
     except OptimisticLockError:
@@ -377,7 +406,7 @@ async def start_task(
         return _error_response(422, "invalid_input", str(e))
 
     assert state.task_query is not None
-    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=body.organization_id)
+    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=actor.organization_id)
     if task_with_status is None:
         return _error_response(404, "not_found", "Task not found after start")
 
@@ -389,18 +418,24 @@ async def complete_task(
     task_id: str,
     body: CompleteTaskRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> TaskDTO | JSONResponse:
     """Complete a task and execute the corresponding lifecycle action.
 
     For clinical tasks (ACKNOWLEDGE_EVENT, START_ASSESSMENT, etc.),
     this executes the lifecycle action via ClinicalWorkflowService,
     ensuring RiskEvent status is updated atomically with task completion.
+
+    身份信息从 CurrentActor 获取，不允许客户端伪造 organization_id 和 assigned_actor_id。
     """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     # Look up the task to determine the lifecycle action
     assert state.task_query is not None
-    task_with_status = await state.task_query.get_task(task_id=task_id, organization_id=body.organization_id)
+    task_with_status = await state.task_query.get_task(task_id=task_id, organization_id=actor.organization_id)
     if task_with_status is None:
         return _error_response(404, "not_found", "任务不存在")
 
@@ -429,7 +464,7 @@ async def complete_task(
 
     # Fetch the current event to get its version
     assert state.event_query is not None
-    event = await state.event_query.get_event(event_id=task.event_id, organization_id=body.organization_id)
+    event = await state.event_query.get_event(event_id=task.event_id, organization_id=actor.organization_id)
     if event is None:
         return _error_response(404, "not_found", "关联事件不存在")
 
@@ -439,8 +474,8 @@ async def complete_task(
         result = await state.workflow_service.execute_lifecycle_action(
             action=action,
             event_id=task.event_id,
-            actor=body.assigned_actor_id or task.assigned_actor_id or "system",
-            organization_id=body.organization_id,
+            actor=actor.actor_id,
+            organization_id=actor.organization_id,
             expected_version=event.version,
             note=body.note,
             action_type=body.action_type,
@@ -455,12 +490,12 @@ async def complete_task(
     # Find the completed task or the new task to return
     for completed in result.completed_tasks:
         if completed.task_id == task_id:
-            task_with_status = await state.task_query.get_task(task_id=task_id, organization_id=body.organization_id)
+            task_with_status = await state.task_query.get_task(task_id=task_id, organization_id=actor.organization_id)
             if task_with_status:
                 return _task_to_dto(task_with_status)
 
     # If the original task was completed, fetch it
-    task_with_status = await state.task_query.get_task(task_id=task_id, organization_id=body.organization_id)
+    task_with_status = await state.task_query.get_task(task_id=task_id, organization_id=actor.organization_id)
     if task_with_status:
         return _task_to_dto(task_with_status)
 
@@ -472,15 +507,23 @@ async def reassign_task(
     task_id: str,
     body: ReassignTaskRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> TaskDTO | JSONResponse:
-    """Reassign a task to another actor."""
+    """Reassign a task to another actor.
+
+    身份信息从 CurrentActor 获取，不允许客户端伪造 organization_id。
+    new_actor_id 作为操作目标保留。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     try:
         assert state.task_operations_service is not None
         task = await state.task_operations_service.reassign_task(
             task_id=task_id,
-            organization_id=body.organization_id,
+            organization_id=actor.organization_id,
             new_actor_id=body.new_actor_id,
             new_role=body.new_role,
             expected_version=body.expected_version,
@@ -491,7 +534,7 @@ async def reassign_task(
         return _error_response(422, "invalid_input", str(e))
 
     assert state.task_query is not None
-    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=body.organization_id)
+    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=actor.organization_id)
     if task_with_status is None:
         return _error_response(404, "not_found", "Task not found after reassign")
 
@@ -503,15 +546,23 @@ async def handoff_task(
     task_id: str,
     body: HandoffTaskRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> TaskDTO | JSONResponse:
-    """Hand off a task to another actor (shift change)."""
+    """Hand off a task to another actor (shift change).
+
+    身份信息从 CurrentActor 获取，不允许客户端伪造 organization_id。
+    handoff_to_actor_id 作为操作目标保留。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     try:
         assert state.task_operations_service is not None
         task = await state.task_operations_service.handoff_task(
             task_id=task_id,
-            organization_id=body.organization_id,
+            organization_id=actor.organization_id,
             handoff_to_actor_id=body.handoff_to_actor_id,
             handoff_to_role=body.handoff_to_role,
             handoff_reason=body.handoff_reason,
@@ -523,7 +574,7 @@ async def handoff_task(
         return _error_response(422, "invalid_input", str(e))
 
     assert state.task_query is not None
-    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=body.organization_id)
+    task_with_status = await state.task_query.get_task(task_id=task.task_id, organization_id=actor.organization_id)
     if task_with_status is None:
         return _error_response(404, "not_found", "Task not found after handoff")
 

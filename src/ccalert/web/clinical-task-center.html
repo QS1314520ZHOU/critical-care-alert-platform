@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>临床任务中心 — 临床风险事件工作台</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+<style>
+:root {
+  --bg: #f0f2f5; --card: #ffffff; --border: #e2e8f0;
+  --text: #1a202c; --text-muted: #718096;
+  --primary: #3182ce; --primary-light: #ebf8ff;
+  --danger: #e53e3e; --danger-light: #fff5f5;
+  --warning: #dd6b20; --warning-light: #fffaf0;
+  --success: #38a169; --success-light: #f0fff4;
+  --info: #3182ce; --info-light: #ebf8ff;
+  --unknown: #718096; --unknown-light: #f7fafc;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; min-height: 100vh; }
+.header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; }
+.header h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.header-right { display: flex; align-items: center; gap: 12px; }
+.user-card { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--primary-light); border-radius: 6px; font-size: 12px; }
+.user-card .user-name { font-weight: 700; font-size: 13px; color: var(--primary); }
+.user-card .user-org { color: var(--text-muted); }
+.refresh-btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; font-weight: 600; }
+.refresh-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.refresh-btn.primary { background: var(--primary); color: white; border-color: var(--primary); }
+.refresh-btn.primary:hover { opacity: 0.85; }
+.interval-select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--card); }
+.pause-btn { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; }
+.pause-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.pause-btn.paused { background: var(--warning); color: white; border-color: var(--warning); }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.status-dot.live { background: var(--success); animation: pulse 1.5s infinite; }
+.status-dot.paused { background: var(--warning); }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 16px 24px; background: var(--bg); }
+.stat-card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); text-align: center; }
+.stat-card .label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.3px; }
+.stat-card .value { font-size: 26px; font-weight: 700; }
+.stat-card .value.danger { color: var(--danger); }
+.stat-card .value.warning { color: var(--warning); }
+.stat-card .value.success { color: var(--success); }
+.stat-card .value.info { color: var(--info); }
+.stat-card .value.primary { color: var(--primary); }
+.view-tabs { display: flex; gap: 4px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); }
+.view-tab { padding: 8px 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 14px; font-weight: 600; }
+.view-tab:hover { background: var(--primary-light); border-color: var(--primary); }
+.view-tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+.filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.filter-bar label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.filter-bar select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--card); }
+.task-list { padding: 16px 24px; max-width: 1000px; margin: 0 auto; }
+.task-item { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); margin-bottom: 12px; overflow: hidden; transition: border-color 0.2s; }
+.task-item:hover { border-color: var(--primary); }
+.task-item.overdue { border-left: 4px solid var(--danger); }
+.task-item.due_soon { border-left: 4px solid var(--warning); }
+.task-item.in_progress { border-left: 4px solid var(--info); }
+.task-item.completed { border-left: 4px solid var(--success); opacity: 0.7; }
+.task-header { display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 14px 8px; }
+.task-header .task-title { font-weight: 600; font-size: 14px; flex: 1; }
+.task-header .task-time { font-size: 11px; color: var(--text-muted); white-space: nowrap; margin-left: 8px; }
+.task-body { padding: 0 14px 8px; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.task-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+.task-meta a { color: var(--primary); text-decoration: none; }
+.task-meta a:hover { text-decoration: underline; }
+.task-footer { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--bg); font-size: 12px; }
+.task-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.task-actions { display: flex; gap: 6px; }
+.task-actions button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 11px; font-weight: 600; }
+.task-actions button:hover { background: var(--primary-light); border-color: var(--primary); }
+.task-actions button.assign { background: var(--primary-light); color: var(--primary); border-color: var(--primary); }
+.task-actions button.assign:hover { background: var(--primary); color: white; }
+.task-actions button.start { background: var(--info-light); color: var(--info); border-color: var(--info); }
+.task-actions button.start:hover { background: var(--info); color: white; }
+.task-actions button.complete { background: var(--success-light); color: var(--success); border-color: var(--success); }
+.task-actions button.complete:hover { background: var(--success); color: white; }
+.task-actions button.reassign { background: var(--warning-light); color: var(--warning); border-color: var(--warning); }
+.task-actions button.reassign:hover { background: var(--warning); color: white; }
+.task-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600; }
+.badge.priority-urgent { background: var(--danger-light); color: var(--danger); }
+.badge.priority-high { background: var(--warning-light); color: var(--warning); }
+.badge.priority-medium { background: var(--info-light); color: var(--info); }
+.badge.priority-low { background: var(--unknown-light); color: var(--unknown); }
+.badge.status-pending { background: var(--unknown-light); color: var(--unknown); }
+.badge.status-assigned { background: var(--info-light); color: var(--info); }
+.badge.status-in_progress { background: var(--primary-light); color: var(--primary); }
+.badge.status-completed { background: var(--success-light); color: var(--success); }
+.badge.status-overdue { background: var(--danger-light); color: var(--danger); }
+.badge.status-escalated { background: #faf5ff; color: #805ad5; }
+.badge.status-cancelled { background: var(--unknown-light); color: var(--unknown); }
+.badge.time-overdue { background: var(--danger-light); color: var(--danger); }
+.badge.time-due_soon { background: var(--warning-light); color: var(--warning); }
+.badge.time-normal { background: var(--success-light); color: var(--success); }
+.load-more { text-align: center; padding: 16px; }
+.load-more button { padding: 8px 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 13px; font-weight: 600; }
+.load-more button:hover { background: var(--primary-light); border-color: var(--primary); }
+.loading { text-align: center; padding: 40px; color: var(--text-muted); }
+.empty { text-align: center; padding: 60px 20px; color: var(--text-muted); }
+.empty .icon { font-size: 48px; margin-bottom: 12px; }
+.empty .title { font-size: 16px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+.error { text-align: center; padding: 40px; color: var(--danger); }
+.error .icon { font-size: 48px; margin-bottom: 12px; }
+.retry-btn { padding: 8px 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 12px; }
+.retry-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.conflict-toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; background: var(--warning); color: white; border-radius: 6px; font-size: 13px; font-weight: 600; z-index: 1000; display: none; }
+.conflict-toast.show { display: block; animation: fadeIn 0.3s; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📋 临床任务中心</h1>
+  <div class="header-right">
+    <div id="user-card" class="user-card">
+      <span class="user-name" id="user-name">加载中...</span>
+      <span class="user-org" id="user-org"></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <span id="status-dot" class="status-dot live"></span>
+      <label style="font-size:12px;color:var(--text-muted);">自动刷新</label>
+    </div>
+    <select id="interval-select" class="interval-select">
+      <option value="10">10秒</option>
+      <option value="30" selected>30秒</option>
+      <option value="60">60秒</option>
+      <option value="0">关闭</option>
+    </select>
+    <button id="pause-btn" class="pause-btn" title="暂停/恢复轮询">⏸ 暂停</button>
+    <button id="refresh-btn" class="refresh-btn primary">🔄 刷新</button>
+  </div>
+</div>
+
+<div class="stats-row">
+  <div class="stat-card"><div class="label">待处理</div><div class="value primary" id="stat-pending">0</div></div>
+  <div class="stat-card"><div class="label">进行中</div><div class="value info" id="stat-in_progress">0</div></div>
+  <div class="stat-card"><div class="label">即将超时</div><div class="value warning" id="stat-due_soon">0</div></div>
+  <div class="stat-card"><div class="label">已超时</div><div class="value danger" id="stat-overdue">0</div></div>
+  <div class="stat-card"><div class="label">已完成</div><div class="value success" id="stat-completed">0</div></div>
+</div>
+
+<div class="view-tabs" id="view-tabs">
+  <button class="view-tab active" data-view="my">我的任务</button>
+  <button class="view-tab" data-view="available">可领取任务</button>
+</div>
+
+<div class="filter-bar">
+  <label>状态</label>
+  <select id="filter-status">
+    <option value="">全部状态</option>
+    <option value="pending">待处理</option>
+    <option value="assigned">已指派</option>
+    <option value="in_progress">进行中</option>
+    <option value="overdue">已超时</option>
+    <option value="escalated">已升级</option>
+    <option value="completed">已完成</option>
+  </select>
+  <label>优先级</label>
+  <select id="filter-priority">
+    <option value="">全部优先级</option>
+    <option value="urgent">紧急</option>
+    <option value="high">高</option>
+    <option value="medium">中</option>
+    <option value="low">低</option>
+  </select>
+  <label>任务类型</label>
+  <select id="filter-type">
+    <option value="">全部类型</option>
+    <option value="acknowledge_event">确认事件</option>
+    <option value="start_assessment">开始评估</option>
+    <option value="record_intervention">记录处置</option>
+    <option value="schedule_review">安排复查</option>
+    <option value="complete_review">完成复查</option>
+    <option value="handoff_review">交接复查</option>
+  </select>
+  <label>超时状态</label>
+  <select id="filter-overdue">
+    <option value="">全部</option>
+    <option value="true">已超时</option>
+    <option value="false">未超时</option>
+  </select>
+</div>
+
+<div id="task-list" class="task-list">
+  <div class="loading">加载中...</div>
+</div>
+
+<div id="load-more" class="load-more" style="display:none;">
+  <button id="load-more-btn">加载更多</button>
+</div>
+
+<div id="conflict-toast" class="conflict-toast">⚠️ 任务已被其他用户更新，正在重新加载...</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ---- State ----
+  var tasks = [];
+  var currentCursor = null;
+  var hasMore = false;
+  var isLoading = false;
+  var isPaused = false;
+  var pollingTimer = null;
+  var pollInterval = 30;
+  var consecutiveErrors = 0;
+  var baseDelay = 1000;
+  var userInfo = null;
+  var currentView = 'my'; // 'my' or 'available'
+
+  // ---- DOM ----
+  var $list = document.getElementById('task-list');
+  var $loadMore = document.getElementById('load-more');
+  var $loadMoreBtn = document.getElementById('load-more-btn');
+  var $userName = document.getElementById('user-name');
+  var $userOrg = document.getElementById('user-org');
+  var $statusDot = document.getElementById('status-dot');
+  var $pauseBtn = document.getElementById('pause-btn');
+  var $refreshBtn = document.getElementById('refresh-btn');
+  var $intervalSelect = document.getElementById('interval-select');
+  var $filterStatus = document.getElementById('filter-status');
+  var $filterPriority = document.getElementById('filter-priority');
+  var $filterType = document.getElementById('filter-type');
+  var $filterOverdue = document.getElementById('filter-overdue');
+  var $viewTabs = document.getElementById('view-tabs');
+  var $statPending = document.getElementById('stat-pending');
+  var $statInProgress = document.getElementById('stat-in_progress');
+  var $statDueSoon = document.getElementById('stat-due_soon');
+  var $statOverdue = document.getElementById('stat-overdue');
+  var $statCompleted = document.getElementById('stat-completed');
+  var $conflictToast = document.getElementById('conflict-toast');
+
+  // ---- XSS helpers ----
+  function esc(str) {
+    if (str == null) return '';
+    var s = String(str);
+    var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return s.replace(/[&<>"']/g, function(c) { return map[c]; });
+  }
+
+  function textContent(el, str) {
+    el.textContent = str;
+  }
+
+  // ---- Time formatting ----
+  function relativeTime(isoStr) {
+    if (!isoStr) return '';
+    var d = new Date(isoStr);
+    var now = new Date();
+    var diff = Math.floor((now - d) / 1000);
+    if (diff < 60) return '刚刚';
+    if (diff < 3600) return Math.floor(diff / 60) + '分钟前';
+    if (diff < 86400) return Math.floor(diff / 3600) + '小时前';
+    if (diff < 2592000) return Math.floor(diff / 86400) + '天前';
+    return d.toLocaleDateString('zh-CN');
+  }
+
+  function formatRemaining(seconds) {
+    if (seconds == null) return '';
+    if (seconds < 0) return '已超时 ' + Math.floor(Math.abs(seconds) / 60) + ' 分钟';
+    if (seconds < 60) return Math.floor(seconds) + ' 秒';
+    if (seconds < 3600) return Math.floor(seconds / 60) + ' 分钟';
+    return Math.floor(seconds / 3600) + ' 小时 ' + Math.floor((seconds % 3600) / 60) + ' 分钟';
+  }
+
+  // ---- Label maps ----
+  var STATUS_LABELS = {
+    'pending': '待处理',
+    'assigned': '已指派',
+    'in_progress': '进行中',
+    'completed': '已完成',
+    'overdue': '已超时',
+    'escalated': '已升级',
+    'cancelled': '已取消'
+  };
+
+  var PRIORITY_LABELS = {
+    'urgent': '紧急',
+    'high': '高',
+    'medium': '中',
+    'low': '低'
+  };
+
+  var TASK_TYPE_LABELS = {
+    'acknowledge_event': '确认事件',
+    'start_assessment': '开始评估',
+    'record_intervention': '记录处置',
+    'schedule_review': '安排复查',
+    'complete_review': '完成复查',
+    'handoff_review': '交接复查'
+  };
+
+  // ---- API ----
+  function buildUrl(cursor, reset) {
+    var base;
+    if (currentView === 'my') {
+      base = '/api/v1/tasks/my';
+    } else {
+      base = '/api/v1/tasks/available';
+    }
+    return base;
+  }
+
+  function buildListUrl(cursor, reset) {
+    var base = '/api/v1/tasks?organization_id=' + encodeURIComponent(userInfo ? userInfo.organization_id : 'org-demo');
+    var status = $filterStatus.value;
+    if (status) base += '&status=' + encodeURIComponent(status);
+    var taskType = $filterType.value;
+    if (taskType) base += '&task_type=' + encodeURIComponent(taskType);
+    var overdue = $filterOverdue.value;
+    if (overdue) base += '&overdue=' + encodeURIComponent(overdue);
+    if (cursor && !reset) base += '&cursor=' + encodeURIComponent(cursor);
+    base += '&limit=20';
+    return base;
+  }
+
+  function apiFetch(url) {
+    return fetch(url, { credentials: 'same-origin' }).then(function(resp) {
+      if (resp.status === 401) {
+        throw new Error('AUTH_REQUIRED');
+      }
+      if (!resp.ok) throw new Error('HTTP_' + resp.status);
+      return resp.json();
+    });
+  }
+
+  // ---- Request dedup ----
+  function acquireFetch() {
+    if (isLoading) return false;
+    isLoading = true;
+    return true;
+  }
+
+  function releaseFetch() {
+    isLoading = false;
+  }
+
+  // ---- Render ----
+  function renderTasks(items, append) {
+    if (!append) {
+      tasks = [];
+    }
+    if (append) {
+      tasks = tasks.concat(items);
+    } else {
+      tasks = items;
+    }
+
+    if (tasks.length === 0) {
+      $list.innerHTML = '';
+      var emptyDiv = document.createElement('div');
+      emptyDiv.className = 'empty';
+      var iconSpan = document.createElement('div');
+      iconSpan.className = 'icon';
+      textContent(iconSpan, '📋');
+      emptyDiv.appendChild(iconSpan);
+      var titleDiv = document.createElement('div');
+      titleDiv.className = 'title';
+      textContent(titleDiv, currentView === 'my' ? '暂无待办任务' : '暂无可领取任务');
+      emptyDiv.appendChild(titleDiv);
+      var descP = document.createElement('p');
+      textContent(descP, currentView === 'my' ? '当前没有分配给您的任务' : '当前没有与您角色匹配的可领取任务');
+      emptyDiv.appendChild(descP);
+      $list.appendChild(emptyDiv);
+      $loadMore.style.display = 'none';
+      return;
+    }
+
+    if (!append) $list.innerHTML = '';
+
+    items.forEach(function(t) {
+      var item = document.createElement('div');
+      item.className = 'task-item';
+      if (t.time_status && t.time_status.overdue) item.className += ' overdue';
+      else if (t.time_status && t.time_status.due_soon) item.className += ' due_soon';
+      else if (t.status === 'in_progress') item.className += ' in_progress';
+      else if (t.status === 'completed') item.className += ' completed';
+
+      // Header
+      var header = document.createElement('div');
+      header.className = 'task-header';
+      var title = document.createElement('div');
+      title.className = 'task-title';
+      textContent(title, t.title || TASK_TYPE_LABELS[t.task_type] || t.task_type);
+      header.appendChild(title);
+      var time = document.createElement('div');
+      time.className = 'task-time';
+      textContent(time, relativeTime(t.created_at));
+      header.appendChild(time);
+      item.appendChild(header);
+
+      // Body
+      var body = document.createElement('div');
+      body.className = 'task-body';
+
+      // Meta info
+      var meta = document.createElement('div');
+      meta.className = 'task-meta';
+
+      if (t.patient_id) {
+        var patientLink = document.createElement('a');
+        patientLink.href = '/patient-monitor?patient_id=' + encodeURIComponent(t.patient_id);
+        textContent(patientLink, '患者: ' + t.patient_id);
+        meta.appendChild(patientLink);
+      }
+
+      if (t.event_id) {
+        var eventLink = document.createElement('a');
+        eventLink.href = '/workbench?event_id=' + encodeURIComponent(t.event_id);
+        textContent(eventLink, '事件: ' + t.event_id);
+        meta.appendChild(eventLink);
+      }
+
+      if (t.assigned_actor_id) {
+        var assignee = document.createElement('span');
+        textContent(assignee, '负责人: ' + t.assigned_actor_id);
+        meta.appendChild(assignee);
+      }
+
+      if (t.assigned_role) {
+        var role = document.createElement('span');
+        textContent(role, '角色: ' + t.assigned_role);
+        meta.appendChild(role);
+      }
+
+      body.appendChild(meta);
+
+      // Time status
+      if (t.time_status) {
+        var timeInfo = document.createElement('div');
+        timeInfo.style.marginTop = '4px';
+        timeInfo.style.fontSize = '12px';
+        if (t.time_status.overdue) {
+          textContent(timeInfo, '⚠️ 已超时 ' + formatRemaining(t.time_status.remaining_seconds));
+          timeInfo.style.color = 'var(--danger)';
+        } else if (t.time_status.due_soon) {
+          textContent(timeInfo, '⏰ 即将超时，剩余 ' + formatRemaining(t.time_status.remaining_seconds));
+          timeInfo.style.color = 'var(--warning)';
+        } else if (t.time_status.remaining_seconds != null) {
+          textContent(timeInfo, '⏱ 剩余 ' + formatRemaining(t.time_status.remaining_seconds));
+          timeInfo.style.color = 'var(--text-muted)';
+        }
+        body.appendChild(timeInfo);
+      }
+
+      item.appendChild(body);
+
+      // Footer
+      var footer = document.createElement('div');
+      footer.className = 'task-footer';
+
+      var tags = document.createElement('div');
+      tags.className = 'task-tags';
+
+      // Status badge
+      var statusBadge = document.createElement('span');
+      statusBadge.className = 'badge status-' + esc(t.status);
+      textContent(statusBadge, STATUS_LABELS[t.status] || t.status);
+      tags.appendChild(statusBadge);
+
+      // Priority badge
+      var priorityBadge = document.createElement('span');
+      priorityBadge.className = 'badge priority-' + esc(t.priority);
+      textContent(priorityBadge, PRIORITY_LABELS[t.priority] || t.priority);
+      tags.appendChild(priorityBadge);
+
+      // Task type badge
+      var typeBadge = document.createElement('span');
+      typeBadge.className = 'badge';
+      typeBadge.style.background = 'var(--unknown-light)';
+      typeBadge.style.color = 'var(--unknown)';
+      textContent(typeBadge, TASK_TYPE_LABELS[t.task_type] || t.task_type);
+      tags.appendChild(typeBadge);
+
+      // Time status badge
+      if (t.time_status) {
+        var timeBadge = document.createElement('span');
+        if (t.time_status.overdue) {
+          timeBadge.className = 'badge time-overdue';
+          textContent(timeBadge, '已超时');
+        } else if (t.time_status.due_soon) {
+          timeBadge.className = 'badge time-due_soon';
+          textContent(timeBadge, '即将超时');
+        } else {
+          timeBadge.className = 'badge time-normal';
+          textContent(timeBadge, '正常');
+        }
+        tags.appendChild(timeBadge);
+      }
+
+      footer.appendChild(tags);
+
+      // Actions
+      var actions = document.createElement('div');
+      actions.className = 'task-actions';
+
+      if (currentView === 'available' && t.status === 'pending' && !t.assigned_actor_id) {
+        var assignBtn = document.createElement('button');
+        assignBtn.className = 'assign';
+        textContent(assignBtn, '领取');
+        assignBtn.addEventListener('click', function() { assignTask(t, assignBtn); });
+        actions.appendChild(assignBtn);
+      }
+
+      if (currentView === 'my' && (t.status === 'pending' || t.status === 'assigned') && t.assigned_actor_id === (userInfo ? userInfo.actor_id : '')) {
+        var startBtn = document.createElement('button');
+        startBtn.className = 'start';
+        textContent(startBtn, '开始');
+        startBtn.addEventListener('click', function() { startTask(t, startBtn); });
+        actions.appendChild(startBtn);
+      }
+
+      if (currentView === 'my' && t.status === 'in_progress' && t.assigned_actor_id === (userInfo ? userInfo.actor_id : '')) {
+        var completeBtn = document.createElement('button');
+        completeBtn.className = 'complete';
+        textContent(completeBtn, '完成');
+        completeBtn.addEventListener('click', function() { completeTask(t, completeBtn); });
+        actions.appendChild(completeBtn);
+      }
+
+      if (currentView === 'my' && (t.status === 'assigned' || t.status === 'in_progress') && t.assigned_actor_id === (userInfo ? userInfo.actor_id : '')) {
+        var reassignBtn = document.createElement('button');
+        reassignBtn.className = 'reassign';
+        textContent(reassignBtn, '转交');
+        reassignBtn.addEventListener('click', function() { reassignTask(t, reassignBtn); });
+        actions.appendChild(reassignBtn);
+      }
+
+      footer.appendChild(actions);
+      item.appendChild(footer);
+      $list.appendChild(item);
+    });
+
+    $loadMore.style.display = hasMore ? '' : 'none';
+  }
+
+  function updateStats() {
+    // Fetch status counts
+    var orgId = userInfo ? userInfo.organization_id : 'org-demo';
+    var actorId = userInfo ? userInfo.actor_id : '';
+    var url = '/api/v1/tasks/status-counts?organization_id=' + encodeURIComponent(orgId);
+    if (currentView === 'my' && actorId) {
+      url += '&actor_id=' + encodeURIComponent(actorId);
+    }
+    apiFetch(url).then(function(data) {
+      var counts = data.counts || {};
+      textContent($statPending, String((counts.pending || 0) + (counts.assigned || 0)));
+      textContent($statInProgress, String(counts.in_progress || 0));
+      textContent($statCompleted, String(counts.completed || 0));
+      // Due soon and overdue are computed client-side from time_status
+      var dueSoon = 0;
+      var overdue = 0;
+      tasks.forEach(function(t) {
+        if (t.time_status && t.time_status.overdue) overdue++;
+        else if (t.time_status && t.time_status.due_soon) dueSoon++;
+      });
+      textContent($statDueSoon, String(dueSoon));
+      textContent($statOverdue, String(overdue));
+    }).catch(function() {});
+  }
+
+  // ---- Actions ----
+  function assignTask(task, btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var actorId = userInfo ? userInfo.actor_id : '';
+    var orgId = userInfo ? userInfo.organization_id : '';
+    fetch('/api/v1/tasks/' + encodeURIComponent(task.task_id) + '/assign', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        organization_id: orgId,
+        assigned_actor_id: actorId,
+        assigned_role: task.assigned_role,
+        expected_version: task.version
+      })
+    }).then(function(resp) {
+      if (resp.status === 409) {
+        showConflictToast();
+        loadTasks(null, true);
+        throw new Error('CONFLICT');
+      }
+      if (!resp.ok) throw new Error('HTTP_' + resp.status);
+      return resp.json();
+    }).then(function() {
+      loadTasks(null, true);
+      updateStats();
+    }).catch(function(err) {
+      if (err.message !== 'CONFLICT') btn.disabled = false;
+    });
+  }
+
+  function startTask(task, btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var actorId = userInfo ? userInfo.actor_id : '';
+    var orgId = userInfo ? userInfo.organization_id : '';
+    fetch('/api/v1/tasks/' + encodeURIComponent(task.task_id) + '/start', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        organization_id: orgId,
+        assigned_actor_id: actorId,
+        expected_version: task.version
+      })
+    }).then(function(resp) {
+      if (resp.status === 409) {
+        showConflictToast();
+        loadTasks(null, true);
+        throw new Error('CONFLICT');
+      }
+      if (!resp.ok) throw new Error('HTTP_' + resp.status);
+      return resp.json();
+    }).then(function() {
+      loadTasks(null, true);
+      updateStats();
+    }).catch(function(err) {
+      if (err.message !== 'CONFLICT') btn.disabled = false;
+    });
+  }
+
+  function completeTask(task, btn) {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var actorId = userInfo ? userInfo.actor_id : '';
+    var orgId = userInfo ? userInfo.organization_id : '';
+    fetch('/api/v1/tasks/' + encodeURIComponent(task.task_id) + '/complete', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        organization_id: orgId,
+        assigned_actor_id: actorId,
+        expected_version: task.version
+      })
+    }).then(function(resp) {
+      if (resp.status === 409) {
+        showConflictToast();
+        loadTasks(null, true);
+        throw new Error('CONFLICT');
+      }
+      if (!resp.ok) throw new Error('HTTP_' + resp.status);
+      return resp.json();
+    }).then(function() {
+      loadTasks(null, true);
+      updateStats();
+    }).catch(function(err) {
+      if (err.message !== 'CONFLICT') btn.disabled = false;
+    });
+  }
+
+  function reassignTask(task, btn) {
+    if (btn.disabled) return;
+    var newActorId = prompt('请输入转交目标人员 ID:');
+    if (!newActorId || !newActorId.trim()) {
+      btn.disabled = false;
+      return;
+    }
+    btn.disabled = true;
+    var orgId = userInfo ? userInfo.organization_id : '';
+    fetch('/api/v1/tasks/' + encodeURIComponent(task.task_id) + '/reassign', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        organization_id: orgId,
+        new_actor_id: newActorId.trim(),
+        expected_version: task.version
+      })
+    }).then(function(resp) {
+      if (resp.status === 409) {
+        showConflictToast();
+        loadTasks(null, true);
+        throw new Error('CONFLICT');
+      }
+      if (!resp.ok) throw new Error('HTTP_' + resp.status);
+      return resp.json();
+    }).then(function() {
+      loadTasks(null, true);
+      updateStats();
+    }).catch(function(err) {
+      if (err.message !== 'CONFLICT') btn.disabled = false;
+    });
+  }
+
+  function showConflictToast() {
+    $conflictToast.classList.add('show');
+    setTimeout(function() {
+      $conflictToast.classList.remove('show');
+    }, 3000);
+  }
+
+  // ---- Data fetch ----
+  function loadTasks(cursor, reset) {
+    if (!acquireFetch()) return;
+    $statusDot.className = 'status-dot live';
+
+    var url;
+    if (currentView === 'my') {
+      url = '/api/v1/tasks/my';
+    } else {
+      url = '/api/v1/tasks/available';
+    }
+
+    apiFetch(url).then(function(data) {
+      consecutiveErrors = 0;
+      baseDelay = 1000;
+      hasMore = !!data.next_cursor;
+      currentCursor = data.next_cursor;
+
+      // Apply client-side filters
+      var items = data.tasks || [];
+      var status = $filterStatus.value;
+      var priority = $filterPriority.value;
+      var taskType = $filterType.value;
+      var overdue = $filterOverdue.value;
+
+      if (status) {
+        items = items.filter(function(t) { return t.status === status; });
+      }
+      if (priority) {
+        items = items.filter(function(t) { return t.priority === priority; });
+      }
+      if (taskType) {
+        items = items.filter(function(t) { return t.task_type === taskType; });
+      }
+      if (overdue === 'true') {
+        items = items.filter(function(t) { return t.time_status && t.time_status.overdue; });
+      } else if (overdue === 'false') {
+        items = items.filter(function(t) { return !t.time_status || !t.time_status.overdue; });
+      }
+
+      renderTasks(items, !!cursor && !reset);
+      updateStats();
+      releaseFetch();
+    }).catch(function(err) {
+      releaseFetch();
+      consecutiveErrors++;
+      if (err.message === 'AUTH_REQUIRED') {
+        $list.innerHTML = '';
+        var errDiv = document.createElement('div');
+        errDiv.className = 'error';
+        var iconEl = document.createElement('div');
+        iconEl.className = 'icon';
+        textContent(iconEl, '🔒');
+        errDiv.appendChild(iconEl);
+        var msgEl = document.createElement('p');
+        textContent(msgEl, '请先登录后访问临床任务中心');
+        errDiv.appendChild(msgEl);
+        $list.appendChild(errDiv);
+        stopPolling();
+        return;
+      }
+      $list.innerHTML = '';
+      var errDiv2 = document.createElement('div');
+      errDiv2.className = 'error';
+      var iconEl2 = document.createElement('div');
+      iconEl2.className = 'icon';
+      textContent(iconEl2, '⚠️');
+      errDiv2.appendChild(iconEl2);
+      var msgEl2 = document.createElement('p');
+      textContent(msgEl2, '加载失败，请稍后重试');
+      errDiv2.appendChild(msgEl2);
+      var retryBtn = document.createElement('button');
+      retryBtn.className = 'retry-btn';
+      textContent(retryBtn, '重试');
+      retryBtn.addEventListener('click', function() { loadTasks(null, true); });
+      errDiv2.appendChild(retryBtn);
+      $list.appendChild(errDiv2);
+      // Exponential backoff
+      var delay = Math.min(baseDelay * Math.pow(2, consecutiveErrors - 1), 30000);
+      if (isPolling()) {
+        setTimeout(function() { if (!isPaused) poll(); }, delay);
+      }
+    });
+  }
+
+  function loadSession() {
+    apiFetch('/api/v1/session/current').then(function(data) {
+      userInfo = data;
+      textContent($userName, data.display_name || data.actor_id);
+      var roles = (data.roles_cn || data.roles || []).join(', ');
+      var org = data.organization_display || data.organization_id || '';
+      var fac = data.facility_display || data.facility_id || '';
+      textContent($userOrg, org + ' · ' + fac + ' · ' + roles);
+    }).catch(function() {
+      textContent($userName, '未登录');
+    });
+  }
+
+  // ---- Polling ----
+  function isPolling() {
+    return pollInterval > 0;
+  }
+
+  function startPolling() {
+    stopPolling();
+    if (pollInterval <= 0) return;
+    pollingTimer = setInterval(function() { poll(); }, pollInterval * 1000);
+    $statusDot.className = 'status-dot live';
+  }
+
+  function stopPolling() {
+    if (pollingTimer) {
+      clearInterval(pollingTimer);
+      pollingTimer = null;
+    }
+  }
+
+  function poll() {
+    if (isPaused) return;
+    loadTasks(null, true);
+  }
+
+  // ---- Visibility API: pause when hidden ----
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+      stopPolling();
+      $statusDot.className = 'status-dot paused';
+    } else {
+      if (!isPaused && isPolling()) {
+        poll();
+        startPolling();
+      }
+    }
+  });
+
+  // ---- Event bindings ----
+  $viewTabs.addEventListener('click', function(e) {
+    var btn = e.target.closest('.view-tab');
+    if (!btn) return;
+    $viewTabs.querySelectorAll('.view-tab').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    currentView = btn.getAttribute('data-view');
+    loadTasks(null, true);
+  });
+
+  $filterStatus.addEventListener('change', function() { loadTasks(null, true); });
+  $filterPriority.addEventListener('change', function() { loadTasks(null, true); });
+  $filterType.addEventListener('change', function() { loadTasks(null, true); });
+  $filterOverdue.addEventListener('change', function() { loadTasks(null, true); });
+
+  $refreshBtn.addEventListener('click', function() { loadTasks(null, true); });
+
+  $pauseBtn.addEventListener('click', function() {
+    isPaused = !isPaused;
+    if (isPaused) {
+      stopPolling();
+      $pauseBtn.textContent = '▶ 恢复';
+      $pauseBtn.classList.add('paused');
+      $statusDot.className = 'status-dot paused';
+    } else {
+      poll();
+      startPolling();
+      $pauseBtn.textContent = '⏸ 暂停';
+      $pauseBtn.classList.remove('paused');
+      $statusDot.className = 'status-dot live';
+    }
+  });
+
+  $intervalSelect.addEventListener('change', function() {
+    pollInterval = parseInt($intervalSelect.value, 10) || 0;
+    stopPolling();
+    if (!isPaused && isPolling()) startPolling();
+    if (pollInterval === 0) {
+      $statusDot.className = 'status-dot paused';
+    }
+  });
+
+  $loadMoreBtn.addEventListener('click', function() {
+    if (currentCursor) loadTasks(currentCursor, false);
+  });
+
+  // ---- Init ----
+  loadSession();
+  loadTasks(null, true);
+  startPolling();
+})();
+</script>
+</body>
+</html>

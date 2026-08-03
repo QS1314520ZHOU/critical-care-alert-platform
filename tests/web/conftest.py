@@ -12,6 +12,8 @@ from ccalert.api.deps import AppState
 def _create_test_app() -> FastAPI:
     """Create a test-specific FastAPI app with monitoring page route."""
     from ccalert.api.monitoring_page_router import router as monitoring_router
+    from ccalert.api.notification_page_router import router as notification_page_router
+    from ccalert.api.task_page_router import router as task_page_router
 
     app = FastAPI(title="Test App")
 
@@ -22,6 +24,12 @@ def _create_test_app() -> FastAPI:
 
     # Include monitoring page router (provides GET /monitoring-dashboard)
     app.include_router(monitoring_router)
+
+    # Include notification page router (provides GET /notification-center)
+    app.include_router(notification_page_router)
+
+    # Include task page router (provides GET /clinical-task-center)
+    app.include_router(task_page_router)
 
     return app
 
