@@ -131,6 +131,12 @@ class AssignTaskRequest(BaseModel):
         return v
 
 
+class NotificationActionRequest(BaseModel):
+    """通知操作请求体（标记已读/确认）。不接受客户端身份信息。"""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
 class ReassignTaskRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 

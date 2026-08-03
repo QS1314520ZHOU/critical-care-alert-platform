@@ -650,6 +650,8 @@ class PGInAppNotificationRepository:
         organization_id: str,
         recipient_actor_id: str,
         status: NotificationStatus | None = None,
+        notification_type: str | None = None,
+        severity: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
     ) -> list[InAppNotification]:
@@ -659,6 +661,10 @@ class PGInAppNotificationRepository:
         )
         if status is not None:
             stmt = stmt.where(models.InAppNotificationRow.status == status.value)
+        if notification_type is not None:
+            stmt = stmt.where(models.InAppNotificationRow.notification_type == notification_type)
+        if severity is not None:
+            stmt = stmt.where(models.InAppNotificationRow.severity == severity)
 
         stmt = stmt.order_by(
             models.InAppNotificationRow.created_at.desc(),

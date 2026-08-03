@@ -2415,21 +2415,30 @@ class TestTaskCompletionAPI:
 
     async def test_notification_bell_shows_unread(self, client: object) -> None:
         """通知铃铛显示未读数。"""
+        import os
+
         from httpx import AsyncClient
 
         assert isinstance(client, AsyncClient)
 
-        # Replay to create events (which auto-creates tasks and notifications)
-        await client.post("/api/v1/demo/timelines/gradual-deterioration/replay")
+        # Need demo mode for CurrentActor
+        old_val = os.environ.get("CCALERT_DEMO_MODE")
+        os.environ["CCALERT_DEMO_MODE"] = "true"
+        try:
+            # Replay to create events (which auto-creates tasks and notifications)
+            await client.post("/api/v1/demo/timelines/gradual-deterioration/replay")
 
-        # Check unread count
-        res = await client.get(
-            "/api/v1/notifications/unread-count?organization_id=org-demo&actor_id=demo-clinician-001"
-        )
-        assert res.status_code == 200
-        data = res.json()
-        # May be 0 if no tasks have assigned_actor_id set
-        assert data["unread_count"] >= 0
+            # Check unread count — identity now comes from CurrentActor, not query params
+            res = await client.get("/api/v1/notifications/unread-count")
+            assert res.status_code == 200
+            data = res.json()
+            # May be 0 if no tasks have assigned_actor_id set
+            assert data["unread_count"] >= 0
+        finally:
+            if old_val is None:
+                os.environ.pop("CCALERT_DEMO_MODE", None)
+            else:
+                os.environ["CCALERT_DEMO_MODE"] = old_val
 
 
 # ---------------------------------------------------------------------------

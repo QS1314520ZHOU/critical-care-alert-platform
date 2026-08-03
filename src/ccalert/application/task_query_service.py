@@ -179,6 +179,8 @@ class NotificationQueryService:
         organization_id: str,
         recipient_actor_id: str,
         status: str | None = None,
+        notification_type: str | None = None,
+        severity: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
     ) -> list[InAppNotification]:
@@ -188,6 +190,8 @@ class NotificationQueryService:
             organization_id=organization_id,
             recipient_actor_id=recipient_actor_id,
             status=notif_status,
+            notification_type=notification_type,
+            severity=severity,
             limit=limit,
             cursor=cursor,
         )

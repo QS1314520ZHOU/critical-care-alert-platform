@@ -538,58 +538,73 @@ async def handoff_task(
 @router.get("/notifications", response_model=NotificationListResponse)
 async def list_notifications(
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
-    actor_id: str = Query(..., description="Actor ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     status: str | None = Query(None),
+    notification_type: str | None = Query(None),
+    severity: str | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
     cursor: str | None = Query(None),
 ) -> NotificationListResponse | JSONResponse:
-    """List notifications for an actor."""
+    """列出当前用户的通知。
+
+    身份信息从 CurrentActor 获取，不允许客户端指定。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
-    if not organization_id.strip() or not actor_id.strip():
-        return _error_response(422, "invalid_param", "organization_id and actor_id are required")
 
     try:
         assert state.notification_query is not None
+        # Fetch limit+1 to determine if there are more items
         notifications = await state.notification_query.list_notifications(
-            organization_id=organization_id,
-            recipient_actor_id=actor_id,
+            organization_id=actor.organization_id,
+            recipient_actor_id=actor.actor_id,
             status=status,
-            limit=limit,
+            notification_type=notification_type,
+            severity=severity,
+            limit=limit + 1,
             cursor=cursor,
         )
     except Exception:
-        return _error_response(500, "query_error", "Failed to query notifications")
+        return _error_response(500, "query_error", "查询通知失败")
+
+    has_more = len(notifications) > limit
+    if has_more:
+        notifications = notifications[:limit]
 
     dtos = [_notification_to_dto(n) for n in notifications]
-    next_cursor = dtos[-1].notification_id if len(dtos) == limit and len(notifications) > limit else None
+    next_cursor = dtos[-1].notification_id if has_more else None
 
     return NotificationListResponse(
         notifications=dtos,
         next_cursor=next_cursor,
-        total_count=len(notifications),
+        total_count=len(dtos),
     )
 
 
 @router.get("/notifications/unread-count", response_model=UnreadCountDTO)
 async def get_unread_count(
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
-    actor_id: str = Query(..., description="Actor ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> UnreadCountDTO | JSONResponse:
-    """Get unread notification count."""
+    """获取当前用户的未读通知数量。
+
+    身份信息从 CurrentActor 获取，未登录返回 401。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
-    if not organization_id.strip() or not actor_id.strip():
-        return _error_response(422, "invalid_param", "organization_id and actor_id are required")
 
     try:
         assert state.notification_query is not None
         count = await state.notification_query.get_unread_count(
-            organization_id=organization_id,
-            recipient_actor_id=actor_id,
+            organization_id=actor.organization_id,
+            recipient_actor_id=actor.actor_id,
         )
     except Exception:
-        return _error_response(500, "query_error", "Failed to query unread count")
+        return _error_response(500, "query_error", "查询未读数量失败")
 
     return UnreadCountDTO(unread_count=count)
 
@@ -597,24 +612,31 @@ async def get_unread_count(
 @router.post("/notifications/{notification_id}/read", response_model=NotificationDTO)
 async def mark_notification_read(
     notification_id: str,
-    body: AssignTaskRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> NotificationDTO | JSONResponse:
-    """Mark a notification as read."""
+    """标记通知为已读。
+
+    身份信息从 CurrentActor 获取，重复标记已读幂等。
+    不存在或不属于当前用户的通知返回 404。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     try:
         assert state.notification_service is not None
         notification = await state.notification_service.mark_read(
             notification_id=notification_id,
-            organization_id=body.organization_id,
-            recipient_actor_id=body.assigned_actor_id,
+            organization_id=actor.organization_id,
+            recipient_actor_id=actor.actor_id,
         )
     except Exception:
-        return _error_response(500, "operation_error", "Failed to mark notification as read")
+        return _error_response(500, "operation_error", "标记已读失败")
 
     if notification is None:
-        return _error_response(404, "not_found", "Notification not found")
+        return _error_response(404, "not_found", "通知不存在")
 
     return _notification_to_dto(notification)
 
@@ -622,24 +644,31 @@ async def mark_notification_read(
 @router.post("/notifications/{notification_id}/acknowledge", response_model=NotificationDTO)
 async def acknowledge_notification(
     notification_id: str,
-    body: AssignTaskRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> NotificationDTO | JSONResponse:
-    """Acknowledge a notification."""
+    """确认通知。
+
+    身份信息从 CurrentActor 获取，重复确认幂等。
+    不存在或不属于当前用户的通知返回 404。
+    """
+    if isinstance(actor, JSONResponse):
+        return actor
+
     state = _get_state(request)
 
     try:
         assert state.notification_service is not None
         notification = await state.notification_service.acknowledge_notification(
             notification_id=notification_id,
-            organization_id=body.organization_id,
-            recipient_actor_id=body.assigned_actor_id,
+            organization_id=actor.organization_id,
+            recipient_actor_id=actor.actor_id,
         )
     except Exception:
-        return _error_response(500, "operation_error", "Failed to acknowledge notification")
+        return _error_response(500, "operation_error", "确认通知失败")
 
     if notification is None:
-        return _error_response(404, "not_found", "Notification not found")
+        return _error_response(404, "not_found", "通知不存在")
 
     return _notification_to_dto(notification)
 

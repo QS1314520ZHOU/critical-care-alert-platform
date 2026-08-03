@@ -16,6 +16,7 @@ from .evaluation_router import router as evaluation_router
 from .import_router import router as import_router
 from .monitoring_page_router import router as monitoring_page_router
 from .monitoring_router import router as monitoring_router
+from .notification_page_router import router as notification_page_router
 from .patient_router import router as patient_router
 from .router import router
 from .task_router import router as task_router
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(evaluation_router)
     app.include_router(monitoring_router)
     app.include_router(monitoring_page_router)
+    app.include_router(notification_page_router)
 
     # Serve static files
     static_dir = Path(__file__).parent.parent / "web" / "static"

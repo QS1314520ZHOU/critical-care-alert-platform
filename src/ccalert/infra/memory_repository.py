@@ -563,6 +563,8 @@ class MemoryInAppNotificationRepository:
         organization_id: str,
         recipient_actor_id: str,
         status: NotificationStatus | None = None,
+        notification_type: str | None = None,
+        severity: str | None = None,
         limit: int = 50,
         cursor: str | None = None,
     ) -> list[InAppNotification]:
@@ -573,8 +575,12 @@ class MemoryInAppNotificationRepository:
         ]
         if status is not None:
             results = [n for n in results if n.status == status]
+        if notification_type is not None:
+            results = [n for n in results if n.notification_type.value == notification_type]
+        if severity is not None:
+            results = [n for n in results if n.severity == severity]
 
-        # Sort by created_at desc
+        # Sort by created_at desc, notification_id desc (stable)
         results.sort(key=lambda n: (n.created_at, n.notification_id), reverse=True)
 
         # Cursor pagination

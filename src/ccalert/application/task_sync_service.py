@@ -19,6 +19,7 @@ from ..domain.alert_state_machine import AlertStateMachine
 from ..domain.clinical_task import ClinicalTask
 from ..domain.commands import uuid_hex
 from ..domain.enums import (
+    NotificationStatus,
     RiskEventStatus,
     TaskPriority,
     TaskStatus,
@@ -535,7 +536,7 @@ class NotificationService:
 
         read_notification = notification.model_copy(
             update={
-                "status": "read",  # type: ignore[arg-type]
+                "status": NotificationStatus.READ,
                 "read_at": self._now(),
             }
         )
@@ -559,7 +560,7 @@ class NotificationService:
 
         ack_notification = notification.model_copy(
             update={
-                "status": "acknowledged",  # type: ignore[arg-type]
+                "status": NotificationStatus.ACKNOWLEDGED,
                 "acknowledged_at": self._now(),
             }
         )
