@@ -28,10 +28,10 @@ async def test_cross_org_event_isolation(replayed_client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_cross_org_patient_isolation(replayed_client: AsyncClient):
-    res = await replayed_client.get(f"/api/v1/patients?organization_id={ORG_ID}")
+    res = await replayed_client.get(f"/api/v1/risk-patients?organization_id={ORG_ID}")
     assert res.json()["total_count"] > 0
 
-    res = await replayed_client.get("/api/v1/patients?organization_id=other-org")
+    res = await replayed_client.get("/api/v1/risk-patients?organization_id=other-org")
     assert res.json()["total_count"] == 0
 
 

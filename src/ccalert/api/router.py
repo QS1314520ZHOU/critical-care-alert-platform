@@ -236,12 +236,12 @@ async def list_demo_scenarios() -> dict[str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Patients
+# Risk Patients (risk summaries only — NOT patient records)
 # ---------------------------------------------------------------------------
 
 
-@router.get("/patients", response_model=PatientListResponse)
-async def list_patients(
+@router.get("/risk-patients", response_model=PatientListResponse)
+async def list_risk_patients(
     request: Request,
     organization_id: str = Query(..., description="Organization ID (required)"),
     facility_id: str | None = Query(None, description="Facility ID filter"),
@@ -250,7 +250,7 @@ async def list_patients(
     limit: int = Query(50, ge=1, le=100, description="Max results"),
     cursor: str | None = Query(None, description="Pagination cursor"),
 ) -> PatientListResponse | JSONResponse:
-    """List patient risk summaries."""
+    """List patient risk summaries (from risk events, not patient records)."""
     state = _get_state(request)
 
     if not organization_id.strip():

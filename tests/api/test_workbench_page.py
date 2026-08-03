@@ -28,7 +28,7 @@ async def test_workbench_can_load_patients(client: AsyncClient):
     """Test 23: page JavaScript references patient loading."""
     res = await client.get("/workbench")
     html = res.text
-    assert "/patients" in html
+    assert "/risk-patients" in html
     assert "loadPatients" in html or "patients" in html.lower()
 
 

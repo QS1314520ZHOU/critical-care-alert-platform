@@ -588,7 +588,7 @@ async function loadScenarios() {
 async function refreshAll() { await Promise.all([loadPatients(), loadEvents()]); updateStats(); }
 
 async function loadPatients() {
-  try { const d = await api(`/patients?organization_id=${getOrgId()}&limit=100`); currentPatients = d.patients; renderPatients(); } catch (_e) {}
+  try { const d = await api(`/risk-patients?organization_id=${getOrgId()}&limit=100`); currentPatients = d.patients; renderPatients(); } catch (_e) {}
 }
 
 async function loadEvents() {

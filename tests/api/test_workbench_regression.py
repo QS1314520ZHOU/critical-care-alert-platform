@@ -162,8 +162,8 @@ async def test_all_scenarios_return_non_404(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_all_scenarios_patients_nonempty(replayed_client: AsyncClient):
-    """After loading all 6 scenarios, patient list must be non-empty."""
-    res = await replayed_client.get("/api/v1/patients?organization_id=org-demo")
+    """After loading all 6 scenarios, risk patient list must be non-empty."""
+    res = await replayed_client.get("/api/v1/risk-patients?organization_id=org-demo")
     assert res.status_code == 200
     assert res.json()["total_count"] > 0
 
