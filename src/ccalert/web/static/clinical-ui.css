@@ -1059,10 +1059,19 @@ a:focus-visible {
   inset: 0;
   background-color: rgba(0, 0, 0, 0.5);
   z-index: var(--clinical-z-modal);
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   padding: var(--clinical-spacing-lg);
+}
+
+.modal-overlay.show {
+  display: flex;
+}
+
+.modal-overlay[hidden],
+.modal[hidden] {
+  display: none !important;
 }
 
 .modal {

@@ -6,6 +6,7 @@
 <title>危重症早期预警与处置平台 — 患者监测</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
 <link rel="stylesheet" href="/static/clinical-ui.css">
+<script src="/static/clinical-api.js"></script>
 <style>
 /* Page-specific styles */
 .patient-list { max-height: 400px; overflow-y: auto; }
@@ -704,6 +705,72 @@ let patients = [];
 let encounters = [];
 let clinicalData = [];
 let latestClinicalTime = null; // 最新临床数据时间
+let patientAbortController = null; // 用于取消患者相关请求
+
+// ============================================================================
+// Resource ID Validation
+// ============================================================================
+
+/**
+ * Validate that a value is a valid resource ID (patient_id, encounter_id, etc.)
+ * Prevents null/undefined/empty string from being used in API calls
+ */
+function isValidResourceId(value) {
+  if (value === null || value === undefined) return false;
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed === '') return false;
+  if (trimmed === 'null') return false;
+  if (trimmed === 'undefined') return false;
+  // Check for control characters
+  if (/[\x00-\x1f\x7f]/.test(trimmed)) return false;
+  return true;
+}
+
+/**
+ * Check if a patient is currently selected
+ */
+function hasSelectedPatient() {
+  return isValidResourceId(currentPatientId);
+}
+
+/**
+ * Check if an encounter is currently selected
+ */
+function hasSelectedEncounter() {
+  return isValidResourceId(currentEncounterId);
+}
+
+/**
+ * Require a selected patient, show error and return false if not valid
+ */
+function requireSelectedPatient() {
+  if (!hasSelectedPatient()) {
+    showToast('请先选择患者', 'error');
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Require a selected encounter, show error and return false if not valid
+ */
+function requireSelectedEncounter() {
+  if (!hasSelectedEncounter()) {
+    showToast('请先选择住院记录', 'error');
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Safely encode a resource ID for use in URL paths
+ * Returns null if the ID is not valid
+ */
+function encodeResourceId(value) {
+  if (!isValidResourceId(value)) return null;
+  return encodeURIComponent(value.trim());
+}
 
 // ============================================================================
 // Utility functions
@@ -746,11 +813,65 @@ function switchTab(tabName) {
 }
 
 function showModal(id) {
-  document.getElementById(id).classList.add('show');
+  const modal = document.getElementById(id);
+  modal.removeAttribute('hidden');
+  modal.classList.add('show');
+  // Store previously focused element for restore
+  modal._previousFocus = document.activeElement;
+  // Focus first focusable element
+  const focusable = modal.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (focusable) focusable.focus();
+  // Add focus trap
+  modal.addEventListener('keydown', trapFocus);
 }
 
 function closeModal(id) {
-  document.getElementById(id).classList.remove('show');
+  const modal = document.getElementById(id);
+  modal.classList.remove('show');
+  modal.setAttribute('hidden', '');
+  // Remove focus trap
+  modal.removeEventListener('keydown', trapFocus);
+  // Reset form if present
+  const form = modal.querySelector('form');
+  if (form) form.reset();
+  // Clear validation errors
+  modal.querySelectorAll('.form-error').forEach(el => el.remove());
+  modal.querySelectorAll('.error').forEach(el => el.classList.remove('error'));
+  // Restore focus to previous element
+  if (modal._previousFocus && modal._previousFocus.focus) {
+    modal._previousFocus.focus();
+  }
+}
+
+/**
+ * Trap focus within modal for accessibility
+ */
+function trapFocus(event) {
+  if (event.key !== 'Tab') return;
+
+  const modal = event.currentTarget;
+  const focusableElements = modal.querySelectorAll(
+    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+  );
+
+  if (focusableElements.length === 0) return;
+
+  const firstElement = focusableElements[0];
+  const lastElement = focusableElements[focusableElements.length - 1];
+
+  if (event.shiftKey) {
+    // Shift+Tab: if at first element, go to last
+    if (document.activeElement === firstElement) {
+      event.preventDefault();
+      lastElement.focus();
+    }
+  } else {
+    // Tab: if at last element, go to first
+    if (document.activeElement === lastElement) {
+      event.preventDefault();
+      firstElement.focus();
+    }
+  }
 }
 
 function formatDate(isoStr) {
@@ -783,20 +904,7 @@ function isoToDatetimeLocal(isoStr) {
   return local.toISOString().slice(0, 16);
 }
 
-async function apiCall(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ error: '请求失败' }));
-    throw new Error(error.detail || error.error || '请求失败');
-  }
-  return response.json();
-}
+// Note: apiCall is now provided by ClinicalAPI.apiRequest
 
 // ============================================================================
 // Patient Context Bar
@@ -858,11 +966,11 @@ function updateClinicalStatus() {
 // ============================================================================
 async function loadPatients() {
   try {
-    const data = await apiCall(`${API_BASE}/patients?organization_id=${DEMO_ORG}`);
+    const data = await ClinicalAPI.listPatients({ organization_id: DEMO_ORG });
     patients = data.patients || [];
     renderPatientList();
   } catch (e) {
-    console.error('加载患者失败:', e);
+    showToast(`加载患者失败: ${e.message}`, 'error');
   }
 }
 
@@ -871,8 +979,8 @@ function renderPatientList() {
   if (patients.length === 0) {
     container.innerHTML = '';
     container.appendChild(createElement('div', { className: 'empty-state' }, [
-      createElement('div', { className: 'empty-state-title' }, ['暂无患者数据']),
-      createElement('div', { className: 'empty-state-message' }, ['点击"新增患者"开始']),
+      createElement('div', { className: 'empty-state-title' }, ['暂无已同步的在院患者']),
+      createElement('div', { className: 'empty-state-message' }, ['患者信息由医院信息系统自动同步，请检查筛选条件或稍后刷新。']),
     ]));
     return;
   }
@@ -902,12 +1010,9 @@ function showCreatePatientModal() {
 
 async function createPatient() {
   try {
-    const data = await apiCall(`${API_BASE}/patients`, {
-      method: 'POST',
-      body: JSON.stringify({
-        organization_id: document.getElementById('patient-org-id').value,
-        facility_id: document.getElementById('patient-facility-id').value,
-      }),
+    const data = await ClinicalAPI.createDemoPatient({
+      organization_id: document.getElementById('patient-org-id').value,
+      facility_id: document.getElementById('patient-facility-id').value,
     });
     showToast(`患者创建成功: ${data.patient_id}`, 'success');
     closeModal('modal-create-patient');
@@ -919,9 +1024,27 @@ async function createPatient() {
 }
 
 async function selectPatient(patientId) {
+  // Validate patient ID
+  if (!isValidResourceId(patientId)) {
+    showToast('无效的患者 ID', 'error');
+    return;
+  }
+
+  // Cancel any pending requests for previous patient
+  if (patientAbortController) {
+    patientAbortController.abort();
+  }
+  patientAbortController = new AbortController();
+
   currentPatientId = patientId;
   currentEncounterId = null;
-  document.getElementById('btn-create-encounter').disabled = false;
+
+  // Reset encounter-related UI
+  document.getElementById('btn-create-encounter').disabled = !hasSelectedPatient();
+  document.getElementById('btn-submit-clinical').disabled = true;
+  document.getElementById('btn-evaluate').disabled = true;
+  document.getElementById('current-encounter-info').textContent = '请先选择住院记录';
+
   renderPatientList();
   await loadEncounters();
   updatePatientContext();
@@ -931,13 +1054,22 @@ async function selectPatient(patientId) {
 // Encounter Management
 // ============================================================================
 async function loadEncounters() {
-  if (!currentPatientId) return;
+  // Validate patient ID before making request
+  if (!hasSelectedPatient()) {
+    encounters = [];
+    renderEncounterList();
+    return;
+  }
+
   try {
-    const data = await apiCall(`${API_BASE}/patients/${currentPatientId}/encounters?organization_id=${DEMO_ORG}`);
+    const data = await ClinicalAPI.listEncounters(currentPatientId, { organization_id: DEMO_ORG });
     encounters = data.encounters || [];
     renderEncounterList();
   } catch (e) {
-    console.error('加载住院记录失败:', e);
+    // Don't show error if request was aborted
+    if (e.name !== 'AbortError') {
+      showToast(`加载住院记录失败: ${e.message}`, 'error');
+    }
   }
 }
 
@@ -946,8 +1078,8 @@ function renderEncounterList() {
   if (encounters.length === 0) {
     container.innerHTML = '';
     container.appendChild(createElement('div', { className: 'empty-state' }, [
-      createElement('div', { className: 'empty-state-title' }, ['暂无住院记录']),
-      createElement('div', { className: 'empty-state-message' }, ['点击"新建住院"开始']),
+      createElement('div', { className: 'empty-state-title' }, [hasSelectedPatient() ? '暂无住院记录' : '请先选择患者']),
+      createElement('div', { className: 'empty-state-message' }, [hasSelectedPatient() ? '住院记录由医院信息系统自动同步' : '']),
     ]));
     return;
   }
@@ -972,10 +1104,8 @@ function renderEncounterList() {
 }
 
 function showCreateEncounterModal() {
-  if (!currentPatientId) {
-    showToast('请先选择患者', 'error');
-    return;
-  }
+  if (!requireSelectedPatient()) return;
+
   // Set default time to now
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
@@ -984,16 +1114,16 @@ function showCreateEncounterModal() {
 }
 
 async function createEncounter() {
+  // Validate patient ID before making request
+  if (!requireSelectedPatient()) return;
+
   try {
-    const data = await apiCall(`${API_BASE}/patients/${currentPatientId}/encounters`, {
-      method: 'POST',
-      body: JSON.stringify({
-        organization_id: DEMO_ORG,
-        facility_id: DEMO_FAC,
-        care_unit_code: document.getElementById('encounter-care-unit').value,
-        admitted_at: document.getElementById('encounter-admitted-at').value ?
-          new Date(document.getElementById('encounter-admitted-at').value).toISOString() : null,
-      }),
+    const data = await ClinicalAPI.createDemoEncounter(currentPatientId, {
+      organization_id: DEMO_ORG,
+      facility_id: DEMO_FAC,
+      care_unit_code: document.getElementById('encounter-care-unit').value,
+      admitted_at: document.getElementById('encounter-admitted-at').value ?
+        new Date(document.getElementById('encounter-admitted-at').value).toISOString() : null,
     });
     showToast(`住院记录创建成功: ${data.encounter_id}`, 'success');
     closeModal('modal-create-encounter');
@@ -1005,6 +1135,12 @@ async function createEncounter() {
 }
 
 function selectEncounter(encounterId) {
+  // Validate encounter ID
+  if (!isValidResourceId(encounterId)) {
+    showToast('无效的住院记录 ID', 'error');
+    return;
+  }
+
   currentEncounterId = encounterId;
   renderEncounterList();
 
@@ -1031,15 +1167,21 @@ function selectEncounter(encounterId) {
 // Clinical Data
 // ============================================================================
 async function loadClinicalData() {
-  if (!currentEncounterId) return;
+  // Validate encounter ID before making request
+  if (!hasSelectedEncounter()) {
+    clinicalData = [];
+    renderClinicalDataList();
+    return;
+  }
+
   try {
-    const data = await apiCall(`${API_BASE}/encounters/${currentEncounterId}/clinical-data?organization_id=${DEMO_ORG}`);
+    const data = await ClinicalAPI.listClinicalData(currentEncounterId, { organization_id: DEMO_ORG });
     clinicalData = data.items || [];
     renderClinicalDataList();
     updateLatestClinicalTime();
     updatePatientContext();
   } catch (e) {
-    console.error('加载临床数据失败:', e);
+    showToast(`加载临床数据失败: ${e.message}`, 'error');
   }
 }
 
@@ -1167,10 +1309,7 @@ function renderClinicalDataList() {
 }
 
 async function submitClinicalData() {
-  if (!currentEncounterId) {
-    showToast('请先选择住院记录', 'error');
-    return;
-  }
+  if (!requireSelectedEncounter()) return;
 
   const items = [];
   const fields = [
@@ -1216,12 +1355,12 @@ async function submitClinicalData() {
   }
 
   try {
-    const data = await apiCall(`${API_BASE}/encounters/${currentEncounterId}/clinical-data`, {
+    const data = await ClinicalAPI.apiRequest(`/encounters/${ClinicalAPI.encodeResourceId(currentEncounterId)}/clinical-data`, {
       method: 'POST',
-      body: JSON.stringify({
+      body: {
         organization_id: DEMO_ORG,
         items: items,
-      }),
+      },
     });
     showToast(`成功录入 ${data.items.length} 条数据`, 'success');
 
@@ -1248,17 +1387,20 @@ async function submitClinicalData() {
 const COLORS = ['#1F5A85', '#B42318', '#237A3B', '#B76E00', '#197C83', '#66727E'];
 
 async function loadTrends() {
-  if (!currentEncounterId) return;
-
-  const codeFilter = document.getElementById('trend-code-select').value;
-  let url = `${API_BASE}/encounters/${currentEncounterId}/trends?organization_id=${DEMO_ORG}`;
-  if (codeFilter) url += `&codes=${codeFilter}`;
+  // Validate encounter ID before making request
+  if (!hasSelectedEncounter()) {
+    return;
+  }
 
   try {
-    const data = await apiCall(url);
+    const codeFilter = document.getElementById('trend-code-select').value;
+    const data = await ClinicalAPI.getTrends(currentEncounterId, {
+      organization_id: DEMO_ORG,
+      codes: codeFilter || undefined,
+    });
     renderTrendCharts(data.series || []);
   } catch (e) {
-    console.error('加载趋势失败:', e);
+    showToast(`加载趋势失败: ${e.message}`, 'error');
   }
 }
 
@@ -1386,10 +1528,7 @@ function drawTrendChart(containerId, points, color) {
 // Evaluation
 // ============================================================================
 async function runEvaluation() {
-  if (!currentEncounterId) {
-    showToast('请先选择住院记录', 'error');
-    return;
-  }
+  if (!requireSelectedEncounter()) return;
 
   const evalTime = document.getElementById('eval-time').value;
   if (!evalTime) {
@@ -1418,13 +1557,10 @@ async function runEvaluation() {
   ]));
 
   try {
-    const data = await apiCall(`${API_BASE}/encounters/${currentEncounterId}/evaluate`, {
-      method: 'POST',
-      body: JSON.stringify({
-        organization_id: DEMO_ORG,
-        evaluation_time: datetimeLocalToISO(evalTime),
-        score_variant: scoreVariant,
-      }),
+    const data = await ClinicalAPI.evaluateEncounter(currentEncounterId, {
+      organization_id: DEMO_ORG,
+      evaluation_time: datetimeLocalToISO(evalTime),
+      score_variant: scoreVariant,
     });
 
     statusEl.textContent = '评估完成';
@@ -1658,7 +1794,7 @@ function previewImport() {
   if (!fileInput.files.length) return;
   importFile = fileInput.files[0];
 
-  if (!currentEncounterId) {
+  if (!hasSelectedEncounter()) {
     showToast('请先选择住院记录', 'error');
     fileInput.value = '';
     return;
@@ -1672,15 +1808,8 @@ function previewImport() {
     createElement('div', { className: 'loading-text' }, ['正在解析文件...']),
   ]));
 
-  // Upload for preview
-  const formData = new FormData();
-  formData.append('file', importFile);
-
-  fetch(`${API_BASE}/imports/clinical-data/preview?encounter_id=${currentEncounterId}&organization_id=${DEMO_ORG}`, {
-    method: 'POST',
-    body: formData,
-  })
-    .then(r => r.json())
+  // Upload for preview using ClinicalAPI
+  ClinicalAPI.previewImport(currentEncounterId, importFile, { organization_id: DEMO_ORG })
     .then(data => {
       currentImportId = data.import_id;
       renderImportPreview(data);
@@ -1773,13 +1902,13 @@ function cancelImport() {
 }
 
 async function confirmImport() {
-  if (!currentImportId) return;
+  if (!ClinicalAPI.isValidResourceId(currentImportId)) {
+    showToast('无效的导入 ID', 'error');
+    return;
+  }
 
   try {
-    const data = await apiCall(`${API_BASE}/imports/clinical-data/${currentImportId}/confirm`, {
-      method: 'POST',
-      body: JSON.stringify({ organization_id: DEMO_ORG }),
-    });
+    const data = await ClinicalAPI.confirmImport(currentImportId, { organization_id: DEMO_ORG });
     showToast(data.message, 'success');
     cancelImport();
     await loadClinicalData();
@@ -1793,10 +1922,10 @@ async function confirmImport() {
 // ============================================================================
 async function loadEvents() {
   try {
-    const data = await apiCall(`${API_BASE}/risk-events?organization_id=${DEMO_ORG}`);
+    const data = await ClinicalAPI.apiRequest(`/risk-events?organization_id=${DEMO_ORG}`);
     renderEvents(data.events || []);
   } catch (e) {
-    console.error('加载事件失败:', e);
+    showToast(`加载事件失败: ${e.message}`, 'error');
   }
 }
 
@@ -1847,18 +1976,133 @@ function renderEvents(events) {
 }
 
 // ============================================================================
+// Modal Keyboard Handling
+// ============================================================================
+
+/**
+ * Handle Escape key to close active modal
+ */
+function handleModalEscape(event) {
+  if (event.key === 'Escape') {
+    const activeModal = document.querySelector('.modal-overlay.show');
+    if (activeModal) {
+      closeModal(activeModal.id);
+    }
+  }
+}
+
+/**
+ * Handle click outside modal to close it
+ */
+function handleModalBackdropClick(event) {
+  if (event.target.classList.contains('modal-overlay') && event.target.classList.contains('show')) {
+    closeModal(event.target.id);
+  }
+}
+
+// ============================================================================
+// Session Integration
+// ============================================================================
+
+let currentSession = null;
+
+/**
+ * Load current session and update UI
+ */
+async function loadSession() {
+  try {
+    currentSession = await ClinicalAPI.getCurrentSession();
+    updateHeaderFromSession();
+  } catch (e) {
+    console.error('加载会话失败:', e);
+  }
+}
+
+/**
+ * Update header with session data
+ */
+function updateHeaderFromSession() {
+  if (!currentSession) return;
+
+  // Update header values from session
+  const orgDisplay = currentSession.organization_id || 'org-demo';
+  const facilityDisplay = currentSession.facility_id || 'fac-demo';
+  const userDisplay = currentSession.display_name || currentSession.actor_id || '临床医师';
+  const rolesDisplay = (currentSession.roles_cn || currentSession.roles || []).join(', ') || '未知角色';
+
+  // Update DOM
+  const headerItems = document.querySelectorAll('.platform-header-item');
+  if (headerItems.length >= 4) {
+    headerItems[0].querySelector('.platform-header-value').textContent = orgDisplay;
+    headerItems[1].querySelector('.platform-header-value').textContent = facilityDisplay;
+    headerItems[2].querySelector('.platform-header-value').textContent = userDisplay;
+    headerItems[3].querySelector('.platform-header-value').textContent = rolesDisplay;
+  }
+
+  // Update demo mode indicator
+  const demoBadge = document.querySelector('.platform-header-demo');
+  if (demoBadge) {
+    if (currentSession.demo_mode) {
+      demoBadge.style.display = 'inline-flex';
+      demoBadge.textContent = '演示环境';
+    } else {
+      demoBadge.style.display = 'none';
+    }
+  }
+
+  // Update create buttons visibility based on roles
+  updateCreateButtonsVisibility();
+}
+
+/**
+ * Update create buttons visibility based on user roles
+ */
+function updateCreateButtonsVisibility() {
+  if (!currentSession) return;
+
+  const roles = currentSession.roles || [];
+  const canCreateData = roles.includes('administrator') || roles.includes('data_steward');
+
+  // Show/hide create patient button
+  const createPatientBtn = document.querySelector('[onclick="showCreatePatientModal()"]');
+  if (createPatientBtn) {
+    createPatientBtn.style.display = canCreateData ? 'inline-flex' : 'none';
+  }
+
+  // Show/hide create encounter button (will be enabled when patient is selected)
+  const createEncounterBtn = document.getElementById('btn-create-encounter');
+  if (createEncounterBtn) {
+    createEncounterBtn.style.display = canCreateData ? 'inline-flex' : 'none';
+  }
+}
+
+// ============================================================================
 // Initialization
 // ============================================================================
 function init() {
+  // Ensure all modals are hidden on page load
+  document.querySelectorAll('.modal-overlay').forEach(modal => {
+    modal.setAttribute('hidden', '');
+    modal.classList.remove('show');
+  });
+
+  // Add keyboard and click handlers for modals
+  document.addEventListener('keydown', handleModalEscape);
+  document.querySelectorAll('.modal-overlay').forEach(modal => {
+    modal.addEventListener('click', handleModalBackdropClick);
+  });
+
   // Set current time
   const now = new Date();
 
   // 添加评估时间变更监听
   document.getElementById('eval-time').addEventListener('change', updateEvalTimeValidation);
 
-  // Load patients
-  loadPatients();
-  updateClinicalStatus();
+  // Load session first, then patients
+  loadSession().then(() => {
+    loadPatients();
+    updateClinicalStatus();
+  });
 }
 
 // Start
