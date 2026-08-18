@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多院区Tele-ICU协同 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌐</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+
+.ti-main{flex:1;display:flex;flex-direction:column;background:#F3F4F6}
+.ti-content{flex:1;padding:20px 24px;overflow-y:auto}
+/* Tabs */
+.ti-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:20px;background:#fff;border-radius:12px;padding:0 16px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.ti-tab{padding:14px 20px;border:none;background:none;cursor:pointer;font-size:14px;font-weight:500;color:#6B7280;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}
+.ti-tab:hover{color:var(--cc-primary)}
+.ti-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);font-weight:600}
+/* Stats */
+.ti-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px}
+.ti-stat{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 12px rgba(0,0,0,.06);display:flex;align-items:center;gap:14px}
+.ti-stat-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.ti-stat-icon.blue{background:#EFF6FF;color:#2563EB}
+.ti-stat-icon.green{background:#F0FDF4;color:#16A34A}
+.ti-stat-icon.purple{background:#F5F3FF;color:#7C3AED}
+.ti-stat-icon.orange{background:#FFF7ED;color:#EA580C}
+.ti-stat-icon.cyan{background:#ECFEFF;color:#0891B2}
+.ti-stat-label{font-size:12px;color:#6B7280;margin-bottom:2px}
+.ti-stat-value{font-size:24px;font-weight:700;line-height:1.2}
+.ti-stat-change{font-size:11px;margin-top:2px}
+.ti-stat-change.up{color:#DC2626}.ti-stat-change.down{color:#16A34A}
+/* Main grid */
+.ti-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
+@media(max-width:1200px){.ti-grid{grid-template-columns:1fr}.ti-stats{grid-template-columns:repeat(3,1fr)}}
+.ti-card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);overflow:hidden}
+.ti-card-header{padding:14px 20px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between}
+.ti-card-title{font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}
+.ti-card-body{padding:16px 20px}
+/* Map */
+.ti-map{position:relative;background:linear-gradient(135deg,#EFF6FF,#DBEAFE);border-radius:12px;padding:20px;min-height:320px}
+.ti-map-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:60px;height:60px;background:var(--cc-primary);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;color:#fff;box-shadow:0 0 30px rgba(21,101,192,.4);z-index:2}
+.ti-map-hub{position:absolute;padding:12px 16px;background:#fff;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12);font-size:12px;z-index:3;min-width:140px;border-left:4px solid var(--cc-primary)}
+.ti-map-hub .hub-name{font-weight:700;font-size:13px;margin-bottom:4px}
+.ti-map-hub .hub-stat{color:#6B7280;font-size:11px}
+.ti-map-hub .hub-occ{font-size:18px;font-weight:700;margin:4px 0}
+.ti-map-hub .hub-occ.good{color:#16A34A}.ti-map-hub .hub-occ.warn{color:#EA580C}.ti-map-hub .hub-occ.danger{color:#DC2626}
+.ti-map-line{position:absolute;height:2px;background:repeating-linear-gradient(90deg,var(--cc-primary) 0,var(--cc-primary) 6px,transparent 6px,transparent 12px);z-index:1;opacity:.5}
+/* Transfer table */
+.ti-table{width:100%;border-collapse:collapse;font-size:13px}
+.ti-table th{padding:10px 12px;text-align:left;font-size:12px;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB}
+.ti-table td{padding:10px 12px;border-bottom:1px solid #F3F4F6}
+.ti-table tr:hover td{background:#F0F4F8}
+.ti-badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.ti-badge.transferring{background:#EFF6FF;color:#2563EB}
+.ti-badge.received{background:#F0FDF4;color:#16A34A}
+.ti-badge.evaluating{background:#FFFBEB;color:#D97706}
+.ti-badge.cancelled{background:#F3F4F6;color:#6B7280}
+/* Consult detail */
+.ti-consult-detail{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ti-consult-field{margin-bottom:8px}
+.ti-consult-label{font-size:11px;color:#6B7280;font-weight:600;margin-bottom:2px}
+.ti-consult-value{font-size:13px;font-weight:500}
+/* Shared orders */
+.ti-orders{background:#F9FAFB;border-radius:8px;padding:12px;font-size:13px;line-height:1.8}
+.ti-orders ol{margin:0;padding-left:20px}
+/* Action buttons */
+.ti-actions{display:flex;gap:12px;margin-top:16px;justify-content:center}
+.ti-btn{padding:12px 24px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;border:none;display:flex;align-items:center;gap:8px;transition:all .2s}
+.ti-btn.primary{background:var(--cc-primary);color:#fff}.ti-btn.primary:hover{background:#0D47A1}
+.ti-btn.success{background:#16A34A;color:#fff}.ti-btn.success:hover{background:#15803D}
+.ti-btn.purple{background:#7C3AED;color:#fff}.ti-btn.purple:hover{background:#6D28D9}
+.ti-btn.outline{background:#fff;color:#374151;border:2px solid #D1D5DB}.ti-btn.outline:hover{background:#F3F4F6}
+/* Toast */
+.ti-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.15);transition:opacity .3s}
+.ti-toast.success{background:#F0FDF4;color:#16A34A;border:1px solid #BBF7D0}
+.ti-toast.info{background:#EFF6FF;color:#2563EB;border:1px solid #BFDBFE}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+  <nav class="cc-sidebar-nav">
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+    <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+    <a href="/tele-icu" class="cc-nav-item active"><span class="nav-icon">🌐</span><span class="nav-label">Tele-ICU协同</span></a>
+    <a href="/icu-transfer" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">转入ICU</span></a>
+      <a href="/icu-bed-pool" class="cc-nav-item"><span class="nav-icon">🛏️</span><span class="nav-label">ICU床位池</span></a>
+    <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">会诊管理</span></a>
+    <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">监控大屏</span></a>
+    <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+  </nav>
+</aside>
+<div class="cc-main">
+  <header class="cc-header">
+    <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">🌐 多院区Tele-ICU协同</h1></div>
+    <div class="cc-header-right">
+      <span id="header-time" style="font-size:12px;color:#6B7280;">2026-05-20 15:30:45</span>
+      <div class="cc-header-user"><div class="user-info"><div class="user-name">张主任</div><div class="user-role">主院区(北京)</div></div></div>
+    </div>
+  </header>
+  <div class="cc-content">
+    <!-- Tabs -->
+    <div class="ti-tabs">
+      <button class="ti-tab active" onclick="switchTab(this,'consult')">远程会诊</button>
+      <button class="ti-tab" onclick="switchTab(this,'monitor')">远程监护</button>
+      <button class="ti-tab" onclick="switchTab(this,'transfer')">跨院转诊</button>
+      <button class="ti-tab" onclick="switchTab(this,'night')">联合夜班</button>
+    </div>
+
+    <!-- Stats -->
+    <div class="ti-stats">
+      <div class="ti-stat"><div class="ti-stat-icon blue">🏢</div><div><div class="ti-stat-label">接入院区数</div><div class="ti-stat-value" style="color:#2563EB">5</div><div class="ti-stat-change up">↑ 较上月 1</div></div></div>
+      <div class="ti-stat"><div class="ti-stat-icon green">📹</div><div><div class="ti-stat-label">本月远程会诊</div><div class="ti-stat-value" style="color:#16A34A">124</div><div class="ti-stat-change up">↑ 较上月 16%</div></div></div>
+      <div class="ti-stat"><div class="ti-stat-icon purple">⏱️</div><div><div class="ti-stat-label">远程会诊响应</div><div class="ti-stat-value" style="color:#7C3AED">平均 8 分钟</div><div class="ti-stat-change down">↓ 较上月 2分钟</div></div></div>
+      <div class="ti-stat"><div class="ti-stat-icon orange">🔄</div><div><div class="ti-stat-label">跨院转诊</div><div class="ti-stat-value" style="color:#EA580C">23</div><div class="ti-stat-change up">↑ 较上月 27%</div></div></div>
+      <div class="ti-stat"><div class="ti-stat-icon cyan">🛏️</div><div><div class="ti-stat-label">联合夜班</div><div class="ti-stat-value" style="color:#0891B2">18 床</div><div class="ti-stat-change" style="color:#6B7280">当前在岗专家 12人</div></div></div>
+    </div>
+
+    <!-- Map + Consult Detail -->
+    <div class="ti-grid">
+      <!-- Map -->
+      <div class="ti-card">
+        <div class="ti-card-header"><div class="ti-card-title">🗺️ 多院区协同地图（实时数据流）</div></div>
+        <div class="ti-card-body">
+          <div class="ti-map" id="hospital-map">
+            <div class="ti-map-center">🏥</div>
+            <!-- Hubs positioned absolutely -->
+            <div class="ti-map-hub" style="top:8%;left:35%;border-color:#2563EB"><div class="hub-name">主院区（北京）</div><div class="hub-occ warn">ICU占用率 78%</div><div class="hub-stat">在院危重 48人 · 专家值班 8人</div></div>
+            <div class="ti-map-hub" style="top:30%;left:5%;border-color:#16A34A"><div class="hub-name">西安院区</div><div class="hub-occ good">ICU占用率 66%</div><div class="hub-stat">在院危重 32人 · 专家值班 5人</div></div>
+            <div class="ti-map-hub" style="top:30%;right:5%;border-color:#EA580C"><div class="hub-name">上海院区</div><div class="hub-occ danger">ICU占用率 81%</div><div class="hub-stat">在院危重 55人 · 专家值班 7人</div></div>
+            <div class="ti-map-hub" style="bottom:15%;left:10%;border-color:#0891B2"><div class="hub-name">成都院区</div><div class="hub-occ warn">ICU占用率 72%</div><div class="hub-stat">在院危重 40人 · 专家值班 6人</div></div>
+            <div class="ti-map-hub" style="bottom:15%;right:10%;border-color:#DC2626"><div class="hub-name">广州院区</div><div class="hub-occ danger">ICU占用率 85%</div><div class="hub-stat">在院危重 62人 · 专家值班 6人</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Consult Detail -->
+      <div class="ti-card">
+        <div class="ti-card-header"><div class="ti-card-title">📋 会诊详情</div><span class="ti-badge transferring">正在会诊中</span></div>
+        <div class="ti-card-body">
+          <div class="ti-consult-detail">
+            <div><div class="ti-consult-field"><div class="ti-consult-label">会诊ID</div><div class="ti-consult-value">TELE-2026-0812-007</div></div>
+            <div class="ti-consult-field"><div class="ti-consult-label">申请医院</div><div class="ti-consult-value">广州 XX 医院 ICU</div></div>
+            <div class="ti-consult-field"><div class="ti-consult-label">申请医生</div><div class="ti-consult-value">王医生（主治医师）</div></div>
+            <div class="ti-consult-field"><div class="ti-consult-label">申请时间</div><div class="ti-consult-value">2026-05-20 15:18</div></div></div>
+            <div><div class="ti-consult-field"><div class="ti-consult-label">患者信息</div><div class="ti-consult-value">张XX · 52岁 · 男</div></div>
+            <div class="ti-consult-field"><div class="ti-consult-label">床位</div><div class="ti-consult-value">广州-ICU-08</div></div>
+            <div class="ti-consult-field"><div class="ti-consult-label">主诊断</div><div class="ti-consult-value" style="color:#DC2626;font-weight:600">急性呼吸窘迫综合征（ARDS）</div></div></div>
+          </div>
+          <div style="margin-top:12px;font-size:13px;font-weight:600;margin-bottom:8px;">📊 实时生命体征</div>
+          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;">
+            <div style="text-align:center;padding:8px;background:#FEF2F2;border-radius:8px;"><div style="font-size:11px;color:#6B7280;">HR</div><div style="font-size:18px;font-weight:700;color:#DC2626;font-family:monospace;">112</div><div style="font-size:10px;color:#9CA3AF;">次/分</div></div>
+            <div style="text-align:center;padding:8px;background:#FEF2F2;border-radius:8px;"><div style="font-size:11px;color:#6B7280;">BP</div><div style="font-size:18px;font-weight:700;color:#DC2626;font-family:monospace;">92/58</div><div style="font-size:10px;color:#9CA3AF;">mmHg</div></div>
+            <div style="text-align:center;padding:8px;background:#FFFBEB;border-radius:8px;"><div style="font-size:11px;color:#6B7280;">SpO₂</div><div style="font-size:18px;font-weight:700;color:#D97706;font-family:monospace;">88%</div><div style="font-size:10px;color:#9CA3AF;">%</div></div>
+            <div style="text-align:center;padding:8px;background:#FFFBEB;border-radius:8px;"><div style="font-size:11px;color:#6B7280;">RR</div><div style="font-size:18px;font-weight:700;color:#D97706;font-family:monospace;">28</div><div style="font-size:10px;color:#9CA3AF;">次/分</div></div>
+            <div style="text-align:center;padding:8px;background:#F0FDF4;border-radius:8px;"><div style="font-size:11px;color:#6B7280;">体温</div><div style="font-size:18px;font-weight:700;color:#16A34A;font-family:monospace;">37.6</div><div style="font-size:10px;color:#9CA3AF;">°C</div></div>
+          </div>
+          <div style="margin-top:12px;font-size:13px;font-weight:600;margin-bottom:8px;">📝 ISBAR结构化记录</div>
+          <div style="background:#F9FAFB;border-radius:8px;padding:12px;font-size:12px;line-height:1.8;">
+            <div><b style="color:#2563EB">I 现况:</b> 患者氧合性下降，考虑ARDS。</div>
+            <div><b style="color:#2563EB">S 背景:</b> 既往健康，发病5天，气管插管3天。</div>
+            <div><b style="color:#2563EB">A 评估:</b> 低氧血症反应，P/F 110，肺顺应性下降。</div>
+            <div><b style="color:#2563EB">R 建议:</b> 建议ECMO指征，优化容量与通气策略。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Transfer Queue -->
+    <div class="ti-card" style="margin-bottom:20px;">
+      <div class="ti-card-header"><div class="ti-card-title">🔄 跨院转诊队列</div><span style="font-size:12px;color:#6B7280;">全部状态 <span style="cursor:pointer;color:var(--cc-primary)">🔄</span></span></div>
+      <div class="ti-card-body" style="padding:0">
+        <table class="ti-table">
+          <thead><tr><th>申请时间</th><th>患者</th><th>风险等级</th><th>申请医院</th><th>接收医院</th><th>状态</th><th>ETA</th><th>操作</th></tr></thead>
+          <tbody id="transfer-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="ti-actions">
+      <button class="ti-btn primary" onclick="showToast('已发起远程会诊','success')">📹 发起远程会诊</button>
+      <button class="ti-btn success" onclick="showToast('已申请跨院转诊','success')">🔄 申请转诊</button>
+      <button class="ti-btn purple" onclick="showToast('已查看排班','info')">📅 查看排班</button>
+    </div>
+  </div>
+</div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+// Transfer queue data
+var transfers = [
+  {time:'2026-05-20 14:52',name:'李XX',age:68,gender:'男',risk:'high',from:'西安XX医院',to:'主院区（北京）',status:'transferring',eta:'16:40'},
+  {time:'2026-05-20 13:15',name:'王XX',age:45,gender:'女',risk:'medium',from:'成都XX医院',to:'上海院区',status:'received',eta:'已到达'},
+  {time:'2026-05-20 11:08',name:'张XX',age:59,gender:'男',risk:'medium',from:'广州XX医院',to:'主院区（北京）',status:'evaluating',eta:'18:20'},
+  {time:'2026-05-20 09:33',name:'赵XX',age:73,gender:'男',risk:'low',from:'上海院区',to:'上海院区',status:'evaluating',eta:'—'},
+  {time:'2026-05-19 22:41',name:'刘XX',age:61,gender:'女',risk:'high',from:'西安XX医院',to:'主院区（北京）',status:'cancelled',eta:'—'}
+];
+var riskMap = {high:'高危',medium:'中危',low:'低危'};
+var riskColor = {high:'#DC2626',medium:'#D97706',low:'#16A34A'};
+var statusMap = {transferring:'转运中',received:'已接收',evaluating:'评估中',cancelled:'已取消'};
+
+function renderTransfers(){
+  var tbody = document.getElementById('transfer-tbody');
+  tbody.innerHTML = transfers.map(function(t){
+    return '<tr><td style="font-size:12px;color:#6B7280">'+t.time+'</td>'+
+      '<td><strong>'+t.name+'</strong> <span style="font-size:11px;color:#6B7280">'+t.age+t.gender+'</span></td>'+
+      '<td><span class="ti-badge" style="background:'+riskColor[t.risk]+'20;color:'+riskColor[t.risk]+'">'+riskMap[t.risk]+'</span></td>'+
+      '<td style="font-size:12px">'+t.from+'</td>'+
+      '<td style="font-size:12px">'+t.to+'</td>'+
+      '<td><span class="ti-badge '+t.status+'">'+statusMap[t.status]+'</span></td>'+
+      '<td style="font-family:monospace;font-size:12px">'+t.eta+'</td>'+
+      '<td><button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;font-size:12px" onclick="showToast(\'查看'+t.name+'详情\',\'info\')">查看</button></td></tr>';
+  }).join('');
+}
+
+// Tab switching
+function switchTab(el, tab){
+  document.querySelectorAll('.ti-tab').forEach(function(t){t.classList.remove('active')});
+  el.classList.add('active');
+  var names = {consult:'远程会诊',monitor:'远程监护',transfer:'跨院转诊',night:'联合夜班'};
+  showToast('已切换到: ' + names[tab], 'info');
+}
+
+// Toast
+function showToast(msg, type){
+  var c = document.getElementById('toast-container');
+  var t = document.createElement('div');
+  t.className = 'ti-toast ' + (type||'info');
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove()},300)},2500);
+}
+
+// Clock
+function updateClock(){
+  var now = new Date();
+  var el = document.getElementById('header-time');
+  if(el) el.textContent = now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
+}
+setInterval(updateClock,1000);
+updateClock();
+
+// Init
+renderTransfers();
+</script>
+</body>
+</html>

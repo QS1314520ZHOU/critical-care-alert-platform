@@ -22,6 +22,7 @@ from .router import router
 from .task_page_router import router as task_page_router
 from .task_router import router as task_router
 from .trends_router import router as trends_router
+from .new_pages_router import router as new_pages_router
 
 
 def create_app() -> FastAPI:
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
     app.include_router(monitoring_page_router)
     app.include_router(notification_page_router)
     app.include_router(task_page_router)
+    app.include_router(new_pages_router)
 
     # Serve static files
     static_dir = Path(__file__).parent.parent / "web" / "static"
@@ -88,3 +90,4 @@ def create_app() -> FastAPI:
         return HTMLResponse(content=redirect_html)
 
     return app
+

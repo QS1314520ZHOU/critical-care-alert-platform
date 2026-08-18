@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数字孪生与反事实推演 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧬</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+body{background:#0A0E27;color:#E2E8F0;}
+.dt-warn-banner{background:linear-gradient(90deg,#DC2626,#B91C1C);color:white;text-align:center;padding:8px 16px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;}
+.dt-warn-banner .icon{font-size:16px;}
+.dt-tabs{display:flex;gap:0;border-bottom:2px solid rgba(255,255,255,0.1);margin-bottom:16px;}
+.dt-tab{padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600;color:#94A3B8;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;display:flex;align-items:center;gap:6px;}
+.dt-tab.active{color:#38BDF8;border-bottom-color:#38BDF8;background:rgba(56,189,248,0.08);}
+.dt-tab:hover{color:#38BDF8;}
+.dt-three-col{display:grid;grid-template-columns:280px 1fr 340px;gap:16px;margin-bottom:16px;}
+@media(max-width:1200px){.dt-three-col{grid-template-columns:1fr;}}
+.dt-card{background:rgba(30,41,59,0.8);border:1px solid rgba(255,255,255,0.08);border-radius:var(--cc-radius-lg);padding:16px;backdrop-filter:blur(10px);}
+.dt-card h3{font-size:13px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px;color:#E2E8F0;}
+.dt-vital-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:12px;}
+.dt-vital-row:last-child{border-bottom:none;}
+.dt-vital-icon{width:24px;text-align:center;}
+.dt-vital-label{flex:1;color:#94A3B8;}
+.dt-vital-value{font-weight:800;font-family:var(--cc-font-mono);font-size:14px;}
+.dt-vital-unit{color:#64748B;font-size:10px;margin-left:4px;}
+.dt-treatment-row{display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:var(--cc-radius-md);margin-bottom:6px;font-size:12px;}
+.dt-treatment-icon{font-size:14px;}
+.dt-treatment-label{flex:1;color:#94A3B8;}
+.dt-treatment-value{font-weight:800;font-family:var(--cc-font-mono);color:#38BDF8;}
+.dt-treatment-unit{color:#64748B;font-size:10px;margin-left:4px;}
+.dt-body-canvas{width:100%;height:400px;position:relative;display:flex;align-items:center;justify-content:center;}
+.dt-body-svg{max-height:380px;}
+.dt-body-labels{position:absolute;top:0;right:0;font-size:11px;line-height:2.2;}
+.dt-body-labels span{display:inline-block;padding:2px 8px;background:rgba(255,255,255,0.05);border-radius:4px;margin:2px 0;cursor:pointer;}
+.dt-body-labels span:hover{background:rgba(56,189,248,0.15);color:#38BDF8;}
+.dt-pipe-list{position:absolute;top:50px;left:10px;font-size:10px;line-height:2;}
+.dt-pipe-list .item{display:flex;align-items:center;gap:4px;}
+.dt-pipe-list .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.dt-cf-card{background:rgba(15,23,42,0.9);border:1px solid rgba(255,255,255,0.1);border-radius:var(--cc-radius-lg);padding:16px;margin-bottom:12px;}
+.dt-cf-card h3{font-size:13px;font-weight:700;margin-bottom:10px;color:#E2E8F0;}
+.dt-cf-header{display:flex;gap:12px;margin-bottom:12px;}
+.dt-cf-box{flex:1;padding:12px;border-radius:var(--cc-radius-md);text-align:center;}
+.dt-cf-box.current{background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);}
+.dt-cf-box.hypo{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);}
+.dt-cf-box .label{font-size:11px;color:#94A3B8;margin-bottom:4px;}
+.dt-cf-box .title{font-size:13px;font-weight:700;margin-bottom:6px;}
+.dt-cf-box .desc{font-size:11px;color:#94A3B8;}
+.dt-cf-param{display:flex;justify-content:space-between;font-size:11px;padding:3px 0;color:#CBD5E1;}
+.dt-vs{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,0.1);font-weight:800;font-size:14px;color:#94A3B8;}
+.dt-chart-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}
+.dt-chart-box{background:rgba(255,255,255,0.03);border-radius:var(--cc-radius-md);padding:8px;}
+.dt-chart-box canvas{width:100%;height:100px;}
+.dt-chart-box .label{font-size:10px;color:#94A3B8;text-align:center;margin-top:4px;}
+.dt-mortality{display:flex;gap:16px;align-items:center;padding:12px;background:rgba(255,255,255,0.03);border-radius:var(--cc-radius-md);margin-bottom:12px;}
+.dt-mortality .plan{text-align:center;flex:1;}
+.dt-mortality .plan .label{font-size:11px;color:#94A3B8;}
+.dt-mortality .plan .val{font-size:28px;font-weight:800;font-family:var(--cc-font-mono);}
+.dt-mortality .plan .sub{font-size:10px;color:#64748B;}
+.dt-mortality .diff{font-size:14px;font-weight:700;color:#22C55E;background:rgba(34,197,94,0.15);padding:4px 12px;border-radius:var(--cc-radius-md);}
+.dt-causation-flow{display:flex;gap:0;align-items:center;padding:12px;overflow-x:auto;}
+.dt-causation-node{text-align:center;min-width:100px;position:relative;}
+.dt-causation-node::after{content:'→';position:absolute;right:-8px;top:50%;transform:translateY(-50%);color:#64748B;font-size:12px;}
+.dt-causation-node:last-child::after{display:none;}
+.dt-causation-dot{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 4px;font-size:16px;}
+.dt-causation-dot.risk{background:rgba(239,68,68,0.2);border:2px solid #EF4444;}
+.dt-causation-dot.warning{background:rgba(245,158,11,0.2);border:2px solid #F59E0B;}
+.dt-causation-dot.danger{background:rgba(239,68,68,0.3);border:2px solid #EF4444;}
+.dt-causation-dot.critical{background:rgba(239,68,68,0.4);border:2px solid #DC2626;}
+.dt-causation-label{font-size:10px;font-weight:600;color:#E2E8F0;}
+.dt-causation-desc{font-size:9px;color:#94A3B8;max-width:100px;}
+.dt-causation-time{font-size:9px;color:#64748B;font-family:var(--cc-font-mono);}
+.dt-intervention-bar{display:flex;gap:6px;margin-top:8px;}
+.dt-intervention{padding:4px 10px;border-radius:var(--cc-radius-md);font-size:10px;font-weight:600;}
+.dt-intervention.green{background:rgba(34,197,94,0.15);color:#22C55E;border:1px solid rgba(34,197,94,0.3);}
+.dt-intervention.yellow{background:rgba(245,158,11,0.15);color:#F59E0B;border:1px solid rgba(245,158,11,0.3);}
+.dt-intervention.red{background:rgba(239,68,68,0.15);color:#EF4444;border:1px solid rgba(239,68,68,0.3);}
+.dt-suggestion-list{padding:8px 0;font-size:12px;line-height:1.8;color:#CBD5E1;}
+.dt-suggestion-list .item{display:flex;align-items:flex-start;gap:6px;padding:4px 0;}
+.dt-suggestion-list .icon{font-size:12px;margin-top:2px;}
+.dt-bottom-actions{display:flex;gap:10px;justify-content:center;padding:16px 0;border-top:1px solid rgba(255,255,255,0.08);margin-top:8px;}
+.dt-bottom-actions .cc-btn{background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.15);color:#E2E8F0;}
+.dt-bottom-actions .cc-btn:hover{background:rgba(255,255,255,0.1);}
+.dt-patient-id{font-size:11px;color:#64748B;font-family:var(--cc-font-mono);}
+.dt-header-right{display:flex;align-items:center;gap:12px;}
+.dt-sys-time{font-size:11px;color:#64748B;font-family:var(--cc-font-mono);}
+.dt-sync{display:flex;align-items:center;gap:4px;font-size:11px;color:#22C55E;}
+.dt-sync::before{content:'';width:6px;height:6px;border-radius:50%;background:#22C55E;animation:pulse 2s infinite;}
+</style>
+</head>
+<body>
+<div style="min-height:100vh;">
+  <div class="dt-warn-banner">
+    <span class="icon">⚠️</span>
+    <span>本功能仅用于科研推演 输出不直接作用于临床决策</span>
+  </div>
+  <div style="padding:16px 24px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+      <div style="display:flex;align-items:center;gap:16px;">
+        <h1 style="font-size:20px;font-weight:800;color:#E2E8F0;">🧬 数字孪生与反事实推演 <span style="font-size:14px;font-weight:400;color:#94A3B8;">（受控试运行环境）</span></h1>
+        <div class="dt-tabs" style="margin-bottom:0;border-bottom:none;">
+          <div class="dt-tab active" onclick="switchTab(this)">孪生体配置</div>
+          <div class="dt-tab" onclick="switchTab(this)">模拟场景库</div>
+          <div class="dt-tab" onclick="switchTab(this)">反事实推演</div>
+          <div class="dt-tab" onclick="switchTab(this)">不良事件归因</div>
+        </div>
+      </div>
+      <div class="dt-header-right">
+        <div class="dt-patient-id">患者ID: P20240518-0001</div>
+        <div class="dt-sys-time" id="sys-time"></div>
+        <div class="dt-sync">数据已同步</div>
+      </div>
+    </div>
+
+    <div class="dt-three-col">
+      <!-- Left Panel: Vital Signs & Treatment -->
+      <div>
+        <div class="dt-card" style="margin-bottom:12px;">
+          <h3>💓 当前生命体征 <span style="margin-left:auto;font-size:10px;color:#22C55E;cursor:pointer;">● 实时监测</span></h3>
+          <div class="dt-vital-row"><div class="dt-vital-icon">❤️</div><div class="dt-vital-label">HR 心率</div><div class="dt-vital-value" style="color:#EF4444;">88</div><div class="dt-vital-unit">bpm</div></div>
+          <div class="dt-vital-row"><div class="dt-vital-icon">🩸</div><div class="dt-vital-label">BP 血压</div><div class="dt-vital-value">130/85</div><div class="dt-vital-unit">mmHg</div></div>
+          <div class="dt-vital-row"><div class="dt-vital-icon">💨</div><div class="dt-vital-label">SpO₂ 血氧饱和度</div><div class="dt-vital-value" style="color:#22C55E;">96</div><div class="dt-vital-unit">%</div></div>
+          <div class="dt-vital-row"><div class="dt-vital-icon">🫀</div><div class="dt-vital-label">MAP 平均动脉压</div><div class="dt-vital-value">95</div><div class="dt-vital-unit">mmHg</div></div>
+          <div class="dt-vital-row"><div class="dt-vital-icon">💧</div><div class="dt-vital-label">CVP 中心静脉压</div><div class="dt-vital-value">8</div><div class="dt-vital-unit">mmHg</div></div>
+          <div class="dt-vital-row"><div class="dt-vital-icon">🔬</div><div class="dt-vital-label">乳酸</div><div class="dt-vital-value" style="color:#F59E0B;">1.5</div><div class="dt-vital-unit">mmol/L</div></div>
+        </div>
+
+        <div class="dt-card">
+          <h3>💊 治疗参数（当前）</h3>
+          <div class="dt-treatment-row"><div class="dt-treatment-icon">💉</div><div class="dt-treatment-label">去甲肾上腺素</div><div class="dt-treatment-value">0.15</div><div class="dt-treatment-unit">μg/kg/min</div></div>
+          <div class="dt-treatment-row"><div class="dt-treatment-icon">💧</div><div class="dt-treatment-label">液体复苏速率</div><div class="dt-treatment-value">150</div><div class="dt-treatment-unit">mL/h</div></div>
+          <div class="dt-treatment-row"><div class="dt-treatment-icon">📊</div><div class="dt-treatment-label">累计液体量（24h）</div><div class="dt-treatment-value">1850</div><div class="dt-treatment-unit">mL</div></div>
+        </div>
+      </div>
+
+      <!-- Center: Digital Twin Body -->
+      <div class="dt-card" style="position:relative;">
+        <h3>🧬 患者数字孪生体（可旋转交互） <span style="margin-left:auto;font-size:10px;color:#64748B;">拖拽旋转 滚轮缩放</span></h3>
+        <div class="dt-body-canvas">
+          <svg class="dt-body-svg" viewBox="0 0 300 400" xmlns="http://www.w3.org/2000/svg">
+            <!-- Simplified human body outline -->
+            <defs>
+              <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.3"/>
+                <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.05"/>
+              </linearGradient>
+              <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <!-- Head -->
+            <ellipse cx="150" cy="50" rx="30" ry="35" fill="url(#bodyGrad)" stroke="#38BDF8" stroke-width="1" opacity="0.6"/>
+            <!-- Neck -->
+            <rect x="140" y="85" width="20" height="20" fill="url(#bodyGrad)" stroke="#38BDF8" stroke-width="0.5" opacity="0.4"/>
+            <!-- Torso -->
+            <path d="M100,105 Q90,110 85,180 Q85,280 100,320 L200,320 Q215,280 215,180 Q210,110 200,105 Z" fill="url(#bodyGrad)" stroke="#38BDF8" stroke-width="1" opacity="0.5"/>
+            <!-- Left arm -->
+            <path d="M100,115 Q60,130 45,200 Q40,240 55,280" fill="none" stroke="#38BDF8" stroke-width="8" stroke-linecap="round" opacity="0.3"/>
+            <!-- Right arm -->
+            <path d="M200,115 Q240,130 255,200 Q260,240 245,280" fill="none" stroke="#38BDF8" stroke-width="8" stroke-linecap="round" opacity="0.3"/>
+            <!-- Left leg -->
+            <path d="M120,320 Q115,370 110,400" fill="none" stroke="#38BDF8" stroke-width="10" stroke-linecap="round" opacity="0.3"/>
+            <!-- Right leg -->
+            <path d="M180,320 Q185,370 190,400" fill="none" stroke="#38BDF8" stroke-width="10" stroke-linecap="round" opacity="0.3"/>
+            <!-- Lungs -->
+            <ellipse cx="125" cy="160" rx="25" ry="30" fill="rgba(239,68,68,0.15)" stroke="#EF4444" stroke-width="1" filter="url(#glow)"/>
+            <ellipse cx="175" cy="160" rx="25" ry="30" fill="rgba(239,68,68,0.15)" stroke="#EF4444" stroke-width="1" filter="url(#glow)"/>
+            <!-- Heart -->
+            <path d="M145,180 Q140,170 145,165 Q150,160 150,165 Q150,160 155,165 Q160,170 155,180 L150,188 Z" fill="rgba(239,68,68,0.4)" stroke="#EF4444" stroke-width="1.5" filter="url(#glow)">
+              <animate attributeName="opacity" values="0.4;0.8;0.4" dur="1s" repeatCount="indefinite"/>
+            </path>
+            <!-- Kidneys -->
+            <ellipse cx="120" cy="230" rx="12" ry="18" fill="rgba(245,158,11,0.15)" stroke="#F59E0B" stroke-width="1"/>
+            <ellipse cx="180" cy="230" rx="12" ry="18" fill="rgba(245,158,11,0.15)" stroke="#F59E0B" stroke-width="1"/>
+            <!-- Liver -->
+            <ellipse cx="170" cy="200" rx="20" ry="14" fill="rgba(168,85,247,0.15)" stroke="#A855F7" stroke-width="1"/>
+            <!-- Brain -->
+            <ellipse cx="150" cy="42" rx="22" ry="20" fill="rgba(56,189,248,0.1)" stroke="#38BDF8" stroke-width="1" stroke-dasharray="3,3"/>
+            <!-- Tube lines -->
+            <line x1="150" y1="30" x2="150" y2="10" stroke="#22C55E" stroke-width="2" stroke-dasharray="4,2"/>
+            <circle cx="150" cy="8" r="3" fill="#22C55E" opacity="0.8"/>
+            <line x1="165" y1="130" x2="200" y2="100" stroke="#3B82F6" stroke-width="2" stroke-dasharray="4,2"/>
+            <circle cx="203" cy="98" r="3" fill="#3B82F6" opacity="0.8"/>
+          </svg>
+          <div class="dt-body-labels">
+            <span>🧠 脑</span>
+            <span>🫁 肺</span>
+            <span>❤️ 心脏</span>
+            <span>🫘 肝脏</span>
+            <span>🫘 肾脏</span>
+          </div>
+          <div class="dt-pipe-list">
+            <div class="item"><div class="dot" style="background:#22C55E;"></div>气管插管 7.5 mm</div>
+            <div class="item"><div class="dot" style="background:#3B82F6;"></div>CVC（右颈内静脉）</div>
+            <div class="item"><div class="dot" style="background:#F59E0B;"></div>动脉导管（桡动脉）</div>
+            <div class="item"><div class="dot" style="background:#A855F7;"></div>导尿管</div>
+            <div class="item"><div class="dot" style="background:#EF4444;"></div>CRRT血管通路</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;">
+          <button class="cc-btn" style="padding:4px 12px;font-size:11px;">🔄 切换视图</button>
+          <button class="cc-btn" style="padding:4px 12px;font-size:11px;">📐 前视图</button>
+          <button class="cc-btn" style="padding:4px 12px;font-size:11px;">🖥️ 全屏视图</button>
+        </div>
+      </div>
+
+      <!-- Right Panel: Counterfactual Simulation -->
+      <div>
+        <div class="dt-cf-card">
+          <h3>🔄 反事实推演设定</h3>
+          <div class="dt-cf-header">
+            <div class="dt-cf-box current">
+              <div class="label">当前方案（实际治疗）</div>
+              <div class="title">维持当前治疗策略</div>
+              <div class="dt-cf-param"><span>去甲肾上腺素</span><span style="font-weight:700;">0.15 μg/kg/min</span></div>
+              <div class="dt-cf-param"><span>液体复苏</span><span style="font-weight:700;">150 mL/h</span></div>
+            </div>
+            <div class="dt-vs">VS</div>
+            <div class="dt-cf-box hypo">
+              <div class="label">假设方案 B</div>
+              <div class="title">提前升级血管活性药物</div>
+              <div class="dt-cf-param"><span>去甲肾上腺素</span><span style="font-weight:700;">0.30 μg/kg/min</span></div>
+              <div class="dt-cf-param"><span>液体复苏</span><span style="font-weight:700;">150 mL/h</span></div>
+            </div>
+          </div>
+          <div style="font-size:11px;color:#94A3B8;margin-bottom:8px;">时间锚点: <b style="color:#E2E8F0;">−2小时 ──── +0h（当前时点）──── +2小时</b></div>
+          <div style="height:4px;background:rgba(255,255,255,0.1);border-radius:2px;position:relative;margin-bottom:12px;">
+            <div style="width:50%;height:100%;background:linear-gradient(90deg,#38BDF8,#38BDF8);border-radius:2px;"></div>
+            <div style="position:absolute;left:50%;top:-3px;width:10px;height:10px;background:#38BDF8;border-radius:50%;transform:translateX(-50%);"></div>
+          </div>
+        </div>
+
+        <div class="dt-cf-card">
+          <h3>📈 预测 24h 结局轨迹对比</h3>
+          <div class="dt-chart-row">
+            <div class="dt-chart-box"><canvas id="chart-map"></canvas><div class="label">MAP (mmHg)</div></div>
+            <div class="dt-chart-box"><canvas id="chart-lactate"></canvas><div class="label">乳酸 (mmol/L)</div></div>
+            <div class="dt-chart-box"><canvas id="chart-sofa"></canvas><div class="label">SOFA 评分</div></div>
+            <div class="dt-chart-box"><canvas id="chart-urine"></canvas><div class="label">尿量 (mL/h)</div></div>
+          </div>
+          <div style="display:flex;gap:16px;font-size:10px;color:#94A3B8;justify-content:center;">
+            <span>● <span style="color:#38BDF8;">当前方案（实际治疗）</span></span>
+            <span>● <span style="color:#EF4444;">假设方案 B（提前升级血管活性药物）</span></span>
+          </div>
+        </div>
+
+        <div class="dt-cf-card">
+          <h3>📊 预测 28 天病死率</h3>
+          <div class="dt-mortality">
+            <div class="plan"><div class="label">当前方案（实际治疗）</div><div class="val" style="color:#F59E0B;">28%</div></div>
+            <div class="diff">-9%<br><span style="font-size:10px;font-weight:400;">绝对降低</span></div>
+            <div class="plan"><div class="label">假设方案 B</div><div class="val" style="color:#22C55E;">19%</div></div>
+          </div>
+          <div style="font-size:10px;color:#64748B;text-align:right;">结果仅供科研推演参考</div>
+        </div>
+
+        <div class="dt-cf-card">
+          <h3>📝 事后归因建议</h3>
+          <div class="dt-suggestion-list">
+            <div class="item"><span class="icon" style="color:#3B82F6;">📋</span><span><b>加强早期识别：</b>建议在疑似感染时尽早评估 qSOFA/SOFA</span></div>
+            <div class="item"><span class="icon" style="color:#F59E0B;">⏱️</span><span><b>缩短抗菌药物延迟：</b>建议起始抗菌药时间 < 1 小时</span></div>
+            <div class="item"><span class="icon" style="color:#EF4444;">💊</span><span><b>早期血流动力学干预：</b>建议在 MAP < 65 前优化复苏策略</span></div>
+            <div class="item"><span class="icon" style="color:#22C55E;">🔬</span><span><b>动态监测乳酸：</b>建议 2-4 小时复查乳酸并评估疗效</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom: Adverse Event Attribution -->
+    <div class="dt-card">
+      <h3>⚠️ 不良事件归因 — 当前患者既往脓毒性休克 <span style="margin-left:auto;font-size:10px;color:#64748B;">归因链条（事件发展路径）</span></h3>
+      <div class="dt-causation-flow">
+        <div class="dt-causation-node"><div class="dt-causation-dot risk">🔴</div><div class="dt-causation-label">风险事件触发</div><div class="dt-causation-desc">感染未及时识别</div><div class="dt-causation-time">05/16 08:30</div></div>
+        <div class="dt-causation-node"><div class="dt-causation-dot warning">⚠️</div><div class="dt-causation-label">初始评估延迟</div><div class="dt-causation-desc">qSOFA评分未评估</div><div class="dt-causation-time">05/16 09:20</div></div>
+        <div class="dt-causation-node"><div class="dt-causation-dot warning">💊</div><div class="dt-causation-label">抗菌药物延迟</div><div class="dt-causation-desc">首剂抗菌药延迟</div><div class="dt-causation-time">05/16 10:15</div></div>
+        <div class="dt-causation-node"><div class="dt-causation-dot danger">🩸</div><div class="dt-causation-label">血压持续下降</div><div class="dt-causation-desc">MAP < 65 mmHg</div><div class="dt-causation-time">05/16 11:00</div></div>
+        <div class="dt-causation-node"><div class="dt-causation-dot critical">🧪</div><div class="dt-causation-label">加重乳酸性酸中毒</div><div class="dt-causation-desc">乳酸进行性升高</div><div class="dt-causation-time">05/16 12:30</div></div>
+      </div>
+      <div style="padding:8px 0;border-top:1px solid rgba(255,255,255,0.08);margin-top:8px;">
+        <div style="font-size:11px;color:#94A3B8;margin-bottom:6px;">干预窗口</div>
+        <div class="dt-intervention-bar">
+          <div class="dt-intervention green">可干预窗口 −50 min</div>
+          <div class="dt-intervention green">关键干预窗口 −55 min</div>
+          <div class="dt-intervention yellow">重要干预窗口 −45 min</div>
+          <div class="dt-intervention red">黄金干预窗口 −90 min</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dt-bottom-actions">
+      <button class="cc-btn cc-btn-outline" style="min-width:140px;" onclick="showToast('模拟已保存','success')">💾 保存模拟</button>
+      <button class="cc-btn cc-btn-outline" style="min-width:140px;" onclick="showToast('论文素材已准备','success')">📄 提交论文素材</button>
+      <button class="cc-btn cc-btn-outline" style="min-width:140px;color:#EF4444;border-color:#EF4444;" onclick="showToast('已确认不进入临床','info')">🚫 不进入临床</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:10px;color:#64748B;padding:4px 0;">
+      <span>⚠️ 免责声明：本推演基于历史与AI模型 临床决策以人工判断为准</span>
+      <span>系统时间: <span id="sys-time-2"></span></span>
+    </div>
+  </div>
+</div>
+
+<script src="/static/clinical-api.js"></script>
+<script>
+function showToast(msg, type) {
+  var existing = document.querySelector('.cc-toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'cc-toast';
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.3);transition:opacity .3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; }
+  else { t.style.background = '#1E293B'; t.style.color = '#38BDF8'; t.style.border = '1px solid #334155'; }
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+
+function switchTab(el) {
+  document.querySelectorAll('.dt-tab').forEach(function(t) { t.classList.remove('active'); });
+  el.classList.add('active');
+}
+
+/* System time */
+function updateTime() {
+  var now = new Date();
+  var s = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0') + ' ' + String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0') + ':' + String(now.getSeconds()).padStart(2,'0');
+  var el1 = document.getElementById('sys-time');
+  var el2 = document.getElementById('sys-time-2');
+  if (el1) el1.textContent = s;
+  if (el2) el2.textContent = s;
+}
+updateTime();
+setInterval(updateTime, 1000);
+
+/* Draw mini charts */
+function drawMiniChart(id, data1, data2, color1, color2) {
+  var c = document.getElementById(id);
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  c.width = c.parentElement.clientWidth - 16;
+  c.height = 80;
+  var w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+
+  function drawLine(data, color) {
+    var max = Math.max.apply(null, data);
+    var min = Math.min.apply(null, data);
+    var range = max - min || 1;
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    data.forEach(function(v, i) {
+      var x = w * (i / (data.length - 1));
+      var y = h - ((v - min) / range) * h * 0.7 - h * 0.15;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  drawLine(data1, color1);
+  if (data2) drawLine(data2, color2);
+
+  // X axis labels
+  ctx.fillStyle = '#64748B';
+  ctx.font = '9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('0', 5, h - 2);
+  ctx.fillText('8h', w * 0.33, h - 2);
+  ctx.fillText('16h', w * 0.66, h - 2);
+  ctx.fillText('24h', w - 5, h - 2);
+}
+
+drawMiniChart('chart-map', [95, 92, 88, 82, 78, 85, 90, 95], [95, 90, 85, 80, 88, 95, 100, 105], '#38BDF8', '#EF4444');
+drawMiniChart('chart-lactate', [1.5, 2.0, 2.8, 3.5, 4.0, 4.5, 5.0, 5.5], [1.5, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0, 3.2], '#38BDF8', '#EF4444');
+drawMiniChart('chart-sofa', [6, 7, 8, 10, 11, 12, 13, 14], [6, 7, 7, 8, 8, 9, 9, 10], '#38BDF8', '#EF4444');
+drawMiniChart('chart-urine', [40, 35, 30, 25, 20, 22, 28, 35], [40, 38, 35, 33, 35, 40, 45, 50], '#38BDF8', '#EF4444');
+</script>
+</body>
+</html>

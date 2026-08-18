@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>金标准测试集管理 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.gs-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:16px;}
+.gs-tab{padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600;color:var(--cc-text-secondary);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;}
+.gs-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);background:var(--cc-info-bg);border-radius:var(--cc-radius-md) var(--cc-radius-md) 0 0;}
+.gs-stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+@media(max-width:1024px){.gs-stat-row{grid-template-columns:repeat(2,1fr);}}
+.gs-stat{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:14px 18px;display:flex;align-items:center;gap:14px;}
+.gs-stat-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;}
+.gs-stat-icon.blue{background:#EFF6FF;color:#2563EB;}
+.gs-stat-icon.green{background:#F0FDF4;color:#16A34A;}
+.gs-stat-icon.purple{background:#F5F3FF;color:#7C3AED;}
+.gs-stat-icon.orange{background:#FFF7ED;color:#EA580C;}
+.gs-stat .label{font-size:12px;color:var(--cc-text-secondary);}
+.gs-stat .val{font-size:22px;font-weight:800;font-family:var(--cc-font-mono);}
+.gs-three-col{display:grid;grid-template-columns:280px 1fr 320px;gap:16px;margin-bottom:16px;}
+@media(max-width:1200px){.gs-three-col{grid-template-columns:1fr;}}
+.gs-table{width:100%;border-collapse:collapse;font-size:12px;}
+.gs-table th{padding:6px 8px;text-align:left;background:var(--cc-bg);color:var(--cc-text-secondary);font-weight:600;font-size:11px;border-bottom:1px solid var(--cc-border);white-space:nowrap;}
+.gs-table td{padding:5px 8px;border-bottom:1px solid var(--cc-border-light);vertical-align:middle;}
+.gs-table tr:hover{background:var(--cc-bg-hover);}
+.gs-table tr.selected{background:var(--cc-info-bg);}
+.gs-badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;}
+.gs-badge.positive{background:#FEE2E2;color:#DC2626;}
+.gs-badge.negative{background:#DBEAFE;color:#2563EB;}
+.gs-badge.borderline{background:#FEF3C7;color:#D97706;}
+.gs-badge.pass{background:#F0FDF4;color:#16A34A;}
+.gs-badge.fail{background:#FEF2F2;color:#DC2626;}
+.gs-badge.hit{background:#F0FDF4;color:#16A34A;}
+.gs-badge.miss{background:#FEF2F2;color:#DC2626;}
+.gs-badge.partial{background:#FEFCE8;color:#CA8A04;}
+.gs-detail-section{margin-bottom:12px;}
+.gs-detail-section h4{font-size:12px;font-weight:700;margin-bottom:6px;color:var(--cc-primary);}
+.gs-checkbox{display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 0;}
+.gs-checkbox input{width:14px;height:14px;}
+.gs-form-row{display:flex;gap:12px;margin-bottom:8px;align-items:center;}
+.gs-form-row label{font-size:12px;color:var(--cc-text-secondary);min-width:80px;}
+.gs-form-row select,.gs-form-row input{font-size:12px;padding:4px 8px;border:1px solid var(--cc-border);border-radius:4px;}
+.gs-timeline{display:flex;align-items:center;gap:0;padding:12px 8px;overflow-x:auto;}
+.gs-tl-item{text-align:center;flex:1;min-width:60px;position:relative;}
+.gs-tl-item::after{content:'';position:absolute;top:12px;left:50%;width:100%;height:2px;background:var(--cc-border);}
+.gs-tl-item:last-child::after{display:none;}
+.gs-tl-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 4px;position:relative;z-index:1;font-size:10px;}
+.gs-tl-dot.done{background:var(--cc-success);color:white;}
+.gs-tl-dot.active{background:var(--cc-primary);color:white;}
+.gs-tl-dot.pending{background:var(--cc-border);color:var(--cc-text-secondary);}
+.gs-tl-label{font-size:9px;color:var(--cc-text-secondary);}
+.gs-chart-canvas{width:100%;height:160px;background:var(--cc-bg);border-radius:var(--cc-radius-md);position:relative;}
+.gs-bottom-actions{display:flex;gap:10px;justify-content:center;padding:16px 0;border-top:1px solid var(--cc-border);margin-top:8px;}
+.gs-annotation{padding:8px;background:var(--cc-bg);border-radius:var(--cc-radius-md);font-size:11px;line-height:1.6;margin-top:8px;}
+.gs-evidence-tag{display:inline-block;padding:2px 6px;border-radius:3px;font-size:9px;font-weight:600;margin:1px;}
+.gs-evidence-tag.pos{background:#FEE2E2;color:#DC2626;}
+.gs-evidence-tag.neg{background:#DBEAFE;color:#2563EB;}
+.gs-evidence-tag.other{background:#F3F4F6;color:#6B7280;}
+.gs-conclusion{padding:10px;border-radius:var(--cc-radius-md);font-size:13px;font-weight:700;text-align:center;margin-top:8px;}
+.gs-conclusion.pass{background:#F0FDF4;color:#16A34A;border:1px solid #BBF7D0;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">AI 质量管理</div>
+      <a href="/gold-standard" class="cc-nav-item active"><span class="nav-icon">🧪</span><span class="nav-label">金标准测试集</span></a>
+      <a href="/ai-decision" class="cc-nav-item"><span class="nav-icon">🤖</span><span class="nav-label">AI决策</span></a>
+      <a href="/rule-replay" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">规则回放</span></a>
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统设置</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">🧪 金标准测试集管理</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">4</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">临床算法团队</div><div class="user-role">管理员</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="gs-tabs">
+        <div class="gs-tab active" onclick="switchTab(this)">测试集列表</div>
+        <div class="gs-tab" onclick="switchTab(this)">病例标注</div>
+        <div class="gs-tab" onclick="switchTab(this)">版本管理</div>
+        <div class="gs-tab" onclick="switchTab(this)">测试报告</div>
+      </div>
+
+      <div class="gs-stat-row">
+        <div class="gs-stat"><div class="gs-stat-icon blue">📦</div><div><div class="label">测试集总数</div><div class="val">12</div></div></div>
+        <div class="gs-stat"><div class="gs-stat-icon green">👥</div><div><div class="label">已标注病例</div><div class="val" style="color:var(--cc-success);">1,247</div></div></div>
+        <div class="gs-stat"><div class="gs-stat-icon purple">📈</div><div><div class="label">最近一次批量测试通过率</div><div class="val" style="color:var(--cc-primary);">91.2<span style="font-size:12px;">%</span></div></div></div>
+        <div class="gs-stat"><div class="gs-stat-icon orange">🎯</div><div><div class="label">测试任务</div><div class="val" style="color:var(--cc-warning);">Rulepack 回归测试</div><div style="font-size:11px;color:var(--cc-text-secondary);">运行时间: 2024-05-20 14:32:18</div></div></div>
+      </div>
+
+      <div class="gs-three-col">
+        <!-- Left: Test Sets -->
+        <div>
+          <div class="cc-card" style="margin-bottom:12px;">
+            <div class="cc-card-header"><h3>📦 测试集列表</h3><div class="cc-card-actions"><input type="text" placeholder="搜索测试集名称/ID" style="font-size:11px;padding:3px 8px;border:1px solid var(--cc-border);border-radius:4px;width:140px;"></div></div>
+            <div class="cc-table-container">
+              <table class="gs-table" id="test-set-table">
+                <thead><tr><th>测试集ID</th><th>名称</th><th>来源</th><th>标注版本</th><th>阳性</th><th>阴性</th><th>边界</th></tr></thead>
+                <tbody id="test-set-tbody"></tbody>
+              </table>
+            </div>
+            <div style="padding:8px;font-size:11px;color:var(--cc-text-secondary);display:flex;justify-content:space-between;"><span>共 12 条</span><div style="display:flex;gap:4px;"><button class="cc-btn cc-btn-outline" style="font-size:10px;padding:2px 6px;">‹</button><button class="cc-btn cc-btn-outline" style="font-size:10px;padding:2px 6px;">›</button></div></div>
+          </div>
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>📝 测试集详情 (GS-VITAL-001)</h3></div>
+            <div style="padding:12px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:4px;">测试集描述</div>
+              <textarea style="width:100%;min-height:50px;border:1px solid var(--cc-border);border-radius:4px;padding:8px;font-size:11px;resize:vertical;">本测试集用于评估住院患者生命体征恶化风险识别能力，包含回顾性数据中经多位重症专家标注的阳性、阴性及边界病例，主要用于算法模型的性能评估与回归测试。</textarea>
+              <div style="font-size:10px;color:var(--cc-text-secondary);text-align:right;">78 / 500</div>
+              <div style="margin-top:8px;font-size:12px;font-weight:600;">阳性判断标准（需满足任一条件）</div>
+              <div class="gs-checkbox"><input type="checkbox" checked> MEWS 评分 ≥ 7 分</div>
+              <div class="gs-checkbox"><input type="checkbox" checked> 24 小时内转入 ICU</div>
+              <div class="gs-checkbox"><input type="checkbox" checked> 24 小时内心脏骤停（CPR）</div>
+              <div class="gs-checkbox"><input type="checkbox" checked> 需要无创/有创机械通气</div>
+              <div class="gs-checkbox"><input type="checkbox" checked> 使用血管活性药物 ≥ 1 种</div>
+              <div class="gs-checkbox"><input type="checkbox"> 其他（专家共识补充）</div>
+              <div style="margin-top:12px;font-size:12px;font-weight:600;">数据范围</div>
+              <div class="gs-form-row"><label>医疗场景</label><select><option>ICU + 急诊</option></select></div>
+              <div class="gs-form-row"><label>时间窗口</label><select><option>入院后 0-48 小时</option></select></div>
+              <div class="gs-form-row"><label>入院时间范围</label><input type="date" value="2022-01-01"> ~ <input type="date" value="2024-04-30"></div>
+              <div class="gs-form-row"><label>数据来源</label><select style="flex:1;"><option>院内HIS + EMR + 监护系统</option></select></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center: Cases -->
+        <div>
+          <div class="cc-card" style="margin-bottom:12px;">
+            <div class="cc-card-header"><h3>📋 病例列表 (GS-VITAL-001)</h3><div class="cc-card-actions"><span style="font-size:11px;color:var(--cc-text-secondary);">共 270 例</span> <select style="font-size:11px;padding:3px 6px;"><option>全部严重度</option></select></div></div>
+            <div class="cc-table-container">
+              <table class="gs-table">
+                <thead><tr><th>病例ID</th><th>床位</th><th>患者ID(脱敏)</th><th>阳性判断</th><th>Rulepack命中</th><th>AI模型预测</th><th>标准答案</th><th>差异说明</th></tr></thead>
+                <tbody id="case-tbody"></tbody>
+              </table>
+            </div>
+            <div style="padding:8px;font-size:11px;color:var(--cc-text-secondary);display:flex;justify-content:space-between;"><span>共 270 例</span><div style="display:flex;gap:4px;"><button class="cc-btn cc-btn-outline" style="font-size:10px;padding:2px 6px;">‹</button><span>1</span><button class="cc-btn cc-btn-outline" style="font-size:10px;padding:2px 6px;">›</button></div></div>
+          </div>
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>📊 批量运行测试结果 (GS-VITAL-001)</h3><div class="cc-card-actions"><span style="font-size:11px;color:var(--cc-text-secondary);">最近一次: 2024-05-20</span></div></div>
+            <div style="padding:12px;">
+              <div style="display:flex;gap:16px;">
+                <div style="min-width:120px;">
+                  <div style="font-size:11px;color:var(--cc-text-secondary);">评估指标</div>
+                  <div style="font-size:11px;margin-top:4px;">AUC (ROC)</div>
+                  <div style="font-size:11px;">95% CI</div>
+                  <div style="font-size:11px;margin-top:4px;">灵敏度 (Recall)</div>
+                  <div style="font-size:11px;">特异度 (Specificity)</div>
+                  <div style="font-size:11px;">F1 Score</div>
+                </div>
+                <div style="min-width:80px;">
+                  <div style="font-size:11px;color:var(--cc-text-secondary);">当前版本<br>(Rulepack v2.3)</div>
+                  <div style="font-size:16px;font-weight:800;color:var(--cc-primary);font-family:var(--cc-font-mono);">0.92</div>
+                  <div style="font-size:11px;color:var(--cc-text-secondary);">[0.89, 0.95]</div>
+                  <div style="font-size:12px;font-weight:600;">0.89</div>
+                  <div style="font-size:12px;font-weight:600;">0.86</div>
+                  <div style="font-size:12px;font-weight:600;">0.88</div>
+                </div>
+                <div style="flex:1;">
+                  <div style="font-size:11px;color:var(--cc-text-secondary);margin-bottom:4px;">ROC 曲线对比</div>
+                  <canvas id="roc-canvas" style="width:100%;height:140px;"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Case Review -->
+        <div>
+          <div class="cc-card" style="margin-bottom:12px;">
+            <div class="cc-card-header"><h3>🔍 单例审阅 (CASE-000271)</h3><div class="cc-card-actions"><span style="font-size:12px;color:var(--cc-primary);cursor:pointer;">切换病例 ◀ ▶</span></div></div>
+            <div style="padding:12px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:6px;">原始病历时间线预览 <span style="font-size:10px;color:var(--cc-primary);cursor:pointer;float:right;">查看完整病历 ></span></div>
+              <div style="font-size:10px;color:var(--cc-text-secondary);margin-bottom:4px;">生命体征 · 检验指标 · 用药记录 · 事件记录</div>
+              <div style="display:flex;gap:4px;margin-bottom:8px;">
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">-24h</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">-18h</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">-12h</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">-6h</div>
+                <div style="flex:1;text-align:center;font-size:9px;font-weight:700;color:var(--cc-text);">入院</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">+6h</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">+12h</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">+18h</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">+24h</div>
+                <div style="flex:1;text-align:center;font-size:9px;color:var(--cc-text-secondary);">+48h</div>
+              </div>
+              <canvas id="timeline-canvas" style="width:100%;height:40px;"></canvas>
+
+              <div style="margin-top:12px;font-size:12px;font-weight:600;">专家标注（当前: v3）</div>
+              <div style="display:flex;gap:4px;margin:6px 0;font-size:10px;">
+                <span><span class="gs-evidence-tag pos">●</span> 阳性证据</span>
+                <span><span class="gs-evidence-tag neg">●</span> 阴性证据</span>
+                <span><span class="gs-evidence-tag other">●</span> 其他事件</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                <span class="gs-evidence-tag pos" style="padding:4px 8px;font-size:10px;">MEWS 8 分</span>
+                <span class="gs-evidence-tag pos" style="padding:4px 8px;font-size:10px;">乳酸 3.2 mmol/L</span>
+                <span class="gs-evidence-tag pos" style="padding:4px 8px;font-size:10px;">SpO₂ 88%</span>
+                <span class="gs-evidence-tag other" style="padding:4px 8px;font-size:10px;">补液治疗</span>
+                <span class="gs-evidence-tag neg" style="padding:4px 8px;font-size:10px;">吸氧 4L/min</span>
+                <span class="gs-evidence-tag other" style="padding:4px 8px;font-size:10px;">转入ICU</span>
+              </div>
+
+              <div style="margin-top:12px;font-size:12px;font-weight:600;">争议标记 <span style="font-size:10px;color:var(--cc-text-secondary);font-weight:400;">标记为争议/边界病例</span></div>
+              <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+                <div class="ta-toggle" onclick="this.classList.toggle('on')" style="position:relative;width:36px;height:20px;background:var(--cc-border);border-radius:10px;cursor:pointer;"><div style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:white;transition:all 0.2s;"></div></div>
+                <span style="font-size:11px;color:var(--cc-text-secondary);">开启后该病例将标记为争议</span>
+              </div>
+
+              <div style="margin-top:12px;font-size:12px;font-weight:600;">提交标注意见（可选）</div>
+              <textarea style="width:100%;min-height:60px;border:1px solid var(--cc-border);border-radius:4px;padding:8px;font-size:11px;margin-top:4px;resize:vertical;" placeholder="请描述您对该病例标注的依据、争议点或补充说明..."></textarea>
+              <div style="text-align:right;font-size:10px;color:var(--cc-text-secondary);">0 / 300</div>
+              <div style="display:flex;gap:8px;margin-top:8px;">
+                <button class="cc-btn cc-btn-outline" style="flex:1;font-size:12px;" onclick="showToast('草稿已保存','success')">保存草稿</button>
+                <button class="cc-btn cc-btn-primary" style="flex:1;font-size:12px;" onclick="showToast('标注已提交','success')">提交标注</button>
+              </div>
+
+              <div style="margin-top:12px;font-size:12px;font-weight:600;">整体结论</div>
+              <div class="gs-conclusion pass">✅ 通过</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gs-bottom-actions">
+        <button class="cc-btn cc-btn-primary" style="min-width:120px;" onclick="showToast('已创建新测试集','success')">➕ 新建测试集</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:120px;" onclick="showToast('批量标注模式','info')">📋 批量标注</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:120px;" onclick="showToast('回归测试已启动','success')">▶️ 运行回归测试</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:120px;" onclick="showToast('测试结果已导出','success')">📥 导出测试结果</button>
+      </div>
+      <div style="text-align:center;font-size:10px;color:var(--cc-text-secondary);">本测试集用于临床审批参考 · 最终发布以临床审批人意见为准</div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/clinical-api.js"></script>
+<script>
+function showToast(msg, type) {
+  var existing = document.querySelector('.cc-toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'cc-toast';
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity .3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; t.style.border = '1px solid #BBF7D0'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; t.style.border = '1px solid #FECACA'; }
+  else { t.style.background = '#EFF6FF'; t.style.color = '#2563EB'; t.style.border = '1px solid #BFDBFE'; }
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+function switchTab(el) { document.querySelectorAll('.gs-tab').forEach(function(t){t.classList.remove('active');}); el.classList.add('active'); }
+
+/* Test sets */
+var testSets = [
+  { id: 'GS-VITAL-001', name: '生命体征恶化金标准集', source: '回顾性专家标注', version: 'v3', pos: 89, neg: 158, border: 23 },
+  { id: 'GS-SEPSIS-001', name: '脓毒症金标准集', source: '回顾性专家标注', version: 'v2', pos: 124, neg: 221, border: 31 },
+  { id: 'GS-AKI-001', name: '急性肾损伤金标准集', source: '回顾性专家标注', version: 'v2', pos: 76, neg: 142, border: 18 },
+  { id: 'GS-MORTALITY-001', name: 'ICU死亡预测金标准集', source: '回顾性专家标注', version: 'v1', pos: 102, neg: 198, border: 27 },
+  { id: 'GS-VENT-001', name: '机械通气金标准集', source: '回顾性专家标注', version: 'v2', pos: 68, neg: 130, border: 16 }
+];
+document.getElementById('test-set-tbody').innerHTML = testSets.map(function(ts, i) {
+  return '<tr class="' + (i === 0 ? 'selected' : '') + '"><td style="font-family:var(--cc-font-mono);font-size:10px;">' + ts.id + '</td><td>' + ts.name + '</td><td style="font-size:10px;">' + ts.source + '</td><td>' + ts.version + '</td><td style="color:var(--cc-danger);font-weight:600;">' + ts.pos + '</td><td style="color:var(--cc-info);font-weight:600;">' + ts.neg + '</td><td style="color:var(--cc-warning);font-weight:600;">' + ts.border + '</td></tr>';
+}).join('');
+
+/* Cases */
+var cases = [
+  { id: 'CASE-000271', bed: 'ICU-05', patient: 'P****271', positive: 'positive', rulepack: 'RP v2.3 命中', aiScore: '0.87 / 87%', standard: 'positive', diff: '一致' },
+  { id: 'CASE-000272', bed: 'ICU-12', patient: 'P****272', positive: 'negative', rulepack: '未命中', aiScore: '0.23 / 23%', standard: 'negative', diff: '一致' },
+  { id: 'CASE-000273', bed: 'ER-03', patient: 'P****273', positive: 'borderline', rulepack: 'RP-v2.3 部分命中', aiScore: '0.52 / 52%', standard: 'borderline', diff: '高风险边界' },
+  { id: 'CASE-000274', bed: 'ICU-08', patient: 'P****274', positive: 'positive', rulepack: 'RP v2.3 命中', aiScore: '0.91 / 91%', standard: 'positive', diff: '一致' },
+  { id: 'CASE-000275', bed: 'ICU-02', patient: 'P****275', positive: 'negative', rulepack: '未命中', aiScore: '0.18 / 18%', standard: 'negative', diff: '一致' },
+  { id: 'CASE-000276', bed: 'ER-07', patient: 'P****276', positive: 'borderline', rulepack: 'RP-v2.3 部分命中', aiScore: '0.46 / 46%', standard: 'borderline', diff: '低置信度' },
+  { id: 'CASE-000277', bed: 'ICU-11', patient: 'P****277', positive: 'positive', rulepack: 'RP v2.3 命中', aiScore: '0.78 / 78%', standard: 'positive', diff: '一致' }
+];
+document.getElementById('case-tbody').innerHTML = cases.map(function(c) {
+  var posCls = c.positive === 'positive' ? 'positive' : c.positive === 'negative' ? 'negative' : 'borderline';
+  var posText = c.positive === 'positive' ? '阳性' : c.positive === 'negative' ? '阴性' : '边界';
+  var rpCls = c.rulepack.indexOf('命中') > -1 ? (c.rulepack.indexOf('部分') > -1 ? 'partial' : 'hit') : 'miss';
+  var rpText = c.rulepack.indexOf('命中') > -1 ? (c.rulepack.indexOf('部分') > -1 ? '部分命中' : '命中') : '未命中';
+  return '<tr><td style="font-family:var(--cc-font-mono);font-size:10px;">' + c.id + '</td><td>' + c.bed + '</td><td style="font-family:var(--cc-font-mono);font-size:10px;">' + c.patient + '</td><td><span class="gs-badge ' + posCls + '">' + posText + '</span></td><td><span class="gs-badge ' + rpCls + '">' + rpText + '</span></td><td style="font-size:11px;">' + c.aiScore + '</td><td><span class="gs-badge ' + posCls + '">' + posText + '</span></td><td style="font-size:11px;">' + c.diff + '</td></tr>';
+}).join('');
+
+/* ROC curve */
+(function() {
+  var c = document.getElementById('roc-canvas');
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  c.width = c.parentElement.clientWidth - 20;
+  c.height = 140;
+  var w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  // Axes
+  ctx.strokeStyle = '#E5E7EB';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, h); ctx.lineTo(w, h); ctx.stroke();
+  // Diagonal
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(w, 0); ctx.stroke();
+  ctx.setLineDash([]);
+  // Curves
+  function drawRoc(data, color, lw) {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw || 2;
+    data.forEach(function(p, i) {
+      var x = p[0] * w, y = h - p[1] * h;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+  drawRoc([[0,0],[0.05,0.45],[0.1,0.7],[0.15,0.82],[0.2,0.88],[0.3,0.92],[0.5,0.96],[0.7,0.98],[1,1]], '#2563EB', 2.5);
+  drawRoc([[0,0],[0.08,0.4],[0.15,0.65],[0.25,0.8],[0.35,0.88],[0.5,0.93],[0.7,0.97],[1,1]], '#22C55E', 1.5);
+  drawRoc([[0,0],[0.1,0.35],[0.2,0.55],[0.35,0.72],[0.5,0.84],[0.7,0.92],[1,1]], '#F59E0B', 1.5);
+  drawRoc([[0,0],[0.12,0.3],[0.25,0.5],[0.4,0.68],[0.6,0.82],[0.8,0.92],[1,1]], '#9CA3AF', 1, [4,4]);
+  // Labels
+  ctx.font = '9px sans-serif';
+  ctx.fillStyle = '#6B7280';
+  ctx.textAlign = 'center';
+  ctx.fillText('1 - 特异度 (FPR)', w / 2, h - 2);
+  ctx.save();
+  ctx.translate(10, h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('敏感度 (TPR)', 0, 0);
+  ctx.restore();
+  // Legend
+  var legendY = 10;
+  var legends = [{color:'#2563EB',label:'Rulepack v2.3 (当前) AUC=0.92'},{color:'#22C55E',label:'Rulepack v2.0 (基线) AUC=0.85'},{color:'#F59E0B',label:'Rulepack v1.5 AUC=0.78'},{color:'#9CA3AF',label:'目标线 (Target) AUC=0.95'}];
+  legends.forEach(function(l, i) {
+    var lx = w - 140;
+    var ly = legendY + i * 14;
+    ctx.fillStyle = l.color;
+    ctx.fillRect(lx, ly, 10, 3);
+    ctx.fillStyle = '#6B7280';
+    ctx.font = '8px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(l.label, lx + 14, ly + 4);
+  });
+})();
+
+/* Timeline */
+(function() {
+  var c = document.getElementById('timeline-canvas');
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  c.width = c.parentElement.clientWidth - 20;
+  c.height = 40;
+  var w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  // Time axis
+  ctx.strokeStyle = '#E5E7EB';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(10, h / 2); ctx.lineTo(w - 10, h / 2); ctx.stroke();
+  // Events
+  var events = [
+    { x: 0.15, color: '#2563EB', label: '生命体征' },
+    { x: 0.25, color: '#22C55E', label: '检验指标' },
+    { x: 0.45, color: '#F59E0B', label: '用药记录' },
+    { x: 0.55, color: '#DC2626', label: '事件记录' },
+    { x: 0.7, color: '#2563EB', label: '生命体征' },
+    { x: 0.85, color: '#DC2626', label: '事件记录' }
+  ];
+  events.forEach(function(e) {
+    var x = e.x * w;
+    ctx.fillStyle = e.color;
+    ctx.beginPath();
+    ctx.arc(x, h / 2, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  // Admission marker
+  var admX = 0.5 * w;
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(admX - 1, 5, 2, h - 10);
+})();
+</script>
+</body>
+</html>

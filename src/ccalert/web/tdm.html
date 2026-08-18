@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>药物管理与TDM协同 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💊</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.tab-bar{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:16px;}
+.tab-bar .tab-item{padding:10px 20px;font-size:14px;font-weight:600;color:var(--cc-text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;}
+.tab-bar .tab-item.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);}
+.stat-row{display:flex;gap:12px;margin-bottom:16px;}
+.stat-card{flex:1;background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:14px 16px;display:flex;align-items:center;gap:12px;}
+.stat-card .stat-icon{width:44px;height:44px;border-radius:var(--cc-radius-md);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;}
+.stat-card .stat-label{font-size:12px;color:var(--cc-text-secondary);}
+.stat-card .stat-value{font-size:26px;font-weight:800;line-height:1.1;}
+.stat-card .stat-value .unit{font-size:13px;font-weight:500;margin-left:2px;}
+.three-col{display:grid;grid-template-columns:1fr 1fr 340px;gap:16px;}
+@media(max-width:1200px){.three-col{grid-template-columns:1fr;}}
+.panel{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);overflow:hidden;}
+.panel-header{padding:12px 16px;border-bottom:1px solid var(--cc-border);display:flex;align-items:center;justify-content:space-between;}
+.panel-header h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;}
+.panel-body{padding:16px;}
+.drug-table{width:100%;border-collapse:collapse;font-size:12px;}
+.drug-table th{background:var(--cc-bg);padding:8px;text-align:left;font-weight:600;color:var(--cc-text-secondary);font-size:11px;}
+.drug-table td{padding:7px 8px;border-top:1px solid var(--cc-border-light);}
+.drug-table tr:hover{background:var(--cc-bg-hover);}
+.drug-table tr.selected{background:var(--cc-primary-light);}
+.cc-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;line-height:1.4;}
+.cc-badge.danger{background:var(--cc-danger-bg);color:var(--cc-danger);border:1px solid var(--cc-danger-border);}
+.cc-badge.warning{background:var(--cc-warning-bg);color:var(--cc-warning);border:1px solid var(--cc-warning-border);}
+.cc-badge.success{background:var(--cc-success-bg);color:var(--cc-success);border:1px solid var(--cc-low-border);}
+.cc-badge.info{background:var(--cc-info-bg);color:var(--cc-info);border:1px solid var(--cc-info-border);}
+.tdm-value-box{background:var(--cc-bg);border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:12px;text-align:center;margin-bottom:12px;}
+.tdm-value-box .value{font-size:32px;font-weight:800;color:var(--cc-primary);}
+.tdm-value-box .unit{font-size:14px;color:var(--cc-text-secondary);}
+.tdm-value-box .range{font-size:11px;color:var(--cc-text-muted);margin-top:4px;}
+.tdm-value-box .status-ok{color:var(--cc-success);font-size:12px;font-weight:600;}
+.chart-box{background:var(--cc-bg);border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:12px;}
+.tdm-meta{font-size:12px;color:var(--cc-text-secondary);line-height:1.8;}
+.tdm-meta b{color:var(--cc-text);font-weight:600;}
+.pkpd-box{background:var(--cc-info-bg);border:1px solid var(--cc-info-border);border-radius:var(--cc-radius-md);padding:12px;}
+.pkpd-box h4{font-size:13px;font-weight:700;margin-bottom:6px;color:var(--cc-info);}
+.pkpd-box .value-row{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;}
+.adr-types{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;}
+.adr-type-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);cursor:pointer;font-size:11px;transition:all 0.15s;}
+.adr-type-btn:hover{border-color:var(--cc-primary);background:var(--cc-primary-light);}
+.adr-type-btn.selected{border-color:var(--cc-primary);background:var(--cc-primary-light);font-weight:600;}
+.adr-type-btn .icon{font-size:20px;}
+.adr-desc{width:100%;min-height:80px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:8px;font-size:12px;font-family:var(--cc-font);resize:vertical;}
+.interaction-table{width:100%;border-collapse:collapse;font-size:12px;}
+.interaction-table th{background:var(--cc-bg);padding:8px;text-align:left;font-weight:600;color:var(--cc-text-secondary);font-size:11px;}
+.interaction-table td{padding:8px;border-top:1px solid var(--cc-border-light);}
+.interaction-table tr:hover{background:var(--cc-bg-hover);}
+.bottom-actions{display:flex;justify-content:center;gap:16px;margin-top:16px;margin-bottom:30px;}
+.btn-action{display:flex;align-items:center;gap:8px;padding:12px 32px;border-radius:var(--cc-radius-md);font-size:14px;font-weight:600;cursor:pointer;border:none;transition:all 0.2s;}
+.btn-action.primary{background:var(--cc-primary);color:white;}
+.btn-action.success{background:var(--cc-success);color:white;}
+.btn-action.warning{background:var(--cc-warning);color:white;}
+.cc-btn{padding:8px 16px;border-radius:var(--cc-radius-md);font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--cc-border);font-family:var(--cc-font);}
+.cc-btn-primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.cc-btn-outline{background:white;color:var(--cc-text);}
+.cc-btn-outline:hover{background:var(--cc-bg);}
+.cc-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:var(--cc-z-modal);display:none;align-items:center;justify-content:center;}
+.cc-modal-overlay.show{display:flex;}
+.cc-modal{background:white;border-radius:var(--cc-radius-lg);box-shadow:0 20px 60px rgba(0,0,0,0.2);width:520px;max-width:90vw;}
+.cc-modal-header{padding:16px 20px;border-bottom:1px solid var(--cc-border);display:flex;align-items:center;justify-content:space-between;}
+.cc-modal-header h3{font-size:16px;font-weight:700;}
+.cc-modal-close{font-size:18px;cursor:pointer;color:var(--cc-text-muted);background:none;border:none;}
+.cc-modal-body{padding:20px;font-size:14px;}
+.cc-modal-footer{padding:12px 20px;border-top:1px solid var(--cc-border);display:flex;justify-content:flex-end;gap:8px;}
+.cc-toast{position:fixed;top:20px;right:20px;z-index:var(--cc-z-toast);padding:12px 20px;border-radius:var(--cc-radius-md);font-size:13px;font-weight:600;color:white;box-shadow:var(--cc-shadow-lg);transform:translateX(120%);transition:transform 0.3s ease;display:flex;align-items:center;gap:8px;}
+.cc-toast.show{transform:translateX(0);}
+.cc-toast.success{background:#16A34A;}
+.cc-toast.info{background:#2563EB;}
+.action-row{display:flex;align-items:center;gap:8px;margin-top:12px;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症医疗协同平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/tdm" class="cc-nav-item active"><span class="nav-icon">💊</span><span class="nav-label">药物管理与TDM协同</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <a href="/icu-transfer" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">转入ICU协同</span></a>
+      <a href="/icu-bed-pool" class="cc-nav-item"><span class="nav-icon">🛏️</span><span class="nav-label">ICU床位池</span></a>
+      <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">会诊管理</span></a>
+      <a href="/nursing-record" class="cc-nav-item"><span class="nav-icon">📝</span><span class="nav-label">护理记录</span></a>
+      <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">数据看板</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">药物管理与TDM协同</h1></div>
+      <div class="cc-header-right">
+        <span style="font-size:12px;color:var(--cc-text-secondary);" id="live-clock"></span>
+        <span style="font-size:12px;color:var(--cc-primary);cursor:pointer;" id="btn-refresh-page">🔄 刷新</span>
+        <div class="cc-header-bell">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">临床药师 张晓蕾</div><div class="user-role">临床药学科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="tab-bar" id="main-tabs">
+        <div class="tab-item active" data-tab="medication">用药医嘱</div>
+        <div class="tab-item" data-tab="adr">不良反应</div>
+        <div class="tab-item" data-tab="tdm">TDM监测</div>
+        <div class="tab-item" data-tab="antibiotic">抗菌药物管理</div>
+      </div>
+      <div class="stat-row" id="stat-row"></div>
+      <div class="three-col">
+        <div>
+          <div class="panel">
+            <div class="panel-header"><h3>当前在用药物列表 <span style="font-size:11px;font-weight:400;color:var(--cc-text-secondary);">共 246 条</span></h3><button class="cc-btn cc-btn-outline" style="font-size:11px;padding:4px 10px;" id="btn-filter-drugs">🔍 筛选</button></div>
+            <div class="panel-body" style="padding:0;"><table class="drug-table"><thead><tr><th style="width:30px;text-align:center;"></th><th>患者</th><th>药物名</th><th>剂量</th><th>途径</th><th>起止时间</th><th>当前状态</th><th>TDM</th></tr></thead><tbody id="drug-tbody"></tbody></table></div>
+          </div>
+          <div class="panel" style="margin-top:12px;"><div class="panel-body" id="patient-card"></div></div>
+        </div>
+        <div>
+          <div class="panel">
+            <div class="panel-header"><h3>TDM监测（万古霉素） <span style="font-size:11px;font-weight:400;color:var(--cc-text-secondary);">患者：张三 · 住院号：0001234567</span></h3></div>
+            <div class="panel-body">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                <div>
+                  <div class="tdm-value-box"><div style="font-size:12px;color:var(--cc-text-secondary);">最近一次浓度</div><div class="value">18.2 <span class="unit">mg/L</span></div><div class="range">目标范围：10 ～ 20 mg/L</div><div class="status-ok">✅ 在范围内</div></div>
+                  <div class="tdm-meta"><div><b>采样时间：</b>2025-05-23 08:15</div><div><b>给药时间（前次）：</b>2025-05-23 06:00</div><div><b>给药剂量：</b>1.0 g q12h 静滴</div><div><b>下一次采样时间：</b>2025-05-24 06:00</div></div>
+                </div>
+                <div>
+                  <div class="chart-box"><div style="font-size:12px;font-weight:600;margin-bottom:4px;">血药浓度趋势 (mg/L)</div><div style="display:flex;gap:12px;font-size:10px;color:var(--cc-text-secondary);margin-bottom:8px;"><span>● 实测浓度</span><span>--- 目标上限(20)</span><span>--- 目标下限(10)</span></div><canvas id="tdm-chart"></canvas></div>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;">
+                <div class="pkpd-box"><h4>PK/PD 评估（AUC24/MIC）</h4><div class="value-row"><span>当前估算：</span><b style="color:var(--cc-primary);">512</b></div><div class="value-row"><span>目标：</span><b>400-600</b></div><div style="color:var(--cc-success);font-size:12px;font-weight:600;margin-top:4px;">✅ 在范围内</div></div>
+                <div style="background:var(--cc-success-bg);border:1px solid var(--cc-low-border);border-radius:var(--cc-radius-md);padding:12px;"><h4 style="font-size:13px;font-weight:700;margin-bottom:6px;color:var(--cc-success);">💊 药学建议</h4><ul style="font-size:12px;color:var(--cc-text);padding-left:16px;line-height:1.8;"><li>当前剂量合适，继续 1.0 g q12h 静滴</li><li>持续监测肾功能及药物浓度</li><li>如肾功能变化，及时调整给药方案</li></ul></div>
+              </div>
+              <div class="action-row"><button class="cc-btn cc-btn-outline" id="btn-drug-detail">用药详情</button><button class="cc-btn cc-btn-outline" id="btn-rx">处方医嘱</button><button class="cc-btn cc-btn-primary" id="btn-tdm-monitor">TDM监测</button><button class="cc-btn cc-btn-outline" id="btn-pharma-eval">药学评价记录</button></div>
+            </div>
+          </div>
+          <div class="panel" style="margin-top:12px;"><div class="panel-header"><h3>⚠️ 相互作用警告</h3></div><div class="panel-body" style="padding:0;"><table class="interaction-table"><thead><tr><th>药物组合</th><th>相互作用类型</th><th>风险等级</th><th>受影响患者数</th><th>规则引用</th><th>建议</th></tr></thead><tbody id="interaction-tbody"></tbody></table></div></div>
+        </div>
+        <div>
+          <div class="panel">
+            <div class="panel-header"><h3>🩺 药物不良反应上报</h3></div>
+            <div class="panel-body">
+              <div style="font-size:13px;font-weight:600;margin-bottom:8px;">严重度评估（Hartwig）</div>
+              <div id="adr-severity" style="margin-bottom:12px;">
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;padding:6px 0;cursor:pointer;"><input type="radio" name="adr-sev" value="mild" style="width:auto;"> 轻度（无需治疗或停药）</label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;padding:6px 0;cursor:pointer;"><input type="radio" name="adr-sev" value="moderate" checked style="width:auto;"> 中度（需治疗或停药）</label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;padding:6px 0;cursor:pointer;"><input type="radio" name="adr-sev" value="severe" style="width:auto;"> 重度（延长住院时间）</label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;padding:6px 0;cursor:pointer;"><input type="radio" name="adr-sev" value="critical" style="width:auto;"> 危及生命</label>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;padding:6px 0;cursor:pointer;"><input type="radio" name="adr-sev" value="fatal" style="width:auto;"> 导致死亡</label>
+              </div>
+              <div style="font-size:13px;font-weight:600;margin-bottom:8px;">ADR 类型（可多选）</div>
+              <div class="adr-types" id="adr-types">
+                <div class="adr-type-btn selected" data-type="allergy"><span class="icon">🤧</span>过敏</div>
+                <div class="adr-type-btn" data-type="liver"><span class="icon">🫁</span>肝损伤</div>
+                <div class="adr-type-btn" data-type="kidney"><span class="icon">🫘</span>肾损伤</div>
+                <div class="adr-type-btn" data-type="blood"><span class="icon">🩸</span>血液系统</div>
+                <div class="adr-type-btn" data-type="heart"><span class="icon">❤️</span>心律失常</div>
+                <div class="adr-type-btn" data-type="other"><span class="icon">📋</span>其他</div>
+              </div>
+              <div style="font-size:13px;font-weight:600;margin-bottom:6px;">不良反应描述</div>
+              <textarea class="adr-desc" id="adr-desc" placeholder="请详细描述不良反应表现、发生时间、处理措施等..."></textarea>
+              <div style="text-align:right;font-size:11px;color:var(--cc-text-muted);margin-top:-8px;margin-bottom:12px;"><span id="adr-desc-count">0</span>/500</div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;"><button class="cc-btn cc-btn-outline" id="btn-adr-cancel">取消</button><button class="cc-btn cc-btn-primary" id="btn-adr-submit">上报</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="bottom-actions">
+        <button class="btn-action primary" id="btn-add-tdm">💊 添加TDM医嘱</button>
+        <button class="btn-action success" id="btn-weekly-report">📊 生成抗菌药物周报</button>
+        <button class="btn-action warning" id="btn-submit-adr">📋 提交ADR报告</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cc-modal-overlay" id="add-tdm-modal">
+  <div class="cc-modal">
+    <div class="cc-modal-header"><h3>💊 添加TDM医嘱</h3><button class="cc-modal-close" onclick="closeModal('add-tdm-modal')">✕</button></div>
+    <div class="cc-modal-body">
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">患者：</label><select style="width:100%;padding:8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;"><option>张三 (ICU-01)</option><option>李四 (ICU-02)</option><option>王五 (ICU-03)</option></select></div>
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">药物：</label><select style="width:100%;padding:8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;"><option>万古霉素</option><option>替加环素</option><option>伏立康唑</option><option>丙戊酸钠</option></select></div>
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">目标浓度：</label><input style="width:100%;padding:8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;" placeholder="例：10-20 mg/L"></div>
+      <div><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">备注：</label><textarea style="width:100%;min-height:60px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:8px;font-size:13px;font-family:var(--cc-font);resize:vertical;" placeholder="可选备注..."></textarea></div>
+    </div>
+    <div class="cc-modal-footer"><button class="cc-btn cc-btn-outline" onclick="closeModal('add-tdm-modal')">取消</button><button class="cc-btn cc-btn-primary" id="btn-confirm-tdm">确认添加</button></div>
+  </div>
+</div>
+
+<div class="cc-modal-overlay" id="weekly-report-modal">
+  <div class="cc-modal">
+    <div class="cc-modal-header"><h3>📊 生成抗菌药物周报</h3><button class="cc-modal-close" onclick="closeModal('weekly-report-modal')">✕</button></div>
+    <div class="cc-modal-body">
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">报告周期：</label><select style="width:100%;padding:8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;"><option>本周 (05-19 ~ 05-25)</option><option>上周 (05-12 ~ 05-18)</option></select></div>
+      <div style="padding:10px;background:var(--cc-info-bg);border:1px solid var(--cc-info-border);border-radius:var(--cc-radius-md);font-size:12px;color:var(--cc-info);">ℹ️ 周报将包含抗菌药物使用率、DDD分析、耐药菌趋势、TDM达标率等内容。</div>
+    </div>
+    <div class="cc-modal-footer"><button class="cc-btn cc-btn-outline" onclick="closeModal('weekly-report-modal')">取消</button><button class="cc-btn cc-btn-primary" id="btn-confirm-report">生成报告</button></div>
+  </div>
+</div>
+
+<div class="cc-toast" id="toast"></div>
+
+<script>
+var drugs=[
+{checked:true,patient:'张三',ward:'ICU-01',drug:'万古霉素',dose:'1.0 g',route:'静滴',start:'05-21',end:'05-27',status:'执行中',risk:'中',tdm:'万古霉素',doctor:'李医师'},
+{checked:false,patient:'李四',ward:'ICU-02',drug:'美罗培南',dose:'1.0 g',route:'静滴',start:'05-22',end:'05-28',status:'执行中',risk:'中',tdm:'-',doctor:'王医师'},
+{checked:false,patient:'王五',ward:'ICU-03',drug:'替加环素',dose:'50 mg',route:'静滴',start:'05-20',end:'05-26',status:'执行中',risk:'较高',tdm:'替加环素',doctor:'刘医师'},
+{checked:false,patient:'赵六',ward:'ICU-05',drug:'丙戊酸钠',dose:'0.6 g',route:'静滴',start:'05-18',end:'05-25',status:'执行中',risk:'中',tdm:'丙戊酸',doctor:'陈医师'},
+{checked:false,patient:'钱七',ward:'ICU-06',drug:'氟康唑',dose:'0.2 g',route:'静滴',start:'05-21',end:'05-27',status:'暂停',risk:'低',tdm:'-',doctor:'周医师'},
+{checked:false,patient:'孙八',ward:'ICU-07',drug:'头孢哌酮舒巴坦',dose:'3.0 g',route:'静滴',start:'05-16',end:'05-22',status:'已完成',risk:'低',tdm:'-',doctor:'吴医师'}
+];
+var interactions=[
+{combo:'万古霉素 + 哌拉西林',type:'肾毒性增加',risk:'高',patients:3,rule:'Lexicomp: 13631',advice:'监测肾功能，考虑调整剂量或替换药物'},
+{combo:'替加环素 + 华法林',type:'抗凝作用增强',risk:'高',patients:2,rule:'Lexicomp: 17122',advice:'加强INR监测，调整华法林剂量'},
+{combo:'丙戊酸钠 + 拉莫三嗪',type:'丙戊酸升高',risk:'中',patients:1,rule:'Micromedex: 2573',advice:'监测丙戊酸浓度，观察不良反应'},
+{combo:'美罗培南 + 丙戊酸钠',type:'丙戊酸浓度降低',risk:'中',patients:2,rule:'Lexicomp: 36452',advice:'避免合用或增加丙戊酸剂量'},
+{combo:'氟康唑 + 氨茶碱',type:'氨茶碱浓度升高',risk:'低',patients:1,rule:'Lexicomp: 11245',advice:'监测氨茶碱浓度，观察不良反应'}
+];
+function renderStats(){
+  var stats=[
+    {icon:'💊',bg:'#EEF2FF',color:'#4F46E5',label:'在用药物',value:'246',unit:'',change:'+18'},
+    {icon:'🧪',bg:'#F0FDF4',color:'#16A34A',label:'抗菌药物使用率',value:'47',unit:'%',change:'-2.3%'},
+    {icon:'📈',bg:'#EFF6FF',color:'#2563EB',label:'TDM监测中',value:'12',unit:'',change:'+2'},
+    {icon:'⚠️',bg:'#FFF7ED',color:'#EA580C',label:'不良反应上报',value:'2',unit:'',change:'0'},
+    {icon:'🔴',bg:'#FEF2F2',color:'#DC2626',label:'药物相互作用警告',value:'5',unit:'',change:'+1'}
+  ];
+  document.getElementById('stat-row').innerHTML=stats.map(function(s){
+    var up=s.change.indexOf('+')>=0;
+    return '<div class="stat-card"><div class="stat-icon" style="background:'+s.bg+';color:'+s.color+';">'+s.icon+'</div><div style="flex:1;"><div class="stat-label">'+s.label+'</div><div class="stat-value" style="color:'+s.color+';">'+s.value+'<span class="unit">'+s.unit+'</span></div><div style="font-size:11px;color:'+(up?'var(--cc-danger)':'var(--cc-success)')+'">较昨日 '+s.change+'</div></div></div>';
+  }).join('');
+}
+function renderDrugTable(){
+  document.getElementById('drug-tbody').innerHTML=drugs.map(function(d,i){
+    var rc=d.risk.indexOf('高')>=0?'danger':d.risk.indexOf('中')>=0?'warning':'success';
+    var sc=d.status==='执行中'?'info':d.status==='暂停'?'warning':'success';
+    return '<tr class="'+(d.checked?'selected':'')+'" onclick="selectDrug('+i+')"><td style="text-align:center;width:30px;"><input type="radio" name="drug-r" '+(d.checked?'checked':'')+' onclick="event.stopPropagation();selectDrug('+i+')"></td><td><div style="font-weight:600;">'+d.patient+'</div><div style="font-size:10px;color:var(--cc-text-muted);">'+d.ward+'</div></td><td style="font-weight:600;">'+d.drug+'</td><td>'+d.dose+'</td><td>'+d.route+'</td><td style="font-size:11px;">'+d.start+' ~ '+d.end+'</td><td><span class="cc-badge '+sc+'">'+d.status+'</span></td><td>'+(d.tdm!=='-'?'<span class="cc-badge info">'+d.tdm+'</span>':'—')+'</td></tr>';
+  }).join('');
+}
+function renderPatientCard(){
+  var d=drugs[0];
+  document.getElementById('patient-card').innerHTML='<div style="display:flex;gap:12px;"><div style="width:44px;height:44px;border-radius:50%;background:var(--cc-primary);color:white;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;flex-shrink:0;">张</div><div style="flex:1;"><div style="font-weight:700;font-size:15px;">张三 <span style="font-size:13px;color:var(--cc-text-secondary);">58岁</span></div><div style="font-size:12px;color:var(--cc-text-secondary);">住院号：0001234567</div><div style="font-size:12px;color:var(--cc-text-secondary);">诊断：重症肺炎（ICU）</div><div style="font-size:12px;color:var(--cc-text-secondary);">过敏史：青霉素（皮疹）</div><div style="display:inline-block;background:#FEF3C7;border:1px solid #FDE68A;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:600;color:#D97706;margin-top:4px;">🔬 抗菌药物 AUC</div><div style="margin-top:6px;font-size:12px;"><b>用药方案：</b>万古霉素 1.0 g q12h 静滴</div><div style="font-size:12px;"><b>肾功能：</b>SCr 68 μmol/L · CrCl 92 mL/min</div></div></div>';
+}
+function renderInteractions(){
+  document.getElementById('interaction-tbody').innerHTML=interactions.map(function(item){
+    var rc=item.risk==='高'?'danger':item.risk==='中'?'warning':'success';
+    return '<tr><td style="font-weight:600;">'+item.combo+'</td><td>'+item.type+'</td><td><span class="cc-badge '+rc+'">'+item.risk+'</span></td><td style="text-align:center;">'+item.patients+'</td><td style="font-size:11px;color:var(--cc-text-secondary);">'+item.rule+'</td><td style="font-size:11px;">'+item.advice+'</td></tr>';
+  }).join('');
+}
+function renderTDMChart(){
+  var canvas=document.getElementById('tdm-chart');if(!canvas)return;
+  var ctx=canvas.getContext('2d');var rect=canvas.parentElement.getBoundingClientRect();
+  canvas.width=rect.width-24;canvas.height=160;
+  var w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
+  var vals=[11.3,9.8,14.6,16.9,20.7,17.5,18.2];
+  var labels=['05-17','05-18','05-19','05-20','05-21','05-22','05-23'];
+  var maxVal=25,step=w/(vals.length-1);
+  var y20=h-(20/maxVal)*h,y10=h-(10/maxVal)*h;
+  ctx.fillStyle='rgba(34,197,94,0.08)';ctx.fillRect(0,y20,w,y10-y20);
+  ctx.strokeStyle='#DC2626';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(0,y20);ctx.lineTo(w,y20);ctx.stroke();
+  ctx.strokeStyle='#16A34A';ctx.beginPath();ctx.moveTo(0,y10);ctx.lineTo(w,y10);ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();ctx.strokeStyle='#1565C0';ctx.lineWidth=2.5;
+  vals.forEach(function(v,i){var x=i*step,y=h-(v/maxVal)*h;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});ctx.stroke();
+  vals.forEach(function(v,i){var x=i*step,y=h-(v/maxVal)*h;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle='#1565C0';ctx.fill();ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.fillStyle='#1565C0';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(v,x,y-10);});
+  ctx.fillStyle='#9CA3AF';ctx.font='10px sans-serif';ctx.textAlign='center';
+  labels.forEach(function(l,i){ctx.fillText(l,i*step,h+14);});
+}
+function selectDrug(idx){
+  drugs.forEach(function(d,i){d.checked=(i===idx);});
+  renderDrugTable();showToast('已选择 '+drugs[idx].patient+' 的 '+drugs[idx].drug,'info');
+}
+document.getElementById('main-tabs').addEventListener('click',function(e){var tab=e.target.closest('.tab-item');if(!tab)return;this.querySelectorAll('.tab-item').forEach(function(t){t.classList.remove('active');});tab.classList.add('active');showToast('切换到 '+tab.textContent,'info');});
+document.getElementById('adr-types').addEventListener('click',function(e){var btn=e.target.closest('.adr-type-btn');if(btn)btn.classList.toggle('selected');});
+document.getElementById('adr-desc').addEventListener('input',function(){document.getElementById('adr-desc-count').textContent=this.value.length;});
+document.getElementById('btn-add-tdm').addEventListener('click',function(){openModal('add-tdm-modal');});
+document.getElementById('btn-confirm-tdm').addEventListener('click',function(){closeModal('add-tdm-modal');showToast('TDM医嘱已添加','success');});
+document.getElementById('btn-weekly-report').addEventListener('click',function(){openModal('weekly-report-modal');});
+document.getElementById('btn-confirm-report').addEventListener('click',function(){closeModal('weekly-report-modal');showToast('抗菌药物周报生成中…','success');});
+document.getElementById('btn-submit-adr').addEventListener('click',function(){showToast('ADR报告已提交','success');});
+document.getElementById('btn-adr-cancel').addEventListener('click',function(){document.querySelectorAll('.adr-type-btn').forEach(function(b){b.classList.remove('selected');});document.getElementById('adr-desc').value='';document.getElementById('adr-desc-count').textContent='0';showToast('ADR表单已重置','info');});
+document.getElementById('btn-adr-submit').addEventListener('click',function(){showToast('药物不良反应已上报','success');});
+document.getElementById('btn-filter-drugs').addEventListener('click',function(){showToast('药物筛选面板','info');});
+document.getElementById('btn-drug-detail').addEventListener('click',function(){showToast('查看用药详情','info');});
+document.getElementById('btn-rx').addEventListener('click',function(){showToast('查看处方医嘱','info');});
+document.getElementById('btn-tdm-monitor').addEventListener('click',function(){showToast('TDM监测已启动','info');});
+document.getElementById('btn-pharma-eval').addEventListener('click',function(){showToast('查看药学评价记录','info');});
+document.getElementById('btn-refresh-page').addEventListener('click',function(){showToast('页面数据已刷新','success');});
+function openModal(id){document.getElementById(id).classList.add('show');}
+function closeModal(id){document.getElementById(id).classList.remove('show');}
+document.querySelectorAll('.cc-modal-overlay').forEach(function(o){o.addEventListener('click',function(e){if(e.target===this)this.classList.remove('show');});});
+function showToast(msg,type){var t=document.getElementById('toast');var icons={success:'✅',info:'ℹ️',warning:'⚠️',error:'❌'};t.className='cc-toast '+(type||'info');t.innerHTML=(icons[type]||'ℹ️')+' '+msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(function(){t.classList.remove('show');},3000);}
+function updateClock(){var now=new Date();var p=function(n){return n<10?'0'+n:n;};document.getElementById('live-clock').textContent=now.getFullYear()+'-'+p(now.getMonth()+1)+'-'+p(now.getDate())+' '+p(now.getHours())+':'+p(now.getMinutes())+':'+p(now.getSeconds());}
+setInterval(updateClock,1000);
+renderStats();renderDrugTable();renderPatientCard();renderInteractions();
+setTimeout(renderTDMChart,100);window.addEventListener('resize',function(){setTimeout(renderTDMChart,200);});
+updateClock();
+</script>
+</body></html>

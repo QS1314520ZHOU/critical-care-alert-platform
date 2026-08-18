@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP 重症监护平台 — AI风险决策支持系统</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.ai-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.ai-stat{background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 12px rgba(0,0,0,.06);display:flex;align-items:center;gap:16px;cursor:pointer;transition:all .2s}
+.ai-stat:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(0,0,0,.1)}
+.ai-stat-icon{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px}
+.ai-stat-icon.blue{background:#EFF6FF;color:#2563EB}
+.ai-stat-icon.red{background:#FEF2F2;color:#DC2626}
+.ai-stat-icon.green{background:#F0FDF4;color:#16A34A}
+.ai-stat-icon.purple{background:#F5F3FF;color:#7C3AED}
+.ai-stat-info{flex:1}
+.ai-stat-label{font-size:13px;color:#6B7280;margin-bottom:4px}
+.ai-stat-value{font-size:28px;font-weight:700;line-height:1.2}
+.ai-stat-value.info{color:#2563EB}
+.ai-stat-value.danger{color:#DC2626}
+.ai-stat-value.success{color:#16A34A}
+.ai-stat-value.purple{color:#7C3AED}
+.ai-stat-change{font-size:11px;margin-top:4px}
+.ai-stat-change.up{color:#DC2626}
+.ai-stat-change.down{color:#16A34A}
+.ai-stat-change.flat{color:#9CA3AF}
+.ai-three-col{display:grid;grid-template-columns:260px 1fr 340px;gap:20px;margin-bottom:20px}
+@media(max-width:1200px){.ai-three-col{grid-template-columns:1fr}}
+.ai-card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);overflow:hidden}
+.ai-card-header{padding:16px 20px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between}
+.ai-card-title{font-size:15px;font-weight:600}
+.ai-card-body{padding:16px 20px}
+.ai-card-body.no-pad{padding:0}
+.ai-model-item{padding:12px 0;border-bottom:1px solid #F3F4F6;display:flex;justify-content:space-between;align-items:center}
+.ai-model-item:last-child{border-bottom:none}
+.ai-model-name{font-size:13px;font-weight:600}
+.ai-model-status{font-size:12px;padding:3px 8px;border-radius:10px;font-weight:500}
+.ai-model-status.running{background:#F0FDF4;color:#16A34A}
+.ai-model-status.training{background:#FFF7ED;color:#EA580C}
+.ai-model-status.paused{background:#F3F4F6;color:#6B7280}
+.ai-model-meta{font-size:11px;color:#9CA3AF;margin-top:4px}
+.ai-rule-item{padding:10px 0;border-bottom:1px solid #F3F4F6;display:flex;justify-content:space-between;align-items:center}
+.ai-rule-item:last-child{border-bottom:none}
+.ai-rule-name{font-size:13px;font-weight:500}
+.ai-rule-count{font-size:12px;color:#6B7280}
+.ai-rule-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
+.ai-rule-dot.green{background:#16A34A}
+.ai-rule-dot.red{background:#DC2626}
+.ai-rule-dot.yellow{background:#D97706}
+/* Table */
+.ai-table{width:100%;border-collapse:collapse}
+.ai-table th{padding:12px 14px;text-align:left;font-size:12px;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB;white-space:nowrap}
+.ai-table td{padding:12px 14px;font-size:13px;border-bottom:1px solid #F3F4F6}
+.ai-table tr:hover td{background:#F0F4F8}
+.ai-table .bed{font-weight:700;color:#1565C0}
+.ai-table .score{font-weight:700;font-family:monospace}
+.ai-table .score.critical{color:#DC2626}
+.ai-table .score.high{color:#EA580C}
+.ai-table .score.medium{color:#D97706}
+.ai-table .score.low{color:#16A34A}
+.ai-table .confidence{font-size:12px;color:#6B7280}
+.ai-action-btn{padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;font-size:12px;margin-right:4px}
+.ai-action-btn:hover{background:#EFF6FF;border-color:#1565C0;color:#1565C0}
+.ai-action-btn.primary{background:#1565C0;color:#fff;border-color:#1565C0}
+.ai-action-btn.primary:hover{background:#0D47A1}
+/* Detail panel */
+.ai-detail-section{margin-bottom:16px}
+.ai-detail-label{font-size:12px;color:#6B7280;font-weight:600;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px}
+.ai-factor{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.ai-factor-bar{flex:1;height:6px;background:#E5E7EB;border-radius:3px;overflow:hidden}
+.ai-factor-fill{height:100%;border-radius:3px;transition:width .6s ease}
+.ai-factor-fill.high{background:#DC2626}
+.ai-factor-fill.medium{background:#D97706}
+.ai-factor-fill.low{background:#16A34A}
+.ai-factor-name{font-size:12px;width:80px;color:#374151}
+.ai-factor-val{font-size:12px;font-weight:600;width:40px;text-align:right}
+.ai-drug-item{padding:10px 12px;background:#F8FAFC;border-radius:8px;margin-bottom:8px;border-left:3px solid #1565C0}
+.ai-drug-name{font-size:13px;font-weight:600}
+.ai-drug-dose{font-size:12px;color:#6B7280;margin-top:2px}
+.ai-prognosis{padding:12px;background:#F0FDF4;border-radius:8px;border:1px solid #BBF7D0;margin-bottom:8px}
+.ai-prognosis-title{font-size:12px;font-weight:600;color:#16A34A;margin-bottom:4px}
+.ai-prognosis-text{font-size:13px;color:#374151}
+/* Bottom sections */
+.ai-two-col{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+@media(max-width:1024px){.ai-two-col{grid-template-columns:1fr}}
+.ai-log-item{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid #F3F4F6;font-size:13px}
+.ai-log-item:last-child{border-bottom:none}
+.ai-log-time{font-size:11px;color:#9CA3AF;white-space:nowrap;min-width:60px}
+.ai-log-msg{color:#374151}
+.ai-log-level{font-size:11px;padding:2px 6px;border-radius:4px;font-weight:500}
+.ai-log-level.info{background:#EFF6FF;color:#2563EB}
+.ai-log-level.warn{background:#FFFBEB;color:#D97706}
+.ai-log-level.error{background:#FEF2F2;color:#DC2626}
+.ai-perf-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.ai-perf-label{font-size:12px;color:#6B7280;width:80px}
+.ai-perf-track{flex:1;height:8px;background:#E5E7EB;border-radius:4px;overflow:hidden}
+.ai-perf-fill{height:100%;border-radius:4px;transition:width .8s ease}
+.ai-perf-val{font-size:12px;font-weight:600;width:50px;text-align:right}
+.ai-pagination{padding:12px 20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E5E7EB;font-size:13px;color:#6B7280}
+.ai-page-btns{display:flex;gap:4px}
+.ai-page-btn{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;font-size:12px}
+.ai-page-btn.active{background:#1565C0;color:#fff;border-color:#1565C0}
+/* Tooltip */
+.ai-tooltip{position:relative;cursor:help}
+.ai-tooltip:hover::after{content:attr(data-tip);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#1A2332;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px;white-space:nowrap;z-index:10}
+/* Toast */
+.ai-toast{position:fixed;top:16px;right:16px;padding:12px 20px;border-radius:8px;font-weight:600;z-index:400;color:#fff;animation:aiFadeIn .3s}
+.ai-toast.success{background:#16A34A}
+.ai-toast.error{background:#DC2626}
+@keyframes aiFadeIn{from{opacity:0;transform:translateY(-10px)}}
+/* Modal */
+.ai-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:300;display:none;align-items:center;justify-content:center}
+.ai-modal-overlay.show{display:flex}
+.ai-modal{background:#fff;border-radius:16px;padding:24px;max-width:520px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.ai-modal h3{margin-bottom:16px;font-size:18px}
+.ai-modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.ai-modal-actions button{padding:8px 16px;border-radius:8px;border:none;cursor:pointer;font-weight:600}
+.ai-modal-actions .cancel{background:#E5E7EB;color:#374151}
+.ai-modal-actions .confirm{background:#1565C0;color:#fff}
+.ai-empty{text-align:center;padding:40px 20px;color:#9CA3AF}
+.ai-empty-icon{font-size:40px;margin-bottom:12px}
+.ai-empty-title{font-size:15px;font-weight:600;color:#6B7280}
+</style>
+</head>
+<body>
+<div class="cc-warning-banner">⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据</div>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">首页概览</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <div class="cc-nav-group-label">风险监测</div>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">风险监测</span></a>
+      <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">预警中心</span></a>
+      <a href="/ai-decision" class="cc-nav-item active"><span class="nav-icon">🤖</span><span class="nav-label">AI决策支持</span></a>
+      <div class="cc-nav-group-label">规则管理</div>
+      <a href="/rule-config" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">规则管理</span></a>
+      <div class="cc-nav-group-label">数据中心</div>
+      <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">数据中心</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 class="cc-header-title">🤖 AI风险决策支持系统</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索患者/规则/模型..." id="global-search"></div>
+        <div class="cc-header-bell" title="通知">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">ICU 重症医学科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <!-- Stats -->
+      <div class="ai-stats">
+        <div class="ai-stat"><div class="ai-stat-icon blue">🤖</div><div class="ai-stat-info"><div class="ai-stat-label">今日AI评估</div><div class="ai-stat-value info">1,847</div><div class="ai-stat-change up">较昨日 +12% ↑</div></div></div>
+        <div class="ai-stat"><div class="ai-stat-icon red">⚠️</div><div class="ai-stat-info"><div class="ai-stat-label">高风险预警</div><div class="ai-stat-value danger">23</div><div class="ai-stat-change up">较昨日 +3 ↑</div></div></div>
+        <div class="ai-stat"><div class="ai-stat-icon green">✅</div><div class="ai-stat-info"><div class="ai-stat-label">AI准确率</div><div class="ai-stat-value success">94.2%</div><div class="ai-stat-change down">较上周 +0.8% ↓</div></div></div>
+        <div class="ai-stat"><div class="ai-stat-icon purple">🧑‍⚕️</div><div class="ai-stat-info"><div class="ai-stat-label">待人工确认</div><div class="ai-stat-value purple">8</div><div class="ai-stat-change flat">持平 →</div></div></div>
+      </div>
+
+      <!-- Three Column Layout -->
+      <div class="ai-three-col">
+        <!-- Left: Model Status + Active Rules -->
+        <div>
+          <div class="ai-card" style="margin-bottom:20px">
+            <div class="ai-card-header"><div class="ai-card-title">🧠 AI模型状态</div></div>
+            <div class="ai-card-body">
+              <div class="ai-model-item"><div><div class="ai-model-name">早期预警模型 v3.2</div><div class="ai-model-meta">准确率 95.1% · 更新于 2h前</div></div><span class="ai-model-status running">运行中</span></div>
+              <div class="ai-model-item"><div><div class="ai-model-name">脓毒症预测模型 v2.8</div><div class="ai-model-meta">准确率 92.7% · 更新于 4h前</div></div><span class="ai-model-status running">运行中</span></div>
+              <div class="ai-model-item"><div><div class="ai-model-name">心衰恶化预测 v1.5</div><div class="ai-model-meta">训练中 87% · 预计18min</div></div><span class="ai-model-status training">训练中</span></div>
+              <div class="ai-model-item"><div><div class="ai-model-name">肾损伤预测模型 v4.0</div><div class="ai-model-meta">等待数据 · 上次 6h前</div></div><span class="ai-model-status paused">已暂停</span></div>
+              <div class="ai-model-item"><div><div class="ai-model-name">呼吸衰竭预警 v2.1</div><div class="ai-model-meta">准确率 93.4% · 更新于 1h前</div></div><span class="ai-model-status running">运行中</span></div>
+            </div>
+          </div>
+          <div class="ai-card">
+            <div class="ai-card-header"><div class="ai-card-title">📋 活跃规则</div></div>
+            <div class="ai-card-body">
+              <div class="ai-rule-item"><div><span class="ai-rule-dot green"></span><span class="ai-rule-name">生命体征异常检测</span></div><span class="ai-rule-count">156次/日</span></div>
+              <div class="ai-rule-item"><div><span class="ai-rule-dot red"></span><span class="ai-rule-name">脓毒症早期预警</span></div><span class="ai-rule-count">89次/日</span></div>
+              <div class="ai-rule-item"><div><span class="ai-rule-dot yellow"></span><span class="ai-rule-name">药物相互作用</span></div><span class="ai-rule-count">43次/日</span></div>
+              <div class="ai-rule-item"><div><span class="ai-rule-dot green"></span><span class="ai-rule-name">输液速度监控</span></div><span class="ai-rule-count">234次/日</span></div>
+              <div class="ai-rule-item"><div><span class="ai-rule-dot red"></span><span class="ai-rule-name">高钾血症风险</span></div><span class="ai-rule-count">28次/日</span></div>
+              <div class="ai-rule-item"><div><span class="ai-rule-dot green"></span><span class="ai-rule-name">呼吸机脱机评估</span></div><span class="ai-rule-count">67次/日</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center: Patient Risk Table -->
+        <div class="ai-card">
+          <div class="ai-card-header">
+            <div class="ai-card-title">📊 患者风险预测表</div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select style="padding:6px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:13px" id="risk-filter">
+                <option value="all">全部风险</option><option value="critical">紧急</option><option value="high">高风险</option><option value="medium">中风险</option>
+              </select>
+              <select style="padding:6px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:13px" id="predict-filter">
+                <option value="all">全部类型</option><option value="sepsis">脓毒症</option><option value="cardiac">心脏事件</option><option value="respiratory">呼吸衰竭</option><option value="renal">肾损伤</option>
+              </select>
+              <button onclick="refreshTable()" style="padding:6px 12px;border:1px solid #E5E7EB;border-radius:6px;background:#fff;cursor:pointer;font-size:13px">🔄 刷新</button>
+            </div>
+          </div>
+          <div class="ai-card-body no-pad">
+            <div style="overflow-x:auto">
+              <table class="ai-table" id="risk-table">
+                <thead><tr><th>患者</th><th>床位</th><th>AI评分</th><th>风险等级</th><th>预测类型</th><th>置信度</th><th>建议</th><th>操作</th></tr></thead>
+                <tbody id="risk-tbody"></tbody>
+              </table>
+            </div>
+            <div class="ai-pagination"><span id="page-info">显示 1-8 / 共 23 条</span><div class="ai-page-btns"><button class="ai-page-btn">‹</button><button class="ai-page-btn active">1</button><button class="ai-page-btn">2</button><button class="ai-page-btn">3</button><button class="ai-page-btn">›</button></div></div>
+          </div>
+        </div>
+
+        <!-- Right: AI Decision Details -->
+        <div>
+          <div class="ai-card" id="detail-panel">
+            <div class="ai-card-header"><div class="ai-card-title">🔍 AI决策详情</div><span style="font-size:12px;color:#9CA3AF" id="detail-patient">请选择患者</span></div>
+            <div class="ai-card-body" id="detail-body">
+              <div class="ai-empty"><div class="ai-empty-icon">🤖</div><div class="ai-empty-title">点击患者行查看详情</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom: Training Log + Performance -->
+      <div class="ai-two-col">
+        <div class="ai-card">
+          <div class="ai-card-header"><div class="ai-card-title">📝 模型训练日志</div><span style="font-size:12px;color:#9CA3AF">最近24小时</span></div>
+          <div class="ai-card-body" id="training-log">
+            <div class="ai-log-item"><span class="ai-log-time">14:32</span><span class="ai-log-level info">INFO</span><span class="ai-log-msg">早期预警模型 v3.2 完成增量训练，AUC: 0.951</span></div>
+            <div class="ai-log-item"><span class="ai-log-time">13:15</span><span class="ai-log-level info">INFO</span><span class="ai-log-msg">数据预处理完成：新增 342 条训练样本</span></div>
+            <div class="ai-log-item"><span class="ai-log-time">12:47</span><span class="ai-log-level warn">WARN</span><span class="ai-log-msg">心衰预测模型梯度下降收敛缓慢，调整学习率 0.001→0.0005</span></div>
+            <div class="ai-log-item"><span class="ai-log-time">11:20</span><span class="ai-log-level info">INFO</span><span class="ai-log-msg">脓毒症预测模型通过在线评估，准确率 92.7%</span></div>
+            <div class="ai-log-item"><span class="ai-log-time">10:05</span><span class="ai-log-level error">ERROR</span><span class="ai-log-msg">肾损伤模型数据源异常：LIS接口超时，已自动重试</span></div>
+            <div class="ai-log-item"><span class="ai-log-time">09:30</span><span class="ai-log-level info">INFO</span><span class="ai-log-msg">每日模型健康检查完成：4/5 模型正常运行</span></div>
+            <div class="ai-log-item"><span class="ai-log-time">08:15</span><span class="ai-log-level info">INFO</span><span class="ai-log-msg">系统启动：加载 5 个AI模型，初始化推理引擎</span></div>
+          </div>
+        </div>
+        <div class="ai-card">
+          <div class="ai-card-header"><div class="ai-card-title">📈 模型性能趋势</div><span style="font-size:12px;color:#9CA3AF">近7日</span></div>
+          <div class="ai-card-body">
+            <div style="margin-bottom:20px">
+              <div class="ai-perf-bar"><span class="ai-perf-label">准确率</span><div class="ai-perf-track"><div class="ai-perf-fill" style="width:94.2%;background:#16A34A"></div></div><span class="ai-perf-val" style="color:#16A34A">94.2%</span></div>
+              <div class="ai-perf-bar"><span class="ai-perf-label">灵敏度</span><div class="ai-perf-track"><div class="ai-perf-fill" style="width:91.8%;background:#2563EB"></div></div><span class="ai-perf-val" style="color:#2563EB">91.8%</span></div>
+              <div class="ai-perf-bar"><span class="ai-perf-label">特异度</span><div class="ai-perf-track"><div class="ai-perf-fill" style="width:96.5%;background:#7C3AED"></div></div><span class="ai-perf-val" style="color:#7C3AED">96.5%</span></div>
+              <div class="ai-perf-bar"><span class="ai-perf-label">阳性预测</span><div class="ai-perf-track"><div class="ai-perf-fill" style="width:87.3%;background:#EA580C"></div></div><span class="ai-perf-val" style="color:#EA580C">87.3%</span></div>
+              <div class="ai-perf-bar"><span class="ai-perf-label">阴性预测</span><div class="ai-perf-track"><div class="ai-perf-fill" style="width:98.1%;background:#16A34A"></div></div><span class="ai-perf-val" style="color:#16A34A">98.1%</span></div>
+            </div>
+            <div style="font-size:12px;font-weight:600;color:#374151;margin-bottom:12px">近7日趋势 (AUC)</div>
+            <div style="display:flex;align-items:flex-end;gap:8px;height:120px;padding:0 4px">
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center"><div style="width:100%;background:linear-gradient(180deg,#2563EB,#93C5FD);border-radius:4px 4px 0 0;height:85px"></div><span style="font-size:10px;color:#6B7280;margin-top:4px">周一</span></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center"><div style="width:100%;background:linear-gradient(180deg,#2563EB,#93C5FD);border-radius:4px 4px 0 0;height:90px"></div><span style="font-size:10px;color:#6B7280;margin-top:4px">周二</span></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center"><div style="width:100%;background:linear-gradient(180deg,#2563EB,#93C5FD);border-radius:4px 4px 0 0;height:82px"></div><span style="font-size:10px;color:#6B7280;margin-top:4px">周三</span></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center"><div style="width:100%;background:linear-gradient(180deg,#2563EB,#93C5FD);border-radius:4px 4px 0 0;height:88px"></div><span style="font-size:10px;color:#6B7280;margin-top:4px">周四</span></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center"><div style="width:100%;background:linear-gradient(180deg,#2563EB,#93C5FD);border-radius:4px 4px 0 0;height:92px"></div><span style="font-size:10px;color:#6B7280;margin-top:4px">周五</span></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center"><div style="width:100%;background:linear-gradient(180deg,#2563EB,#93C5FD);border-radius:4px 4px 0 0;height:95px"></div><span style="font-size:10px;color:#6B7280;margin-top:4px">周六</span></div>
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center"><div style="width:100%;background:linear-gradient(180deg,#1565C0,#2563EB);border-radius:4px 4px 0 0;height:98px;border:2px solid #1565C0"></div><span style="font-size:10px;color:#1565C0;font-weight:600;margin-top:4px">今日</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="ai-modal-overlay" id="action-modal">
+  <div class="ai-modal">
+    <h3 id="modal-title">AI决策操作</h3>
+    <div id="modal-body"></div>
+    <div class="ai-modal-actions">
+      <button class="cancel" onclick="closeModal()">取消</button>
+      <button class="confirm" id="modal-confirm">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="ai-toast" id="toast" style="display:none"></div>
+
+<script>
+const MOCK_PATIENTS = [
+  {name:'王建国',bed:'A-101',age:67,gender:'男',diagnosis:'重症肺炎',score:9.2,risk:'critical',predict:'脓毒症',confidence:96,drug:'亚胺培南 0.5g q6h',prog:'24h内有脓毒性休克风险，建议升级抗感染方案'},
+  {name:'李秀英',bed:'A-103',age:54,gender:'女',diagnosis:'急性心衰',score:8.5,risk:'critical',predict:'心脏事件',confidence:93,drug:'呋塞米 40mg IV + 多巴胺 5μg/kg/min',prog:'心功能持续恶化，建议紧急会诊'},
+  {name:'张志远',bed:'B-205',age:72,gender:'男',diagnosis:'COPD急性加重',score:7.8,risk:'high',predict:'呼吸衰竭',confidence:89,drug:'沙丁胺醇雾化 + 甲泼尼龙 40mg',prog:'48h内可能需要无创通气支持'},
+  {name:'陈美华',bed:'B-208',age:61,gender:'女',diagnosis:'急性胰腺炎',score:7.2,risk:'high',predict:'脓毒症',confidence:85,drug:'哌拉西林他唑巴坦 4.5g q8h',prog:'炎症指标持续升高，需密切监测'},
+  {name:'赵国强',bed:'A-107',age:78,gender:'男',diagnosis:'感染性休克',score:9.5,risk:'critical',predict:'脓毒症',confidence:98,drug:'美罗培南 1g q8h + 去甲肾上腺素',prog:'多器官功能受损，预后不佳'},
+  {name:'刘芳芳',bed:'C-301',age:45,gender:'女',diagnosis:'糖尿病酮症酸中毒',score:6.5,risk:'medium',predict:'代谢紊乱',confidence:78,drug:'胰岛素 0.1U/kg/h + 补液',prog:'酸中毒逐步纠正中，继续监测'},
+  {name:'孙明德',bed:'C-304',age:58,gender:'男',diagnosis:'脓毒症恢复期',score:5.8,risk:'medium',predict:'脓毒症复发',confidence:72,drug:'头孢曲松 2g qd',prog:'感染指标下降，建议序贯治疗'},
+  {name:'周丽萍',bed:'B-212',age:49,gender:'女',diagnosis:'肺栓塞',score:8.1,risk:'high',predict:'心血管事件',confidence:87,drug:'低分子肝素 4000IU q12h',prog:'抗凝治疗中，需定期监测凝血功能'}
+];
+
+const RISK_CN = {critical:'紧急',high:'高风险',medium:'中风险',low:'低风险'};
+const RISK_CLASS = {critical:'critical',high:'high',medium:'medium',low:'low'};
+const PREDICT_CN = {sepsis:'脓毒症',cardiac:'心脏事件',respiratory:'呼吸衰竭',renal:'肾损伤','代谢紊乱':'代谢紊乱','心血管事件':'心血管事件','脓毒症复发':'脓毒症复发'};
+
+function renderTable(){
+  const tbody = document.getElementById('risk-tbody');
+  const riskFilter = document.getElementById('risk-filter').value;
+  let patients = MOCK_PATIENTS;
+  if(riskFilter!=='all') patients = patients.filter(p=>p.risk===riskFilter);
+  tbody.innerHTML = patients.map((p,i) => `<tr onclick="selectPatient(${i})" style="cursor:pointer">
+    <td><strong>${p.name}</strong><div style="font-size:11px;color:#9CA3AF">${p.age}岁 ${p.gender}</div></td>
+    <td class="bed">${p.bed}</td>
+    <td class="score ${RISK_CLASS[p.risk]}">${p.score.toFixed(1)}</td>
+    <td><span class="cc-badge ${p.risk==='critical'?'critical':p.risk==='high'?'high':'medium'}">${RISK_CN[p.risk]}</span></td>
+    <td>${p.predict}</td>
+    <td class="confidence"><div style="display:flex;align-items:center;gap:6px"><div style="width:60px;height:4px;background:#E5E7EB;border-radius:2px;overflow:hidden"><div style="width:${p.confidence}%;height:100%;background:${p.confidence>90?'#16A34A':p.confidence>80?'#D97706':'#DC2626'};border-radius:2px"></div></div>${p.confidence}%</div></td>
+    <td style="max-width:120px;font-size:12px;color:#6B7280">${p.drug.split('+')[0].substring(0,12)}...</td>
+    <td><button class="ai-action-btn primary" onclick="event.stopPropagation();showConfirm(${i})">确认</button><button class="ai-action-btn" onclick="event.stopPropagation();showDetail(${i})">详情</button></td>
+  </tr>`).join('');
+  document.getElementById('page-info').textContent = `显示 1-${patients.length} / 共 ${patients.length} 条`;
+}
+
+function selectPatient(idx){
+  const p = MOCK_PATIENTS[idx];
+  const detailBody = document.getElementById('detail-body');
+  document.getElementById('detail-patient').textContent = p.name + ' ' + p.bed;
+  
+  detailBody.innerHTML = `
+    <div class="ai-detail-section">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div><strong style="font-size:15px">${p.name}</strong> <span style="font-size:13px;color:#6B7280">${p.bed} · ${p.diagnosis}</span></div>
+        <span class="cc-badge ${p.risk==='critical'?'critical':p.risk==='high'?'high':'medium'}">${RISK_CN[p.risk]}</span>
+      </div>
+    </div>
+    <div class="ai-detail-section">
+      <div class="ai-detail-label">风险因子分析</div>
+      <div class="ai-factor"><span class="ai-factor-name">感染指标</span><div class="ai-factor-bar"><div class="ai-factor-fill ${p.score>8?'high':'medium'}" style="width:${Math.min(p.score*10,100)}%"></div></div><span class="ai-factor-val" style="color:${p.score>8?'#DC2626':'#D97706'}">${(p.score*10.2).toFixed(0)}%</span></div>
+      <div class="ai-factor"><span class="ai-factor-name">生命体征</span><div class="ai-factor-bar"><div class="ai-factor-fill ${p.score>7?'high':'medium'}" style="width:${Math.min(p.score*9,95)}%"></div></div><span class="ai-factor-val" style="color:${p.score>7?'#DC2626':'#D97706'}">${(p.score*9.1).toFixed(0)}%</span></div>
+      <div class="ai-factor"><span class="ai-factor-name">实验室值</span><div class="ai-factor-bar"><div class="ai-factor-fill high" style="width:${Math.min(p.confidence*0.85,98)}%"></div></div><span class="ai-factor-val" style="color:#DC2626">${(p.confidence*0.85).toFixed(0)}%</span></div>
+      <div class="ai-factor"><span class="ai-factor-name">用药史</span><div class="ai-factor-bar"><div class="ai-factor-fill medium" style="width:${Math.min(p.confidence*0.6,85)}%"></div></div><span class="ai-factor-val" style="color:#D97706">${(p.confidence*0.6).toFixed(0)}%</span></div>
+      <div class="ai-factor"><span class="ai-factor-name">基础疾病</span><div class="ai-factor-bar"><div class="ai-factor-fill low" style="width:${Math.min(p.confidence*0.45,70)}%"></div></div><span class="ai-factor-val" style="color:#16A34A">${(p.confidence*0.45).toFixed(0)}%</span></div>
+    </div>
+    <div class="ai-detail-section">
+      <div class="ai-detail-label">💊 用药建议</div>
+      <div class="ai-drug-item"><div class="ai-drug-name">${p.drug.split('+')[0].trim()}</div><div class="ai-drug-dose">${p.drug.split('+')[1]?p.drug.split('+')[1].trim():'按医嘱执行'}</div></div>
+    </div>
+    <div class="ai-detail-section">
+      <div class="ai-detail-label">📊 预后预测</div>
+      <div class="ai-prognosis"><div class="ai-prognosis-title">AI预后评估</div><div class="ai-prognosis-text">${p.prog}</div></div>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:8px">
+      <button class="ai-action-btn primary" onclick="showConfirm(${MOCK_PATIENTS.indexOf(p)})" style="flex:1;text-align:center">✅ 确认评估</button>
+      <button class="ai-action-btn" onclick="showToast('已通知主治医师')" style="flex:1;text-align:center">📞 通知医师</button>
+    </div>
+  `;
+}
+
+function showConfirm(idx){
+  const p = MOCK_PATIENTS[idx];
+  document.getElementById('modal-title').textContent = '确认AI评估 - ' + p.name;
+  document.getElementById('modal-body').innerHTML = `
+    <div style="font-size:13px">
+      <p><strong>患者:</strong> ${p.name} (${p.bed})</p>
+      <p><strong>AI评分:</strong> <span class="score ${RISK_CLASS[p.risk]}" style="font-size:18px">${p.score.toFixed(1)}</span></p>
+      <p><strong>风险等级:</strong> ${RISK_CN[p.risk]}</p>
+      <p><strong>预测类型:</strong> ${p.predict}</p>
+      <p><strong>置信度:</strong> ${p.confidence}%</p>
+      <div style="margin-top:12px"><label style="font-weight:600">确认备注:</label><textarea style="width:100%;padding:8px;border:1px solid #E5E7EB;border-radius:6px;margin-top:6px;font-size:13px;min-height:60px" placeholder="请输入确认备注..."></textarea></div>
+    </div>`;
+  document.getElementById('action-modal').classList.add('show');
+  document.getElementById('modal-confirm').onclick = function(){ closeModal(); showToast('AI评估已确认'); };
+}
+
+function closeModal(){ document.getElementById('action-modal').classList.remove('show'); }
+
+function showToast(msg,type){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'ai-toast ' + (type||'success');
+  t.style.display = 'block';
+  setTimeout(()=>{t.style.display='none'},3000);
+}
+
+function refreshTable(){ renderTable(); showToast('数据已刷新'); }
+
+document.getElementById('risk-filter').addEventListener('change', renderTable);
+document.getElementById('predict-filter').addEventListener('change', renderTable);
+
+document.addEventListener('DOMContentLoaded', function(){ renderTable(); });
+</script>
+</body>
+</html>

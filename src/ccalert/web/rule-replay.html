@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP 重症监护平台 — 规则回放与影子运行对比</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.rr-filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px;background:#fff;padding:14px 20px;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.rr-filters label{font-size:12px;color:#6B7280;font-weight:600}
+.rr-filters select,.rr-filters input{padding:6px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:13px;background:#fff}
+.rr-filters select:focus,.rr-filters input:focus{outline:none;border-color:#1565C0;box-shadow:0 0 0 3px rgba(21,101,192,.1)}
+.rr-filter-sep{width:1px;height:24px;background:#E5E7EB}
+.rr-three-col{display:grid;grid-template-columns:220px 1fr 220px;gap:20px;margin-bottom:20px}
+@media(max-width:1200px){.rr-three-col{grid-template-columns:1fr}}
+.rr-card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);overflow:hidden}
+.rr-card-header{padding:14px 18px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between}
+.rr-card-title{font-size:14px;font-weight:600}
+.rr-card-body{padding:14px 18px}
+.rr-card-body.no-pad{padding:0}
+.rr-mode-tag{font-size:11px;padding:3px 10px;border-radius:10px;font-weight:600;display:inline-block;margin-bottom:12px}
+.rr-mode-tag.prod{background:#EFF6FF;color:#2563EB}
+.rr-mode-tag.shadow{background:#F5F3FF;color:#7C3AED}
+.rr-side-stat{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #F3F4F6;font-size:13px}
+.rr-side-stat:last-child{border-bottom:none}
+.rr-side-stat .label{color:#6B7280}
+.rr-side-stat .value{font-weight:700;font-family:monospace}
+.rr-side-stat .value.blue{color:#2563EB}
+.rr-side-stat .value.purple{color:#7C3AED}
+.rr-side-stat .value.danger{color:#DC2626}
+.rr-side-stat .value.success{color:#16A34A}
+.rr-side-stat .value.warning{color:#D97706}
+/* Chart area */
+.rr-chart-area{padding:20px;text-align:center}
+.rr-chart-title{font-size:12px;font-weight:600;color:#6B7280;margin-bottom:16px;text-align:left}
+.rr-bar-group{display:flex;align-items:flex-end;gap:16px;height:160px;justify-content:center;margin-bottom:12px}
+.rr-bar-col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.rr-bar{width:28px;border-radius:4px 4px 0 0;transition:height .6s ease}
+.rr-bar.prod{background:linear-gradient(180deg,#2563EB,#93C5FD)}
+.rr-bar.shadow{background:linear-gradient(180deg,#7C3AED,#C4B5FD)}
+.rr-bar-label{font-size:10px;color:#6B7280}
+.rr-bar-legend{display:flex;gap:16px;justify-content:center;margin-top:8px}
+.rr-legend-item{display:flex;align-items:center;gap:4px;font-size:11px;color:#6B7280}
+.rr-legend-dot{width:10px;height:10px;border-radius:2px}
+.rr-legend-dot.prod{background:#2563EB}
+.rr-legend-dot.shadow{background:#7C3AED}
+/* Scatter */
+.rr-scatter{position:relative;width:100%;height:140px;background:#F9FAFB;border-radius:8px;margin-top:12px;overflow:hidden}
+.rr-scatter-dot{position:absolute;width:8px;height:8px;border-radius:50%;opacity:.7}
+.rr-scatter-dot.prod{background:#2563EB}
+.rr-scatter-dot.shadow{background:#7C3AED}
+.rr-scatter-x,.rr-scatter-y{position:absolute;font-size:9px;color:#9CA3AF}
+.rr-scatter-x{bottom:2px;left:50%;transform:translateX(-50%)}
+.rr-scatter-y{top:50%;left:2px;transform:translateY(-50%) rotate(-90deg)}
+.rr-scatter-line{position:absolute;bottom:0;left:0;right:0;height:1px;background:#E5E7EB}
+.rr-scatter-line-v{position:absolute;top:0;bottom:0;left:50%;width:1px;background:#E5E7EB}
+/* Diff table */
+.rr-diff-table{width:100%;border-collapse:collapse}
+.rr-diff-table th{padding:10px 12px;text-align:left;font-size:12px;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB}
+.rr-diff-table td{padding:10px 12px;font-size:13px;border-bottom:1px solid #F3F4F6}
+.rr-diff-table tr:hover td{background:#F0F4F8}
+.rr-badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500}
+.rr-badge.match{background:#F0FDF4;color:#16A34A}
+.rr-badge.diff{background:#FEF2F2;color:#DC2626}
+.rr-badge.partial{background:#FFFBEB;color:#D97706}
+.rr-action-btn{padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;font-size:12px;margin-right:4px}
+.rr-action-btn:hover{background:#EFF6FF;border-color:#1565C0;color:#1565C0}
+.rr-action-btn.primary{background:#1565C0;color:#fff;border-color:#1565C0}
+.rr-action-btn.primary:hover{background:#0D47A1}
+/* Tabs */
+.rr-tabs{display:flex;border-bottom:1px solid #E5E7EB;margin-bottom:16px}
+.rr-tab{padding:10px 20px;border:none;background:none;cursor:pointer;font-size:13px;color:#6B7280;border-bottom:2px solid transparent;margin-bottom:-1px}
+.rr-tab.active{color:#1565C0;border-bottom-color:#1565C0;font-weight:600}
+.rr-tab:hover{background:#F0F4F8}
+.rr-tab .count{font-size:11px;background:#E5E7EB;padding:1px 6px;border-radius:8px;margin-left:4px}
+.rr-tab.active .count{background:#E3F2FD;color:#1565C0}
+/* Pagination */
+.rr-pagination{padding:12px 18px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E5E7EB;font-size:13px;color:#6B7280}
+.rr-page-btns{display:flex;gap:4px}
+.rr-page-btn{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;font-size:12px}
+.rr-page-btn.active{background:#1565C0;color:#fff;border-color:#1565C0}
+/* Top actions */
+.rr-top-actions{display:flex;gap:8px;justify-content:flex-end;margin-bottom:16px}
+.rr-export-btn{padding:8px 16px;border:1px solid #E5E7EB;border-radius:8px;background:#fff;cursor:pointer;font-size:13px;font-weight:500;display:flex;align-items:center;gap:6px;transition:all .2s}
+.rr-export-btn:hover{background:#EFF6FF;border-color:#1565C0}
+.rr-export-btn.primary{background:#1565C0;color:#fff;border-color:#1565C0}
+.rr-export-btn.primary:hover{background:#0D47A1}
+/* Toast */
+.rr-toast{position:fixed;top:16px;right:16px;padding:12px 20px;border-radius:8px;font-weight:600;z-index:400;color:#fff;animation:rrFadeIn .3s}
+.rr-toast.success{background:#16A34A}
+.rr-toast.error{background:#DC2626}
+@keyframes rrFadeIn{from{opacity:0;transform:translateY(-10px)}}
+</style>
+</head>
+<body>
+<div class="cc-warning-banner">⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据</div>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">首页概览</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <div class="cc-nav-group-label">风险监测</div>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">风险监测</span></a>
+      <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">预警中心</span></a>
+      <div class="cc-nav-group-label">规则管理</div>
+      <a href="/rule-config" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">规则包</span></a>
+      <a href="/rule-config" class="cc-nav-item"><span class="nav-icon">📦</span><span class="nav-label">版本管理</span></a>
+      <a href="/rule-replay" class="cc-nav-item active"><span class="nav-icon">🔄</span><span class="nav-label">回放对比</span></a>
+      <a href="/rule-config" class="cc-nav-item"><span class="nav-icon">🧪</span><span class="nav-label">试验管理</span></a>
+      <div class="cc-nav-group-label">数据中心</div>
+      <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">数据中心</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 class="cc-header-title">🔄 规则回放与影子运行对比</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索规则/患者..."></div>
+        <div class="cc-header-bell" title="通知">🔔<span class="bell-count">5</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">ICU 重症医学科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <!-- Filters -->
+      <div class="rr-filters">
+        <label>规则包</label>
+        <select id="f-package"><option>早期预警规则包 v3.2</option><option>脓毒症筛查规则包 v2.8</option><option>心衰管理规则包 v1.5</option></select>
+        <div class="rr-filter-sep"></div>
+        <label>版本</label>
+        <select id="f-version"><option>v3.2.1 (最新)</option><option>v3.2.0</option><option>v3.1.5</option></select>
+        <div class="rr-filter-sep"></div>
+        <label>时间范围</label>
+        <select id="f-time"><option>今日</option><option>近7天</option><option>近30天</option><option>自定义</option></select>
+        <div class="rr-filter-sep"></div>
+        <label>病区</label>
+        <select id="f-ward"><option>全部</option><option>ICU-A</option><option>ICU-B</option><option>ICU-C</option></select>
+        <div class="rr-filter-sep"></div>
+        <label>运行模式</label>
+        <select id="f-mode"><option>生产/影子对比</option><option>生产/试验对比</option><option>影子/试验对比</option></select>
+        <div class="rr-filter-sep"></div>
+        <button onclick="runReplay()" style="padding:6px 16px;border:none;border-radius:6px;background:#1565C0;color:#fff;cursor:pointer;font-size:13px;font-weight:600">▶ 执行回放</button>
+      </div>
+
+      <!-- Three Column: Left Stats | Charts | Right Stats -->
+      <div class="rr-three-col">
+        <!-- Left: Production Stats -->
+        <div class="rr-card">
+          <div class="rr-card-header"><div class="rr-card-title">生产模式统计</div></div>
+          <div class="rr-card-body">
+            <div class="rr-mode-tag prod">🏭 生产模式</div>
+            <div class="rr-side-stat"><span class="label">评分</span><span class="value blue">12,847</span></div>
+            <div class="rr-side-stat"><span class="label">Finding</span><span class="value blue">234</span></div>
+            <div class="rr-side-stat"><span class="label">Event</span><span class="value blue">89</span></div>
+            <div class="rr-side-stat"><span class="label">通知</span><span class="value blue">78</span></div>
+            <div class="rr-side-stat"><span class="label">签收</span><span class="value success">75</span></div>
+            <div class="rr-side-stat"><span class="label">签收率</span><span class="value success">96.2%</span></div>
+            <div class="rr-side-stat"><span class="label">平均响应</span><span class="value warning">4.2 min</span></div>
+            <div class="rr-side-stat"><span class="label">规则命中率</span><span class="value blue">1.82%</span></div>
+          </div>
+        </div>
+
+        <!-- Center: Charts -->
+        <div>
+          <div class="rr-card" style="margin-bottom:20px">
+            <div class="rr-card-header"><div class="rr-card-title">📊 严重度分布对比</div><span style="font-size:12px;color:#9CA3AF">生产 vs 影子</span></div>
+            <div class="rr-card-body">
+              <div class="rr-bar-group" id="severity-chart">
+                <!-- Bars generated by JS -->
+              </div>
+              <div class="rr-bar-legend">
+                <div class="rr-legend-item"><div class="rr-legend-dot prod"></div>生产模式</div>
+                <div class="rr-legend-item"><div class="rr-legend-dot shadow"></div>影子模式</div>
+              </div>
+            </div>
+          </div>
+          <div class="rr-card">
+            <div class="rr-card-header"><div class="rr-card-title">🔬 评分分布散点图</div><span style="font-size:12px;color:#9CA3AF">生产评分 vs 影子评分</span></div>
+            <div class="rr-card-body">
+              <div class="rr-scatter" id="scatter-chart">
+                <div class="rr-scatter-line"></div>
+                <div class="rr-scatter-line-v"></div>
+                <span class="rr-scatter-x" style="bottom:4px">影子评分 →</span>
+                <span class="rr-scatter-y" style="left:4px">← 生产评分</span>
+                <!-- Dots generated by JS -->
+              </div>
+              <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:#9CA3AF">
+                <span>相关系数 r=0.94</span>
+                <span>偏差均值 Δ=0.3</span>
+                <span>样本数 n=234</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Shadow Stats -->
+        <div class="rr-card">
+          <div class="rr-card-header"><div class="rr-card-title">影子模式统计</div></div>
+          <div class="rr-card-body">
+            <div class="rr-mode-tag shadow">👻 影子模式</div>
+            <div class="rr-side-stat"><span class="label">评分</span><span class="value purple">12,903</span></div>
+            <div class="rr-side-stat"><span class="label">Finding</span><span class="value purple">251</span></div>
+            <div class="rr-side-stat"><span class="label">Event</span><span class="value purple">94</span></div>
+            <div class="rr-side-stat"><span class="label">通知</span><span class="value purple">--</span></div>
+            <div class="rr-side-stat"><span class="label">签收</span><span class="value purple">--</span></div>
+            <div class="rr-side-stat"><span class="label">签收率</span><span class="value purple">--</span></div>
+            <div class="rr-side-stat"><span class="label">平均响应</span><span class="value purple">--</span></div>
+            <div class="rr-side-stat"><span class="label">规则命中率</span><span class="value purple">1.95%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top actions -->
+      <div class="rr-top-actions">
+        <button class="rr-export-btn" onclick="showToast('报告导出中...')">📄 导出报告</button>
+        <button class="rr-export-btn primary" onclick="showToast('已提交审批流程')">✅ 提交审批</button>
+      </div>
+
+      <!-- Bottom: Diff Review List -->
+      <div class="rr-card">
+        <div class="rr-card-header">
+          <div class="rr-card-title">📋 差异复核列表</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <select style="padding:6px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:13px" id="diff-filter">
+              <option value="all">全部差异</option><option value="diff">不一致</option><option value="partial">部分一致</option><option value="match">完全一致</option>
+            </select>
+          </div>
+        </div>
+        <div style="border-bottom:1px solid #E5E7EB">
+          <div class="rr-tabs" id="review-tabs">
+            <button class="rr-tab active" onclick="switchTab(this,'all')">全部<span class="count">48</span></button>
+            <button class="rr-tab" onclick="switchTab(this,'diff')">不一致<span class="count">12</span></button>
+            <button class="rr-tab" onclick="switchTab(this,'partial')">部分一致<span class="count">8</span></button>
+            <button class="rr-tab" onclick="switchTab(this,'match')">完全一致<span class="count">28</span></button>
+          </div>
+        </div>
+        <div class="rr-card-body no-pad">
+          <div style="overflow-x:auto">
+            <table class="rr-diff-table">
+              <thead><tr><th>时间窗</th><th>患者</th><th>规则</th><th>生产结果</th><th>影子结果</th><th>差异</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody id="diff-tbody"></tbody>
+            </table>
+          </div>
+          <div class="rr-pagination"><span>显示 1-10 / 共 48 条</span><div class="rr-page-btns"><button class="rr-page-btn">‹</button><button class="rr-page-btn active">1</button><button class="rr-page-btn">2</button><button class="rr-page-btn">3</button><button class="rr-page-btn">4</button><button class="rr-page-btn">5</button><button class="rr-page-btn">›</button></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="rr-toast" id="toast" style="display:none"></div>
+
+<script>
+const DIFF_DATA = [
+  {time:'08:00-10:00',patient:'王建国 (A-101)',rule:'生命体征异常',prod:'高风险 ⚠️',shadow:'高风险 ⚠️',diff:'无差异',status:'match',statusText:'已确认'},
+  {time:'08:00-10:00',patient:'李秀英 (A-103)',rule:'脓毒症预警',prod:'紧急 🔴',shadow:'高风险 ⚠️',diff:'等级不同',status:'diff',statusText:'待复核'},
+  {time:'10:00-12:00',patient:'张志远 (B-205)',rule:'呼吸衰竭',prod:'中风险',shadow:'高风险 ⚠️',diff:'等级不同',status:'diff',statusText:'待复核'},
+  {time:'10:00-12:00',patient:'陈美华 (B-208)',rule:'感染指标',prod:'高风险 ⚠️',shadow:'高风险 ⚠️',diff:'无差异',status:'match',statusText:'已确认'},
+  {time:'10:00-12:00',patient:'赵国强 (A-107)',rule:'心率异常',prod:'紧急 🔴',shadow:'紧急 🔴',diff:'评分差异',status:'partial',statusText:'待复核'},
+  {time:'12:00-14:00',patient:'刘芳芳 (C-301)',rule:'血糖监测',prod:'中风险',shadow:'低风险',diff:'等级不同',status:'diff',statusText:'待复核'},
+  {time:'12:00-14:00',patient:'孙明德 (C-304)',rule:'药物相互作用',prod:'中风险',shadow:'中风险',diff:'无差异',status:'match',statusText:'已确认'},
+  {time:'14:00-16:00',patient:'周丽萍 (B-212)',rule:'血栓风险',prod:'高风险 ⚠️',shadow:'高风险 ⚠️',diff:'时间窗差异',status:'partial',statusText:'待复核'},
+  {time:'14:00-16:00',patient:'王建国 (A-101)',rule:'体温监测',prod:'低风险',shadow:'低风险',diff:'无差异',status:'match',statusText:'已确认'},
+  {time:'14:00-16:00',patient:'李秀英 (A-103)',rule:'液体平衡',prod:'高风险 ⚠️',shadow:'中风险',diff:'等级不同',status:'diff',statusText:'待复核'}
+];
+
+function renderDiffTable(filter){
+  const tbody = document.getElementById('diff-tbody');
+  let data = DIFF_DATA;
+  if(filter && filter!=='all') data = data.filter(d=>d.status===filter);
+  tbody.innerHTML = data.map((d,i) => {
+    const badgeClass = d.status==='match'?'match':d.status==='diff'?'diff':'partial';
+    return `<tr>
+      <td style="white-space:nowrap">${d.time}</td>
+      <td><strong>${d.patient}</strong></td>
+      <td>${d.rule}</td>
+      <td>${d.prod}</td>
+      <td>${d.shadow}</td>
+      <td>${d.diff}</td>
+      <td><span class="rr-badge ${badgeClass}">${d.statusText}</span></td>
+      <td><button class="rr-action-btn" onclick="showToast('查看详情: ${d.patient}')">查看</button><button class="rr-action-btn primary" onclick="showToast('已标记确认')">确认</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function switchTab(el, filter){
+  document.querySelectorAll('.rr-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderDiffTable(filter);
+}
+
+function renderSeverityChart(){
+  const categories = ['紧急','高风险','中风险','低风险','正常'];
+  const prodVals = [89,145,320,580,11713];
+  const shadowVals = [94,157,298,612,11742];
+  const maxVal = Math.max(...prodVals,...shadowVals);
+  const container = document.getElementById('severity-chart');
+  container.innerHTML = categories.map((c,i) => {
+    const pHeight = (prodVals[i]/maxVal)*130;
+    const sHeight = (shadowVals[i]/maxVal)*130;
+    return `<div class="rr-bar-col">
+      <div style="display:flex;gap:4px;align-items:flex-end">
+        <div class="rr-bar prod" style="height:${pHeight}px" title="生产: ${prodVals[i]}"></div>
+        <div class="rr-bar shadow" style="height:${sHeight}px" title="影子: ${shadowVals[i]}"></div>
+      </div>
+      <div class="rr-bar-label">${c}</div>
+      <div style="font-size:9px;color:#9CA3AF">${prodVals[i]}/${shadowVals[i]}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderScatter(){
+  const container = document.getElementById('scatter-chart');
+  const dots = [];
+  for(let i=0;i<30;i++){
+    const x = 10 + Math.random()*80;
+    const y = 8 + Math.random()*82;
+    const isProd = Math.random()>0.5;
+    dots.push(`<div class="rr-scatter-dot ${isProd?'prod':'shadow'}" style="left:${x}%;top:${100-y}%"></div>`);
+  }
+  container.insertAdjacentHTML('beforeend', dots.join(''));
+}
+
+function runReplay(){ showToast('回放任务已启动，请等待分析完成...'); }
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'rr-toast success';
+  t.style.display = 'block';
+  setTimeout(()=>{t.style.display='none'},3000);
+}
+
+document.getElementById('diff-filter').addEventListener('change', function(){ renderDiffTable(this.value); });
+
+document.addEventListener('DOMContentLoaded', function(){
+  renderDiffTable('all');
+  renderSeverityChart();
+  renderScatter();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP 重症监护平台 — 检验危急值专门管理</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.clv-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px}
+.clv-stat{background:#fff;border-radius:10px;padding:14px;box-shadow:0 2px 8px rgba(0,0,0,.06);text-align:center}
+.clv-stat .label{font-size:11px;color:#6B7280;margin-bottom:4px}
+.clv-stat .value{font-size:22px;font-weight:700}
+.clv-stat .value.danger{color:#DC2626}
+.clv-stat .value.warning{color:#D97706}
+.clv-stat .value.info{color:#2563EB}
+.clv-stat .value.success{color:#16A34A}
+.clv-stat .value.purple{color:#7C3AED}
+.clv-tabs{display:flex;border-bottom:1px solid #E5E7EB;margin-bottom:20px}
+.clv-tab{padding:10px 24px;border:none;background:none;cursor:pointer;font-size:14px;color:#6B7280;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}
+.clv-tab.active{color:#1565C0;border-bottom-color:#1565C0;font-weight:600}
+.clv-tab:hover{background:#F0F4F8}
+.clv-tab .tab-count{font-size:11px;background:#E5E7EB;padding:1px 6px;border-radius:8px;margin-left:4px}
+.clv-tab.active .tab-count{background:#E3F2FD;color:#1565C0}
+/* Main two column */
+.clv-two-col{display:grid;grid-template-columns:1fr 340px;gap:20px;margin-bottom:20px}
+@media(max-width:1200px){.clv-two-col{grid-template-columns:1fr}}
+.clv-card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);overflow:hidden}
+.clv-card-header{padding:14px 18px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between}
+.clv-card-title{font-size:14px;font-weight:600}
+.clv-card-body{padding:14px 18px}
+.clv-card-body.no-pad{padding:0}
+/* Table */
+.clv-table{width:100%;border-collapse:collapse}
+.clv-table th{padding:10px 12px;text-align:left;font-size:12px;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB;white-space:nowrap}
+.clv-table td{padding:10px 12px;font-size:13px;border-bottom:1px solid #F3F4F6}
+.clv-table tr:hover td{background:#F0F4F8}
+.clv-table tr.selected td{background:#EFF6FF;border-color:#BFDBFE}
+.clv-table .patient-name{font-weight:600}
+.clv-table .bed{color:#1565C0;font-weight:700}
+/* Badges */
+.clv-badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500}
+.clv-badge.critical{background:#FEF2F2;color:#DC2626}
+.clv-badge.high{background:#FFF7ED;color:#EA580C}
+.clv-badge.medium{background:#FFFBEB;color:#D97706}
+.clv-badge.normal{background:#F0FDF4;color:#16A34A}
+.clv-badge.info{background:#EFF6FF;color:#2563EB}
+/* Direction arrows */
+.clv-dir-up{color:#DC2626;font-weight:700}
+.clv-dir-down{color:#2563EB;font-weight:700}
+.clv-dir-both{color:#D97706;font-weight:700}
+/* Action buttons */
+.clv-action-btn{padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;font-size:12px;margin-right:4px;transition:all .15s}
+.clv-action-btn:hover{background:#EFF6FF;border-color:#1565C0;color:#1565C0}
+.clv-action-btn.primary{background:#1565C0;color:#fff;border-color:#1565C0}
+.clv-action-btn.primary:hover{background:#0D47A1}
+/* Detail panel */
+.clv-detail-section{margin-bottom:16px}
+.clv-detail-label{font-size:11px;color:#6B7280;font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.clv-detail-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #F3F4F6;font-size:13px}
+.clv-detail-row:last-child{border-bottom:none}
+.clv-detail-row .label{color:#6B7280}
+.clv-detail-row .value{font-weight:600}
+.clv-json-box{background:#F8FAFC;border:1px solid #E5E7EB;border-radius:6px;padding:10px;font-family:monospace;font-size:11px;line-height:1.6;max-height:120px;overflow-y:auto;color:#374151;white-space:pre-wrap}
+/* AI panel */
+.clv-ai-panel{background:linear-gradient(135deg,#EFF6FF,#F5F3FF);border:1px solid #BFDBFE;border-radius:10px;padding:14px;margin-top:12px}
+.clv-ai-title{font-size:13px;font-weight:600;color:#1565C0;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.clv-ai-item{padding:8px 0;border-bottom:1px solid rgba(191,219,254,.5);font-size:13px}
+.clv-ai-item:last-child{border-bottom:none}
+.clv-ai-item-label{font-size:11px;color:#6B7280;font-weight:600;margin-bottom:2px}
+.clv-ai-item-text{color:#1A2332}
+/* Timeline */
+.clv-timeline{position:relative;padding-left:24px}
+.clv-timeline::before{content:'';position:absolute;left:8px;top:0;bottom:0;width:2px;background:#E5E7EB}
+.clv-timeline-item{position:relative;padding-bottom:20px;font-size:13px}
+.clv-timeline-item:last-child{padding-bottom:0}
+.clv-timeline-dot{position:absolute;left:-20px;top:4px;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px #E5E7EB}
+.clv-timeline-dot.done{background:#16A34A;box-shadow:0 0 0 2px #16A34A}
+.clv-timeline-dot.active{background:#2563EB;box-shadow:0 0 0 2px #2563EB;animation:clvPulse 1.5s infinite}
+.clv-timeline-dot.pending{background:#E5E7EB;box-shadow:0 0 0 2px #E5E7EB}
+@keyframes clvPulse{0%,100%{opacity:1}50%{opacity:.5}}
+.clv-timeline-title{font-weight:600;margin-bottom:2px}
+.clv-timeline-time{font-size:11px;color:#9CA3AF}
+.clv-timeline-desc{font-size:12px;color:#6B7280;margin-top:2px}
+/* Recheck list */
+.clv-recheck-item{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #F3F4F6;font-size:13px}
+.clv-recheck-item:last-child{border-bottom:none}
+/* Pagination */
+.clv-pagination{padding:12px 18px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E5E7EB;font-size:13px;color:#6B7280}
+.clv-page-btns{display:flex;gap:4px}
+.clv-page-btn{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;font-size:12px}
+.clv-page-btn.active{background:#1565C0;color:#fff;border-color:#1565C0}
+/* Rules panel */
+.clv-rule-item{padding:12px;border:1px solid #E5E7EB;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.clv-rule-item:hover{border-color:#1565C0;background:#EFF6FF}
+.clv-rule-name{font-size:13px;font-weight:600}
+.clv-rule-desc{font-size:11px;color:#6B7280;margin-top:2px}
+.clv-toggle{position:relative;width:40px;height:22px;background:#E5E7EB;border-radius:11px;cursor:pointer;transition:background .2s}
+.clv-toggle.on{background:#16A34A}
+.clv-toggle::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;background:#fff;border-radius:50%;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.clv-toggle.on::after{left:20px}
+/* Toast */
+.clv-toast{position:fixed;top:16px;right:16px;padding:12px 20px;border-radius:8px;font-weight:600;z-index:400;color:#fff;animation:clvFadeIn .3s}
+.clv-toast.success{background:#16A34A}
+.clv-toast.error{background:#DC2626}
+@keyframes clvFadeIn{from{opacity:0;transform:translateY(-10px)}}
+</style>
+</head>
+<body>
+<div class="cc-warning-banner">⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据</div>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">首页概览</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <div class="cc-nav-group-label">风险监测</div>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">风险监测</span></a>
+      <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">预警中心</span></a>
+      <a href="/critical-lab-values" class="cc-nav-item active"><span class="nav-icon">🔬</span><span class="nav-label">危急值管理</span></a>
+      <div class="cc-nav-group-label">规则管理</div>
+      <a href="/rule-config" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">规则管理</span></a>
+      <a href="/ai-decision" class="cc-nav-item"><span class="nav-icon">🤖</span><span class="nav-label">AI决策</span></a>
+      <div class="cc-nav-group-label">数据中心</div>
+      <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">数据中心</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 class="cc-header-title">🔬 检验危急值专门管理</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索患者/检验项目..."></div>
+        <div class="cc-header-bell" title="通知">🔔<span class="bell-count">8</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">ICU 重症医学科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <!-- Stats -->
+      <div class="clv-stats">
+        <div class="clv-stat"><div class="label">发出</div><div class="value info">47</div></div>
+        <div class="clv-stat"><div class="label">已读</div><div class="value success">47</div></div>
+        <div class="clv-stat"><div class="label">已处置</div><div class="value success">43</div></div>
+        <div class="clv-stat"><div class="label">待处置</div><div class="value danger">4</div></div>
+        <div class="clv-stat"><div class="label">签收</div><div class="value purple">2.1分</div></div>
+        <div class="clv-stat"><div class="label">复查</div><div class="value warning">18分</div></div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="clv-tabs" id="main-tabs">
+        <button class="clv-tab active" onclick="switchTab(this,'realtime')">实时危急值<span class="tab-count">47</span></button>
+        <button class="clv-tab" onclick="switchTab(this,'tracking')">闭环追踪<span class="tab-count">43</span></button>
+        <button class="clv-tab" onclick="switchTab(this,'recheck')">复查确认<span class="tab-count">18</span></button>
+        <button class="clv-tab" onclick="switchTab(this,'rules')">规则设置<span class="tab-count">12</span></button>
+      </div>
+
+      <!-- Main Content: Table + Detail -->
+      <div class="clv-two-col" id="content-realtime">
+        <!-- Left: Main Table -->
+        <div class="clv-card">
+          <div class="clv-card-header">
+            <div class="clv-card-title">📋 危急值列表</div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select style="padding:6px 12px;border:1px solid #E5E7EB;border-radius:6px;font-size:13px" id="status-filter">
+                <option value="all">全部状态</option><option value="pending">待处置</option><option value="handled">已处置</option>
+              </select>
+              <button onclick="refreshList()" style="padding:6px 12px;border:1px solid #E5E7EB;border-radius:6px;background:#fff;cursor:pointer;font-size:13px">🔄 刷新</button>
+            </div>
+          </div>
+          <div class="clv-card-body no-pad">
+            <div style="overflow-x:auto">
+              <table class="clv-table">
+                <thead><tr><th>序号</th><th>时间</th><th>患者</th><th>床位</th><th>项目</th><th>值/方向</th><th>危机等级</th><th>通知人</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody id="lab-tbody"></tbody>
+              </table>
+            </div>
+            <div class="clv-pagination"><span id="page-info">显示 1-10 / 共 47 条</span><div class="clv-page-btns"><button class="clv-page-btn">‹</button><button class="clv-page-btn active">1</button><button class="clv-page-btn">2</button><button class="clv-page-btn">3</button><button class="clv-page-btn">4</button><button class="clv-page-btn">5</button><button class="clv-page-btn">›</button></div></div>
+          </div>
+        </div>
+
+        <!-- Right: Detail + AI -->
+        <div>
+          <div class="clv-card" style="margin-bottom:16px">
+            <div class="clv-card-header"><div class="clv-card-title">🔍 选中详情</div><span style="font-size:12px;color:#9CA3AF" id="detail-label">请选择危急值</span></div>
+            <div class="clv-card-body" id="detail-body">
+              <div style="text-align:center;padding:30px;color:#9CA3AF"><div style="font-size:36px;margin-bottom:8px">🔬</div><div style="font-size:14px;font-weight:600;color:#6B7280">点击列表查看详情</div></div>
+            </div>
+          </div>
+          <div class="clv-card">
+            <div class="clv-card-header"><div class="clv-card-title">🤖 AI辅助分析</div></div>
+            <div class="clv-card-body" id="ai-body">
+              <div class="clv-ai-panel" id="ai-panel">
+                <div class="clv-ai-title">🤖 AI智能辅助</div>
+                <div class="clv-ai-item"><div class="clv-ai-item-label">🚨 紧急处理</div><div class="clv-ai-item-text" id="ai-urgent">请选择危急值以获取AI建议</div></div>
+                <div class="clv-ai-item"><div class="clv-ai-item-label">🩺 检查建议</div><div class="clv-ai-item-text" id="ai-check">--</div></div>
+                <div class="clv-ai-item"><div class="clv-ai-item-label">⚠️ 风险提示</div><div class="clv-ai-item-text" id="ai-risk">--</div></div>
+                <div class="clv-ai-item"><div class="clv-ai-item-label">💊 用药参考</div><div class="clv-ai-item-text" id="ai-drug">--</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tracking view (hidden by default) -->
+      <div id="content-tracking" style="display:none">
+        <div class="clv-card">
+          <div class="clv-card-header"><div class="clv-card-title">🔄 闭环追踪时间线</div></div>
+          <div class="clv-card-body">
+            <div class="clv-timeline" id="timeline">
+              <div class="clv-timeline-item"><div class="clv-timeline-dot done"></div><div class="clv-timeline-title">LIS系统发出危急值</div><div class="clv-timeline-time">2024-08-12 08:15:23</div><div class="clv-timeline-desc">钾离子 6.8 mmol/L（参考范围 3.5-5.5）</div></div>
+              <div class="clv-timeline-item"><div class="clv-timeline-dot done"></div><div class="clv-timeline-title">平台接收并解析</div><div class="clv-timeline-time">2024-08-12 08:15:25</div><div class="clv-timeline-desc">自动触发危急值规则 RULE-HK-001</div></div>
+              <div class="clv-timeline-item"><div class="clv-timeline-dot done"></div><div class="clv-timeline-title">通知推送</div><div class="clv-timeline-time">2024-08-12 08:15:26</div><div class="clv-timeline-desc">已通知 张医生（主治医师）、王护士（责任护士）</div></div>
+              <div class="clv-timeline-item"><div class="clv-timeline-dot done"></div><div class="clv-timeline-title">签收确认</div><div class="clv-timeline-time">2024-08-12 08:17:45</div><div class="clv-timeline-desc">张医生已签收，响应时间 2.3分钟</div></div>
+              <div class="clv-timeline-item"><div class="clv-timeline-dot active"></div><div class="clv-timeline-title">临床处置</div><div class="clv-timeline-time">2024-08-12 08:20:00</div><div class="clv-timeline-desc">已开具处理医嘱：葡萄糖酸钙 10ml IV + 胰岛素 10U + 5%GS 250ml</div></div>
+              <div class="clv-timeline-item"><div class="clv-timeline-dot pending"></div><div class="clv-timeline-title">复查确认</div><div class="clv-timeline-time">待复查</div><div class="clv-timeline-desc">预计 18分钟后复查电解质</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recheck view (hidden by default) -->
+      <div id="content-recheck" style="display:none">
+        <div class="clv-card">
+          <div class="clv-card-header"><div class="clv-card-title">🔬 复查追踪列表</div></div>
+          <div class="clv-card-body no-pad">
+            <div style="overflow-x:auto">
+              <table class="clv-table">
+                <thead><tr><th>患者</th><th>项目</th><th>首次值</th><th>复查值</th><th>间隔</th><th>结果</th><th>状态</th></tr></thead>
+                <tbody>
+                  <tr><td class="patient-name">王建国</td><td>K⁺</td><td><span class="clv-dir-up">6.8 mmol/L ↑</span></td><td style="color:#16A34A;font-weight:600">5.2 mmol/L</td><td>18min</td><td><span class="clv-badge normal">已恢复</span></td><td><span class="clv-badge info">已闭环</span></td></tr>
+                  <tr><td class="patient-name">李秀英</td><td>肌钙蛋白</td><td><span class="clv-dir-up">8.5 ng/mL ↑</span></td><td><span class="clv-dir-up">12.3 ng/mL ↑</span></td><td>30min</td><td><span class="clv-badge critical">持续升高</span></td><td><span class="clv-badge high">处置中</span></td></tr>
+                  <tr><td class="patient-name">张志远</td><td>pH</td><td><span class="clv-dir-down">7.18 ↓</span></td><td style="color:#16A34A;font-weight:600">7.32</td><td>45min</td><td><span class="clv-badge normal">已恢复</span></td><td><span class="clv-badge info">已闭环</span></td></tr>
+                  <tr><td class="patient-name">陈美华</td><td>WBC</td><td><span class="clv-dir-up">28.5 ×10⁹/L ↑</span></td><td>--</td><td>待复查</td><td><span class="clv-badge medium">等待中</span></td><td><span class="clv-badge medium">待复查</span></td></tr>
+                  <tr><td class="patient-name">赵国强</td><td>BUN</td><td><span class="clv-dir-up">42 mmol/L ↑</span></td><td><span class="clv-dir-up">38 mmol/L ↑</span></td><td>60min</td><td><span class="clv-badge high">轻度改善</span></td><td><span class="clv-badge info">已闭环</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rules view (hidden by default) -->
+      <div id="content-rules" style="display:none">
+        <div class="clv-card">
+          <div class="clv-card-header"><div class="clv-card-title">⚙️ 危急值规则配置</div><button class="clv-action-btn primary" onclick="showToast('规则编辑器已打开')">+ 新增规则</button></div>
+          <div class="clv-card-body">
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🔴 钾离子危急值</div><div class="clv-rule-desc">K⁺ < 3.0 或 > 6.0 mmol/L → 紧急通知</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🔴 血糖危急值</div><div class="clv-rule-desc">GLU < 2.8 或 > 33.3 mmol/L → 紧急通知</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🟠 白细胞计数</div><div class="clv-rule-desc">WBC > 30 ×10⁹/L 或 < 2.0 ×10⁹/L → 高危通知</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🔴 肌钙蛋白</div><div class="clv-rule-desc">cTnI > 1.0 ng/mL → 紧急通知心内科</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🟠 血气pH</div><div class="clv-rule-desc">pH < 7.20 或 > 7.60 → 高危通知</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🟡 血小板计数</div><div class="clv-rule-desc">PLT < 30 ×10⁹/L → 中危通知</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🔴 血红蛋白</div><div class="clv-rule-desc">HGB < 50 g/L → 紧急通知血库</div></div><div class="clv-toggle" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🟡 肌酐</div><div class="clv-rule-desc">Cr > 530 μmol/L → 高危通知肾内科</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🟠 INR</div><div class="clv-rule-desc">INR > 5.0 → 高危通知抗凝门诊</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="clv-rule-item"><div><div class="clv-rule-name">🔴 D-二聚体</div><div class="clv-rule-desc">D-Dimer > 20 mg/L → 紧急通知排除肺栓塞</div></div><div class="clv-toggle on" onclick="this.classList.toggle('on')"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom action bar -->
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+        <button class="clv-action-btn" onclick="showToast('规则配置已打开')">⚙️ 配置规则</button>
+        <button class="clv-action-btn primary" onclick="showToast('报告导出中...')">📄 导出报告</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="clv-toast" id="toast" style="display:none"></div>
+
+<script>
+const LAB_DATA = [
+  {id:1,time:'08:15',name:'王建国',bed:'A-101',item:'K⁺ (钾离子)',value:'6.8 mmol/L',dir:'↑',dirClass:'clv-dir-up',level:'critical',notifier:'张医生',status:'handled',aiUrgent:'立即停用含钾液体，给予10%葡萄糖酸钙10ml静脉推注，心电监护',aiCheck:'紧急复查电解质、心电图、血气分析',aiRisk:'高钾血症可致心律失常甚至心脏骤停',aiDrug:'葡萄糖酸钙10ml IV + 胰岛素10U+5%GS 250ml IV'},
+  {id:2,time:'08:22',name:'李秀英',bed:'A-103',item:'cTnI (肌钙蛋白)',value:'8.5 ng/mL',dir:'↑',dirClass:'clv-dir-up',level:'critical',notifier:'张医生',status:'handled',aiUrgent:'立即行12导联心电图，启动胸痛中心绿色通道',aiCheck:'心电图、心脏超声、BNP、D-二聚体',aiRisk:'急性心肌梗死可能，需紧急冠脉造影',aiDrug:'阿司匹林300mg嚼服 + 氯吡格雷600mg + 肝素5000U IV'},
+  {id:3,time:'09:05',name:'张志远',bed:'B-205',item:'pH (酸碱度)',value:'7.18',dir:'↓',dirClass:'clv-dir-down',level:'critical',notifier:'王主任',status:'handled',aiUrgent:'立即复查动脉血气，评估呼吸支持需求',aiCheck:'动脉血气、乳酸、电解质、胸部X线',aiRisk:'严重代谢性酸中毒，需排除乳酸酸中毒',aiDrug:'碳酸氢钠125ml IV 根据血气结果调整'},
+  {id:4,time:'09:18',name:'陈美华',bed:'B-208',item:'WBC (白细胞)',value:'28.5 ×10⁹/L',dir:'↑',dirClass:'clv-dir-up',level:'high',notifier:'张医生',status:'handled',aiUrgent:'完善血培养（双侧双瓶），经验性升级抗感染方案',aiCheck:'血培养、CRP、PCT、胸部CT',aiRisk:'严重感染/脓毒症风险，需排除感染源',aiDrug:'哌拉西林他唑巴坦4.5g q8h + 万古霉素1g q12h'},
+  {id:5,time:'09:35',name:'赵国强',bed:'A-107',item:'BUN (尿素氮)',value:'42 mmol/L',dir:'↑',dirClass:'clv-dir-up',level:'high',notifier:'李医生',status:'handled',aiUrgent:'评估液体出入量，限制钾摄入',aiCheck:'肾功能全套、泌尿系超声、尿量监测',aiRisk:'急性肾损伤可能，需评估是否需要肾脏替代治疗',aiDrug:'呋塞米40mg IV + 多巴胺5μg/kg/min 肾脏保护'},
+  {id:6,time:'10:12',name:'刘芳芳',bed:'C-301',item:'GLU (血糖)',value:'2.1 mmol/L',dir:'↓',dirClass:'clv-dir-down',level:'critical',notifier:'张医生',status:'handled',aiUrgent:'立即给予50%葡萄糖40ml静脉推注',aiCheck:'复查血糖（15min）、糖化血红蛋白、胰岛素水平',aiRisk:'严重低血糖可致意识障碍、抽搐甚至脑损伤',aiDrug:'50%GS 40ml IV → 10%GS持续静滴维持'},
+  {id:7,time:'10:45',name:'孙明德',bed:'C-304',item:'PLT (血小板)',value:'22 ×10⁹/L',dir:'↓',dirClass:'clv-dir-down',level:'high',notifier:'王主任',status:'pending',aiUrgent:'限制有创操作，准备血小板输注',aiCheck:'外周血涂片、DIC全套、骨髓穿刺评估',aiRisk:'严重出血风险，颅内出血可能性增加',aiDrug:'血小板悬液1个治疗量 IV + 氨甲环酸1g IV'},
+  {id:8,time:'11:02',name:'周丽萍',bed:'B-212',item:'INR (凝血酶原时间)',value:'6.8',dir:'↑',dirClass:'clv-dir-up',level:'critical',notifier:'张医生',status:'pending',aiUrgent:'停用华法林，给予维生素K 10mg静脉注射',aiCheck:'凝血全套、肝功能、消化道出血排查',aiRisk:'严重出血风险极高，需排除活动性出血',aiDrug:'维生素K 10mg IV + 新鲜冰冻血浆200ml IV'},
+  {id:9,time:'11:30',name:'王建国',bed:'A-101',item:'HGB (血红蛋白)',value:'58 g/L',dir:'↓',dirClass:'clv-dir-down',level:'critical',notifier:'李医生',status:'pending',aiUrgent:'交叉配血，准备输注浓缩红细胞',aiCheck:'网织红细胞、铁代谢、便潜血、消化内镜',aiRisk:'重度贫血可致组织缺氧、心功能恶化',aiDrug:'浓缩红细胞2U IV + 叶酸5mg tid + 琥珀酸亚铁100mg bid'},
+  {id:10,time:'11:45',name:'李秀英',bed:'A-103',item:'Cr (肌酐)',value:'580 μmol/L',dir:'↑',dirClass:'clv-dir-up',level:'high',notifier:'张医生',status:'pending',aiUrgent:'评估紧急肾脏替代治疗指征',aiCheck:'肾功能全套、泌尿系超声、24h尿量',aiRisk:'急性肾衰竭，高钾血症风险持续',aiDrug:'呋塞米200mg IV + 碳酸氢钠250ml IV + 限钾饮食'}
+];
+
+let selectedIdx = null;
+
+function renderLabTable(filter){
+  const tbody = document.getElementById('lab-tbody');
+  let data = LAB_DATA;
+  if(filter && filter!=='all') data = data.filter(d=>d.status===filter);
+  tbody.innerHTML = data.map((d,i) => `<tr class="${selectedIdx===i?'selected':''}" onclick="selectLab(${i})" style="cursor:pointer">
+    <td style="text-align:center;font-weight:600;color:#6B7280">${d.id}</td>
+    <td style="white-space:nowrap">${d.time}</td>
+    <td class="patient-name">${d.name}</td>
+    <td class="bed">${d.bed}</td>
+    <td>${d.item}</td>
+    <td><span class="${d.dirClass}">${d.value} ${d.dir}</span></td>
+    <td><span class="clv-badge ${d.level}">${d.level==='critical'?'紧急':'高危'}</span></td>
+    <td>${d.notifier}</td>
+    <td><span class="clv-badge ${d.status==='handled'?'normal':'high'}">${d.status==='handled'?'已处置':'待处置'}</span></td>
+    <td><button class="clv-action-btn" onclick="event.stopPropagation();selectLab(${i})">查看</button><button class="clv-action-btn primary" onclick="event.stopPropagation();handleLab(${i})">${d.status==='handled'?'已处理':'处置'}</button></td>
+  </tr>`).join('');
+}
+
+function selectLab(idx){
+  selectedIdx = idx;
+  const d = LAB_DATA[idx];
+  document.getElementById('detail-label').textContent = d.name + ' ' + d.bed;
+  document.getElementById('detail-body').innerHTML = `
+    <div class="clv-detail-section">
+      <div class="clv-detail-label">检验信息</div>
+      <div class="clv-detail-row"><span class="label">项目</span><span class="value">${d.item}</span></div>
+      <div class="clv-detail-row"><span class="label">结果</span><span class="value" style="color:${d.level==='critical'?'#DC2626':'#EA580C'}">${d.value} ${d.dir}</span></div>
+      <div class="clv-detail-row"><span class="label">等级</span><span class="value"><span class="clv-badge ${d.level}">${d.level==='critical'?'紧急':'高危'}</span></span></div>
+      <div class="clv-detail-row"><span class="label">通知时间</span><span class="value">今日 ${d.time}</span></div>
+    </div>
+    <div class="clv-detail-section">
+      <div class="clv-detail-label">LIS JSON 数据</div>
+      <div class="clv-json-box">{
+  "patient_id": "${d.name}",
+  "bed": "${d.bed}",
+  "test_item": "${d.item.split(' ')[0]}",
+  "value": ${d.value.match(/[\d.]+/)?.[0] || '0'},
+  "unit": "${d.value.replace(/[\d.<>\s↑↓]/g,'')}",
+  "reference": "正常范围",
+  "flag": "${d.dir==='↑'?'HIGH':'LOW'}",
+  "timestamp": "2024-08-12T${d.time}:00"
+}</div>
+    </div>
+    <div class="clv-detail-section">
+      <div class="clv-detail-label">触发规则</div>
+      <div class="clv-detail-row"><span class="label">规则ID</span><span class="value">RULE-${d.item.split(' ')[0]}-001</span></div>
+      <div class="clv-detail-row"><span class="label">规则名称</span><span class="value">${d.item}危急值检测</span></div>
+      <div class="clv-detail-row"><span class="label">触发时间</span><span class="value">今日 ${d.time}</span></div>
+    </div>
+    <div class="clv-detail-section">
+      <div class="clv-detail-label">患者状态</div>
+      <div class="clv-detail-row"><span class="label">当前体温</span><span class="value">36.8°C</span></div>
+      <div class="clv-detail-row"><span class="label">心率/血压</span><span class="value">92bpm / 118/72mmHg</span></div>
+      <div class="clv-detail-row"><span class="label">SpO2</span><span class="value">96%</span></div>
+    </div>
+  `;
+  // Update AI panel
+  document.getElementById('ai-urgent').textContent = d.aiUrgent;
+  document.getElementById('ai-check').textContent = d.aiCheck;
+  document.getElementById('ai-risk').textContent = d.aiRisk;
+  document.getElementById('ai-drug').textContent = d.aiDrug;
+  // Re-render table to highlight selected
+  renderLabTable(document.getElementById('status-filter').value);
+}
+
+function handleLab(idx){
+  LAB_DATA[idx].status = 'handled';
+  renderLabTable(document.getElementById('status-filter').value);
+  showToast('危急值已标记为已处置');
+}
+
+function switchTab(el, tab){
+  document.querySelectorAll('#main-tabs .clv-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  ['realtime','tracking','recheck','rules'].forEach(t => {
+    const panel = document.getElementById('content-'+t);
+    if(panel) panel.style.display = t===tab ? '' : 'none';
+  });
+}
+
+function refreshList(){ renderLabTable(document.getElementById('status-filter').value); showToast('数据已刷新'); }
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'clv-toast success';
+  t.style.display = 'block';
+  setTimeout(()=>{t.style.display='none'},3000);
+}
+
+document.getElementById('status-filter').addEventListener('change', function(){ renderLabTable(this.value); });
+
+document.addEventListener('DOMContentLoaded', function(){ renderLabTable('all'); });
+</script>
+</body>
+</html>

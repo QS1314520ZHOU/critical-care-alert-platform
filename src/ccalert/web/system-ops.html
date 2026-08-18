@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统保障与事件管理 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+body{background:#0A0E27;color:#E2E8F0;}
+.so-tabs{display:flex;gap:0;border-bottom:2px solid rgba(255,255,255,0.1);margin-bottom:16px;}
+.so-tab{padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600;color:#94A3B8;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;}
+.so-tab.active{color:#38BDF8;border-bottom-color:#38BDF8;background:rgba(56,189,248,0.08);}
+.so-tab:hover{color:#38BDF8;}
+.so-stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+.so-stat{background:rgba(30,41,59,0.8);border:1px solid rgba(255,255,255,0.08);border-radius:var(--cc-radius-lg);padding:14px 18px;text-align:center;}
+.so-stat .icon{font-size:22px;margin-bottom:4px;}
+.so-stat .val{font-size:24px;font-weight:800;font-family:var(--cc-font-mono);}
+.so-stat .label{font-size:11px;color:#94A3B8;margin-top:2px;}
+.so-two-col{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-bottom:16px;}
+@media(max-width:1200px){.so-two-col{grid-template-columns:1fr;}}
+.so-card{background:rgba(30,41,59,0.8);border:1px solid rgba(255,255,255,0.08);border-radius:var(--cc-radius-lg);padding:16px;}
+.so-card h3{font-size:13px;font-weight:700;margin-bottom:10px;color:#E2E8F0;display:flex;align-items:center;gap:6px;}
+.so-table{width:100%;border-collapse:collapse;font-size:11px;}
+.so-table th{padding:6px 8px;text-align:left;color:#94A3B8;font-weight:600;font-size:10px;border-bottom:1px solid rgba(255,255,255,0.08);white-space:nowrap;}
+.so-table td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,0.05);vertical-align:middle;}
+.so-table tr:hover{background:rgba(255,255,255,0.03);}
+.so-table tr.selected{background:rgba(56,189,248,0.08);}
+.so-badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:9px;font-weight:600;}
+.so-badge.p0{background:rgba(239,68,68,0.2);color:#EF4444;border:1px solid rgba(239,68,68,0.3);}
+.so-badge.p1{background:rgba(245,158,11,0.2);color:#F59E0B;border:1px solid rgba(245,158,11,0.3);}
+.so-badge.p2{background:rgba(234,179,8,0.2);color:#EAB308;border:1px solid rgba(234,179,8,0.3);}
+.so-badge.p3{background:rgba(34,197,94,0.2);color:#22C55E;border:1px solid rgba(34,197,94,0.3);}
+.so-badge.tag{background:rgba(56,189,248,0.1);color:#38BDF8;border:1px solid rgba(56,189,248,0.2);margin:0 2px;}
+.so-badge.pending{background:rgba(245,158,11,0.2);color:#F59E0B;}
+.so-badge.active{background:rgba(56,189,248,0.2);color:#38BDF8;}
+.so-badge.resolved{background:rgba(34,197,94,0.2);color:#22C55E;}
+.so-badge.closed{background:rgba(107,114,128,0.2);color:#9CA3AF;}
+.so-timeline{display:flex;align-items:center;gap:0;padding:8px;}
+.so-tl-step{text-align:center;flex:1;position:relative;}
+.so-tl-step::after{content:'';position:absolute;top:14px;left:50%;width:100%;height:2px;background:rgba(255,255,255,0.1);}
+.so-tl-step:last-child::after{display:none;}
+.so-tl-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 4px;position:relative;z-index:1;font-size:12px;}
+.so-tl-dot.done{background:rgba(34,197,94,0.2);border:2px solid #22C55E;color:#22C55E;}
+.so-tl-dot.active{background:rgba(56,189,248,0.2);border:2px solid #38BDF8;color:#38BDF8;}
+.so-tl-dot.pending{background:rgba(255,255,255,0.05);border:2px solid rgba(255,255,255,0.15);color:#64748B;}
+.so-tl-label{font-size:10px;color:#94A3B8;}
+.so-tl-time{font-size:9px;color:#64748B;font-family:var(--cc-font-mono);}
+.so-log{background:rgba(0,0,0,0.3);border-radius:var(--cc-radius-md);padding:8px 12px;font-family:var(--cc-font-mono);font-size:10px;line-height:1.8;max-height:120px;overflow-y:auto;}
+.so-log .error{color:#EF4444;}
+.so-log .warn{color:#F59E0B;}
+.so-log .info{color:#38BDF8;}
+.so-log .time{color:#64748B;}
+.so-impact-table{font-size:11px;}
+.so-impact-table td{padding:4px 8px;}
+.so-metric-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px;}
+.so-metric{background:rgba(30,41,59,0.8);border:1px solid rgba(255,255,255,0.08);border-radius:var(--cc-radius-lg);padding:12px;text-align:center;}
+.so-metric .val{font-size:20px;font-weight:800;font-family:var(--cc-font-mono);}
+.so-metric .label{font-size:10px;color:#94A3B8;margin-top:2px;}
+.so-metric .target{font-size:9px;color:#64748B;margin-top:1px;}
+.so-metric canvas{width:100%;height:30px;margin-top:4px;}
+.so-sla-table{width:100%;border-collapse:collapse;font-size:11px;}
+.so-sla-table th{padding:6px 8px;text-align:left;color:#94A3B8;font-weight:600;font-size:10px;border-bottom:1px solid rgba(255,255,255,0.08);}
+.so-sla-table td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,0.05);}
+.so-bottom-actions{display:flex;gap:10px;justify-content:center;padding:16px 0;border-top:1px solid rgba(255,255,255,0.08);margin-top:8px;}
+.so-bottom-actions .cc-btn{background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.15);color:#E2E8F0;}
+.so-bottom-actions .cc-btn:hover{background:rgba(255,255,255,0.1);}
+</style>
+</head>
+<body>
+<div style="padding:16px 24px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+    <h1 style="font-size:18px;font-weight:800;">🛡️ 系统保障与事件管理</h1>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span style="font-size:11px;color:#64748B;font-family:var(--cc-font-mono);" id="sys-time"></span>
+      <span style="font-size:11px;color:#64748B;">自动刷新: <span style="color:#22C55E;">5s</span></span>
+    </div>
+  </div>
+
+  <div class="so-tabs">
+    <div class="so-tab active" onclick="switchTab(this)">实时事件</div>
+    <div class="so-tab" onclick="switchTab(this)">接口异常</div>
+    <div class="so-tab" onclick="switchTab(this)">设备事件</div>
+    <div class="so-tab" onclick="switchTab(this)">数据质量</div>
+  </div>
+
+  <div class="so-stat-row">
+    <div class="so-stat"><div class="icon">🖥️</div><div class="val" style="color:#22C55E;">24</div><div class="label">当前在线服务</div></div>
+    <div class="so-stat"><div class="icon">📊</div><div class="val" style="color:#38BDF8;">1,247</div><div class="label">累计事件</div></div>
+    <div class="so-stat"><div class="icon">⚠️</div><div class="val" style="color:#EF4444;">3</div><div class="label">本月严重事件</div></div>
+    <div class="so-stat"><div class="icon">✅</div><div class="val" style="color:#22C55E;">99.97<span style="font-size:12px;">%</span></div><div class="label">SLA</div></div>
+  </div>
+
+  <div class="so-two-col">
+    <div>
+      <div class="so-card" style="margin-bottom:12px;">
+        <h3>📋 事件列表（最近 24 小时）<span style="margin-left:auto;font-size:10px;color:#64748B;cursor:pointer;">筛选</span></h3>
+        <div style="overflow-x:auto;">
+          <table class="so-table" id="incident-table">
+            <thead><tr><th>事件ID</th><th>时间戳</th><th>事件等级</th><th>类型</th><th>影响范围</th><th>影响事件数</th><th>状态</th><th>责任组</th></tr></thead>
+            <tbody id="incident-tbody"></tbody>
+          </table>
+        </div>
+        <div style="padding:8px;font-size:10px;color:#64748B;display:flex;justify-content:space-between;"><span>共 78 条</span><div style="display:flex;gap:4px;"><button style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:#94A3B8;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:10px;">‹</button><span>1</span><button style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);color:#94A3B8;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:10px;">›</button></div></div>
+      </div>
+
+      <div class="so-metric-row">
+        <div class="so-metric"><div class="val" style="color:#22C55E;">99.97%</div><div class="label">接入成功率</div><div class="target">目标 ≥ 99.90%</div><canvas class="mini-spark" data-values="99.98,99.97,99.99,99.97,99.98,99.97" data-color="#22C55E"></canvas></div>
+        <div class="so-metric"><div class="val" style="color:#22C55E;">99.99%</div><div class="label">风险事件计算成功率</div><div class="target">目标 ≥ 99.90%</div><canvas class="mini-spark" data-values="99.99,99.99,100,99.99,99.99,99.99" data-color="#22C55E"></canvas></div>
+        <div class="so-metric"><div class="val" style="color:#22C55E;">99.95%</div><div class="label">通知送达率</div><div class="target">目标 ≥ 99.90%</div><canvas class="mini-spark" data-values="99.96,99.95,99.97,99.95,99.94,99.95" data-color="#22C55E"></canvas></div>
+        <div class="so-metric"><div class="val" style="color:#38BDF8;">3<span style="font-size:10px;">s</span></div><div class="label">平均识别时间</div><div class="target">目标 ≤ 30s</div><canvas class="mini-spark" data-values="3,2,4,3,3,3" data-color="#38BDF8"></canvas></div>
+        <div class="so-metric"><div class="val" style="color:#38BDF8;">8<span style="font-size:10px;">min</span></div><div class="label">平均恢复时间 (MTTR)</div><div class="target">目标 ≤ 30min</div><canvas class="mini-spark" data-values="8,10,6,12,8,7" data-color="#38BDF8"></canvas></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="so-card" style="margin-bottom:12px;">
+        <h3>🔍 事件详情 <span class="so-badge p0">P0 紧急</span> INC-20250527-142312 <span style="margin-left:auto;font-size:10px;color:#F59E0B;">● 待响应</span></h3>
+        <div style="font-size:12px;font-weight:700;margin-bottom:8px;">事件时间线</div>
+        <div class="so-timeline">
+          <div class="so-tl-step"><div class="so-tl-dot done">📋</div><div class="so-tl-label">创建</div><div class="so-tl-time">14:23:12</div></div>
+          <div class="so-tl-step"><div class="so-tl-dot done">🔍</div><div class="so-tl-label">识别</div><div class="so-tl-time">14:23:18</div></div>
+          <div class="so-tl-step"><div class="so-tl-dot active">📤</div><div class="so-tl-label">分派</div><div class="so-tl-time">—</div></div>
+          <div class="so-tl-step"><div class="so-tl-dot pending">🔧</div><div class="so-tl-label">处理</div><div class="so-tl-time">—</div></div>
+          <div class="so-tl-step"><div class="so-tl-dot pending">✅</div><div class="so-tl-label">恢复</div><div class="so-tl-time">—</div></div>
+          <div class="so-tl-step"><div class="so-tl-dot pending">🔒</div><div class="so-tl-label">关闭</div><div class="so-tl-time">—</div></div>
+        </div>
+
+        <div style="font-size:12px;font-weight:700;margin:10px 0 6px;">关键日志摘录 <span style="font-size:10px;color:#38BDF8;cursor:pointer;float:right;font-weight:400;">查看更多日志</span></div>
+        <div class="so-log">
+          <div><span class="time">2025-05-27 14:23:12.345</span> <span class="error">ERROR</span> [RiskEngine] Risk calculation failed</div>
+          <div><span class="time">2025-05-27 14:23:12.347</span> <span class="warn">WARN</span>  [DataService] Missing data from ADT interface</div>
+          <div><span class="time">2025-05-27 14:23:12.348</span> <span class="error">ERROR</span> [HttpClient] Timeout connecting to http://his-adt:8080/adtr/v1/patients</div>
+          <div><span class="time">2025-05-27 14:23:12.349</span> <span class="error">ERROR</span> [CircuitBreaker] Circuit open: his-adt (failure rate: 100%)</div>
+          <div><span class="time">2025-05-27 14:23:12.350</span> <span class="info">INFO</span>  [Alert] Risk event calculation unavailable</div>
+        </div>
+
+        <div style="font-size:12px;font-weight:700;margin:10px 0 6px;">影响患者列表（共 5 位）</div>
+        <table class="so-impact-table" style="width:100%;">
+          <thead><tr><th style="color:#94A3B8;font-size:10px;">患者ID</th><th style="color:#94A3B8;font-size:10px;">姓名</th><th style="color:#94A3B8;font-size:10px;">科室</th><th style="color:#94A3B8;font-size:10px;">床位</th><th style="color:#94A3B8;font-size:10px;">首次影响时间</th><th style="color:#94A3B8;font-size:10px;">当前状态</th></tr></thead>
+          <tbody>
+            <tr><td>P0001234567</td><td>张三</td><td>ICU</td><td>ICU-08</td><td>14:23:12</td><td><span class="so-badge pending">数据缺失</span></td></tr>
+            <tr><td>P0001234589</td><td>李四</td><td>ICU</td><td>ICU-09</td><td>14:23:12</td><td><span class="so-badge pending">数据缺失</span></td></tr>
+            <tr><td>P0001234590</td><td>王五</td><td>ICU</td><td>ICU-10</td><td>14:23:12</td><td><span class="so-badge pending">数据缺失</span></td></tr>
+            <tr><td>P0001234591</td><td>赵六</td><td>ICU</td><td>ICU-11</td><td>14:23:12</td><td><span class="so-badge pending">数据缺失</span></td></tr>
+            <tr><td>P0001234592</td><td>钱七</td><td>ICU</td><td>ICU-12</td><td>14:23:12</td><td><span class="so-badge pending">数据缺失</span></td></tr>
+          </tbody>
+        </table>
+
+        <div style="margin-top:12px;">
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px;">损失事件数（风险事件未触发次数）</div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div style="font-size:28px;font-weight:800;color:#EF4444;">126 <span style="font-size:12px;color:#EF4444;">次</span></div>
+            <div style="font-size:11px;color:#EF4444;">相较昨日 <span style="font-weight:700;">+32%</span> ↑</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <div style="font-size:12px;font-weight:700;margin-bottom:6px;">根因分类 *</div>
+          <select style="width:100%;padding:6px 8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);border-radius:4px;color:#E2E8F0;font-size:12px;"><option>请选择根因分类</option><option>接口超时</option><option>数据库异常</option><option>配置错误</option><option>资源不足</option></select>
+          <div style="font-size:12px;font-weight:700;margin:8px 0 4px;">解决方案 *</div>
+          <textarea style="width:100%;min-height:60px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:8px;color:#E2E8F0;font-size:12px;resize:vertical;" placeholder="请描述已采取的解决方案、临时措施或永久修复方案..."></textarea>
+          <div style="text-align:right;font-size:10px;color:#64748B;">0 / 1000</div>
+        </div>
+      </div>
+
+      <div class="so-card">
+        <h3>⚠️ SLA 违约预警（本月）<span class="so-badge p0" style="margin-left:auto;">3项违约</span></h3>
+        <table class="so-sla-table">
+          <thead><tr><th>SLA 指标</th><th>违约次数</th><th>首次违约时间</th><th>影响范围</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>风险事件计算成功率 ≥ 99.90%</td><td>2</td><td>2025-05-27 14:23:12</td><td>全院</td><td><span class="so-badge pending">进行中</span></td></tr>
+            <tr><td>通知送达率 ≥ 99.90%</td><td>1</td><td>2025-05-26 22:17:45</td><td>部分科室</td><td><span class="so-badge resolved">已恢复</span></td></tr>
+            <tr><td>接口可用性 ≥ 99.90%</td><td>1</td><td>2025-05-25 09:05:33</td><td>HIS 接口</td><td><span class="so-badge resolved">已恢复</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="so-bottom-actions">
+    <button class="cc-btn" style="min-width:140px;" onclick="showToast('事件响应已启动','success')">🚨 启动事件响应</button>
+    <button class="cc-btn" style="min-width:140px;" onclick="showToast('已派发工程师','success')">👤 派发工程师</button>
+    <button class="cc-btn" style="min-width:140px;" onclick="showToast('事件已关闭','info')">🔒 关闭事件</button>
+    <button class="cc-btn" style="min-width:140px;" onclick="showToast('SLA报告已导出','success')">📥 导出 SLA 报告</button>
+  </div>
+</div>
+
+<script>
+function showToast(msg, type) {
+  var existing = document.querySelector('.cc-toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'cc-toast';
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.3);transition:opacity .3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; }
+  else { t.style.background = '#1E293B'; t.style.color = '#38BDF8'; t.style.border = '1px solid #334155'; }
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+function switchTab(el) { document.querySelectorAll('.so-tab').forEach(function(t){t.classList.remove('active');}); el.classList.add('active'); }
+
+function updateTime() {
+  var now = new Date();
+  var s = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0') + ' ' + String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0') + ':' + String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('sys-time').textContent = s;
+}
+updateTime();
+setInterval(updateTime, 1000);
+
+var incidents = [
+  { id: 'INC-20250527-142312', time: '2025-05-27 14:23:12', level: 'p0', levelText: 'P0 紧急', tags: ['接口异常', '数据缺失'], scope: '数据处理服务/风险事件计算', count: 126, status: 'pending', statusText: '待响应', owner: '平台SRE组' },
+  { id: 'INC-20250527-135845', time: '2025-05-27 13:58:45', level: 'p1', levelText: 'P1 高', tags: ['设备故障', '接口异常'], scope: 'ICU-08 呼吸机', count: 45, status: 'active', statusText: '处理中', owner: '设备运维组' },
+  { id: 'INC-20250527-131005', time: '2025-05-27 13:10:05', level: 'p1', levelText: 'P1 高', tags: ['数据缺失', '时间异常'], scope: 'HIS 接口/检验结果', count: 32, status: 'active', statusText: '处理中', owner: '接口服务组' },
+  { id: 'INC-20250527-120501', time: '2025-05-27 12:05:01', level: 'p2', levelText: 'P2 中', tags: ['单位异常', 'Adapter错误'], scope: '血气分析仪 (BG-02)', count: 18, status: 'resolved', statusText: '已恢复', owner: '设备运维组' },
+  { id: 'INC-20250527-105233', time: '2025-05-27 10:52:33', level: 'p2', levelText: 'P2 中', tags: ['数据缺失', '接口异常'], scope: '护理系统接口', count: 27, status: 'resolved', statusText: '已恢复', owner: '接口服务组' },
+  { id: 'INC-20250527-094501', time: '2025-05-27 09:45:01', level: 'p3', levelText: 'P3 低', tags: ['时间异常'], scope: 'NTP 时间同步', count: 0, status: 'closed', statusText: '已关闭', owner: '平台SRE组' },
+  { id: 'INC-20250527-081215', time: '2025-05-27 08:12:15', level: 'p2', levelText: 'P2 中', tags: ['设备故障', '数据缺失'], scope: 'ICU-05 输液泵', count: 6, status: 'closed', statusText: '已关闭', owner: '设备运维组' },
+  { id: 'INC-20250527-073010', time: '2025-05-27 07:30:10', level: 'p3', levelText: 'P3 低', tags: ['Adapter错误'], scope: '第三方预警接口', count: 0, status: 'closed', statusText: '已关闭', owner: '接口服务组' }
+];
+
+document.getElementById('incident-tbody').innerHTML = incidents.map(function(inc, i) {
+  var tagsHtml = inc.tags.map(function(t) { return '<span class="so-badge tag">' + t + '</span>'; }).join('');
+  return '<tr class="' + (i === 0 ? 'selected' : '') + '"><td style="font-family:var(--cc-font-mono);font-size:10px;">' + inc.id + '</td><td style="white-space:nowrap;">' + inc.time + '</td><td><span class="so-badge ' + inc.level + '">' + inc.levelText + '</span></td><td>' + tagsHtml + '</td><td style="font-size:10px;">' + inc.scope + '</td><td style="text-align:center;font-weight:700;">' + inc.count + '</td><td><span class="so-badge ' + inc.status + '">' + inc.statusText + '</span></td><td style="font-size:10px;">' + inc.owner + '</td></tr>';
+}).join('');
+
+/* Mini sparklines */
+document.querySelectorAll('.mini-spark').forEach(function(c) {
+  var values = c.dataset.values.split(',').map(Number);
+  var color = c.dataset.color;
+  var ctx = c.getContext('2d');
+  c.width = c.parentElement.clientWidth - 24;
+  c.height = 30;
+  var w = c.width, h = c.height;
+  var max = Math.max.apply(null, values), min = Math.min.apply(null, values);
+  var range = max - min || 1;
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  values.forEach(function(v, i) {
+    var x = w * (i / (values.length - 1));
+    var y = h - ((v - min) / range) * h * 0.6 - h * 0.2;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+});
+</script>
+</body>
+</html>

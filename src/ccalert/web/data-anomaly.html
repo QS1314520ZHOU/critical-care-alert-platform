@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP — 数据异常保障工作台</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout { display: flex; min-height: 100vh; }
+.cc-sidebar { width: 220px; background: #1E293B; color: #CBD5E1; flex-shrink: 0; display: flex; flex-direction: column; }
+.cc-sidebar-logo { padding: 20px 16px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+.logo-icon { font-size: 24px; }
+.logo-text { font-size: 16px; font-weight: 700; color: #F1F5F9; }
+.logo-sub { font-size: 10px; color: #94A3B8; }
+.cc-sidebar-nav { flex: 1; padding: 12px 0; overflow-y: auto; }
+.cc-nav-group-label { padding: 8px 20px 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; color: #64748B; letter-spacing: 0.5px; }
+.cc-nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 20px; color: #94A3B8; text-decoration: none; font-size: 13px; transition: all 0.15s; border-left: 3px solid transparent; }
+.cc-nav-item:hover { background: rgba(255,255,255,0.05); color: #E2E8F0; }
+.cc-nav-item.active { background: rgba(21,101,192,0.15); color: #60A5FA; border-left-color: #3B82F6; font-weight: 600; }
+.nav-icon { font-size: 16px; width: 20px; text-align: center; }
+.cc-main { flex: 1; display: flex; flex-direction: column; background: #F1F5F9; }
+.cc-header { background: white; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.06); z-index: 10; }
+.cc-header-title { font-size: 18px; font-weight: 700; color: #1E293B; }
+.cc-header-right { display: flex; align-items: center; gap: 16px; }
+.cc-header-search { position: relative; }
+.cc-header-search input { padding: 7px 12px 7px 32px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; width: 220px; background: #F8FAFC; }
+.cc-header-search .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 14px; }
+.cc-header-bell { position: relative; font-size: 20px; cursor: pointer; }
+.bell-count { position: absolute; top: -4px; right: -6px; background: #DC2626; color: white; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 10px; }
+.cc-header-user { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.user-info .user-name { font-size: 13px; font-weight: 600; color: #1E293B; }
+.user-info .user-role { font-size: 11px; color: #6B7280; }
+.user-avatar { width: 34px; height: 34px; border-radius: 50%; background: #1565C0; color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; }
+.cc-content { padding: 20px 24px; flex: 1; overflow-y: auto; }
+
+/* Stats */
+.da-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+@media (max-width: 1100px) { .da-stats { grid-template-columns: repeat(3, 1fr); } }
+.da-stat { background: white; border-radius: 10px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); display: flex; align-items: center; gap: 12px; cursor: pointer; transition: all 0.2s; }
+.da-stat:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.da-stat-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.da-stat-icon.red { background: #FEF2F2; color: #DC2626; }
+.da-stat-icon.orange { background: #FFF7ED; color: #EA580C; }
+.da-stat-icon.blue { background: #EFF6FF; color: #2563EB; }
+.da-stat-icon.green { background: #F0FDF4; color: #16A34A; }
+.da-stat-icon.purple { background: #F5F3FF; color: #7C3AED; }
+.da-stat-info { flex: 1; }
+.da-stat-label { font-size: 12px; color: #6B7280; }
+.da-stat-value { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.da-stat-value.danger { color: #DC2626; }
+.da-stat-value.warning { color: #EA580C; }
+.da-stat-value.info { color: #2563EB; }
+.da-stat-value.success { color: #16A34A; }
+.da-stat-value.purple { color: #7C3AED; }
+
+/* Main grid */
+.da-main { display: grid; grid-template-columns: 1fr 380px; gap: 20px; margin-bottom: 20px; }
+@media (max-width: 1200px) { .da-main { grid-template-columns: 1fr; } }
+
+/* Cards */
+.da-card { background: white; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden; }
+.da-card-header { padding: 14px 18px; border-bottom: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: space-between; }
+.da-card-header h3 { font-size: 15px; font-weight: 600; color: #1E293B; }
+.da-card-body { padding: 16px 18px; }
+.da-filters { display: flex; gap: 8px; align-items: center; }
+.da-filters select, .da-filters input { padding: 5px 10px; border: 1px solid #E2E8F0; border-radius: 6px; font-size: 12px; background: white; }
+.da-refresh-btn { padding: 5px 10px; border: 1px solid #E2E8F0; border-radius: 6px; background: white; cursor: pointer; font-size: 12px; }
+.da-refresh-btn:hover { background: #EFF6FF; border-color: #1565C0; }
+
+/* Table */
+.da-table { width: 100%; border-collapse: collapse; }
+.da-table th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 600; color: #6B7280; background: #F9FAFB; border-bottom: 1px solid #E5E7EB; text-transform: uppercase; letter-spacing: 0.3px; }
+.da-table td { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid #F3F4F6; }
+.da-table tr { cursor: pointer; transition: background 0.15s; }
+.da-table tr:hover td { background: #F0F4F8; }
+.da-table tr.selected td { background: #EFF6FF; }
+
+/* Badges */
+.da-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.da-badge.critical { background: #FEF2F2; color: #DC2626; }
+.da-badge.high { background: #FFF7ED; color: #EA580C; }
+.da-badge.medium { background: #FFFBEB; color: #D97706; }
+.da-badge.low { background: #F0FDF4; color: #16A34A; }
+.da-badge.info { background: #EFF6FF; color: #2563EB; }
+.da-badge.stable { background: #F0FDF4; color: #16A34A; }
+.da-badge.pending { background: #FFF7ED; color: #EA580C; }
+.da-badge.resolved { background: #F0FDF4; color: #16A34A; }
+.da-badge.closed { background: #F3F4F6; color: #6B7280; }
+.da-badge.active { background: #EFF6FF; color: #2563EB; }
+
+/* Action buttons */
+.da-action-btn { padding: 4px 10px; border: 1px solid #E2E8F0; border-radius: 4px; background: white; cursor: pointer; font-size: 11px; margin-right: 4px; transition: all 0.15s; }
+.da-action-btn:hover { background: #EFF6FF; border-color: #1565C0; color: #1565C0; }
+.da-action-btn.primary { background: #1565C0; color: white; border-color: #1565C0; }
+.da-action-btn.primary:hover { background: #0D47A1; }
+.da-action-btn.danger { background: #DC2626; color: white; border-color: #DC2626; }
+.da-action-btn.danger:hover { background: #B91C1C; }
+.da-action-btn.success { background: #16A34A; color: white; border-color: #16A34A; }
+.da-action-btn.success:hover { background: #15803D; }
+
+/* Detail panel */
+.da-detail-section { margin-bottom: 16px; }
+.da-detail-title { font-size: 13px; font-weight: 600; color: #1E293B; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.da-detail-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 12px; border-bottom: 1px solid #F3F4F6; }
+.da-detail-row:last-child { border-bottom: none; }
+.da-detail-label { color: #6B7280; }
+.da-detail-value { color: #1E293B; font-weight: 500; }
+.da-log-item { padding: 8px 10px; background: #F8FAFC; border-radius: 6px; margin-bottom: 6px; font-size: 11px; color: #475569; border-left: 3px solid #CBD5E1; }
+.da-log-item .da-log-time { font-size: 10px; color: #9CA3AF; }
+.da-photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.da-photo-item { text-align: center; cursor: pointer; transition: transform 0.15s; }
+.da-photo-item:hover { transform: scale(1.05); }
+.da-photo-thumb { width: 100%; aspect-ratio: 1; background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.da-photo-label { font-size: 10px; color: #6B7280; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.da-impact-box { margin-top: 6px; padding: 8px 10px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px; font-size: 11px; color: #B91C1C; line-height: 1.5; }
+.da-prelim-box { margin-top: 6px; padding: 6px 10px; background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 6px; font-size: 11px; color: #1E40AF; }
+.da-patient-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.da-empty { text-align: center; padding: 40px; color: #9CA3AF; font-size: 13px; }
+
+/* Bottom actions */
+.da-bottom-bar { background: white; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.da-bottom-bar .da-selected-info { font-size: 13px; color: #6B7280; }
+.da-bottom-bar .da-bottom-actions { display: flex; gap: 8px; }
+.da-btn { padding: 8px 20px; border: 1px solid #E2E8F0; border-radius: 8px; background: white; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.15s; }
+.da-btn:hover { box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+.da-btn-primary { background: #1565C0; color: white; border-color: #1565C0; }
+.da-btn-primary:hover { background: #0D47A1; }
+.da-btn-danger { background: #DC2626; color: white; border-color: #DC2626; }
+.da-btn-danger:hover { background: #B91C1C; }
+.da-btn-success { background: #16A34A; color: white; border-color: #16A34A; }
+.da-btn-success:hover { background: #15803D; }
+
+/* Toast */
+.da-toast { position: fixed; top: 16px; right: 16px; padding: 12px 20px; border-radius: 8px; font-weight: 600; z-index: 500; animation: daFadeIn 0.3s; font-size: 13px; }
+.da-toast.success { background: #16A34A; color: white; }
+.da-toast.error { background: #DC2626; color: white; }
+@keyframes daFadeIn { from { opacity: 0; transform: translateY(-10px); } }
+
+/* Sidebar footer */
+.cc-sidebar-footer { padding: 12px 16px; border-top: 1px solid #334155; font-size: 11px; color: #64748B; text-align: center; cursor: pointer; }
+.cc-sidebar-footer:hover { color: #94A3B8; }
+
+/* Warning banner */
+.cc-warning-banner { background: #FFF7ED; color: #C2410C; text-align: center; padding: 6px; font-size: 11px; font-weight: 600; border-bottom: 1px solid #FED7AA; }
+</style>
+</head>
+<body>
+
+<div class="cc-warning-banner">
+  ⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据
+</div>
+
+<div class="cc-layout">
+  <!-- Sidebar -->
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo">
+      <div class="logo-icon">🏥</div>
+      <div>
+        <div class="logo-text">CCERRP</div>
+        <div class="logo-sub">全院危重症早期预警平台</div>
+      </div>
+    </div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">数据保障</div>
+      <a href="/data-anomaly" class="cc-nav-item active">
+        <span class="nav-icon">🔧</span><span class="nav-label">异常工作台</span>
+      </a>
+      <a href="/data-anomaly" class="cc-nav-item">
+        <span class="nav-icon">👁️</span><span class="nav-label">异常监控</span>
+      </a>
+      <a href="/data-anomaly" class="cc-nav-item">
+        <span class="nav-icon">📊</span><span class="nav-label">异常统计</span>
+      </a>
+      <div class="cc-nav-group-label">设备与数据</div>
+      <a href="/device-mgmt" class="cc-nav-item">
+        <span class="nav-icon">📟</span><span class="nav-label">设备监控</span>
+      </a>
+      <a href="/data-source-monitor" class="cc-nav-item">
+        <span class="nav-icon">🔄</span><span class="nav-label">数据质量</span>
+      </a>
+      <a href="/data-anomaly" class="cc-nav-item">
+        <span class="nav-icon">📚</span><span class="nav-label">知识库</span>
+      </a>
+      <div class="cc-nav-group-label">系统</div>
+      <a href="/user-role-mgmt" class="cc-nav-item">
+        <span class="nav-icon">⚙️</span><span class="nav-label">系统设置</span>
+      </a>
+    </nav>
+    <div class="cc-sidebar-footer">≡ 收起菜单</div>
+  </aside>
+
+  <!-- Main -->
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-title">📊 数据异常保障工作台</div>
+      <div class="cc-header-right">
+        <div class="cc-header-search">
+          <span class="search-icon">🔍</span>
+          <input type="text" placeholder="搜索异常编号、患者、设备...">
+        </div>
+        <div class="cc-header-bell">🔔<span class="bell-count">5</span></div>
+        <div class="cc-header-user">
+          <div class="user-info">
+            <div class="user-name">李工程师</div>
+            <div class="user-role">数据保障组</div>
+          </div>
+          <div class="user-avatar">李</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="cc-content">
+      <!-- Stats Row -->
+      <div class="da-stats">
+        <div class="da-stat">
+          <div class="da-stat-icon red">🔴</div>
+          <div class="da-stat-info">
+            <div class="da-stat-label">待处理异常</div>
+            <div class="da-stat-value danger">18</div>
+          </div>
+        </div>
+        <div class="da-stat">
+          <div class="da-stat-icon orange">📟</div>
+          <div class="da-stat-info">
+            <div class="da-stat-label">设备故障</div>
+            <div class="da-stat-value warning">6</div>
+          </div>
+        </div>
+        <div class="da-stat">
+          <div class="da-stat-icon blue">🔗</div>
+          <div class="da-stat-info">
+            <div class="da-stat-label">接口异常</div>
+            <div class="da-stat-value info">3</div>
+          </div>
+        </div>
+        <div class="da-stat">
+          <div class="da-stat-icon green">📭</div>
+          <div class="da-stat-info">
+            <div class="da-stat-label">数据缺失</div>
+            <div class="da-stat-value success">5</div>
+          </div>
+        </div>
+        <div class="da-stat">
+          <div class="da-stat-icon purple">🔗</div>
+          <div class="da-stat-info">
+            <div class="da-stat-label">错绑异常</div>
+            <div class="da-stat-value purple">4</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Content: Table + Detail -->
+      <div class="da-main">
+        <!-- Left: Anomaly List -->
+        <div class="da-card">
+          <div class="da-card-header">
+            <h3>异常事件列表</h3>
+            <div class="da-filters">
+              <select id="filter-type">
+                <option value="">全部类型</option>
+                <option value="device">设备故障</option>
+                <option value="api">接口异常</option>
+                <option value="missing">数据缺失</option>
+                <option value="binding">错绑异常</option>
+              </select>
+              <select id="filter-severity">
+                <option value="">全部严重度</option>
+                <option value="critical">紧急</option>
+                <option value="high">高</option>
+                <option value="medium">中</option>
+              </select>
+              <select id="filter-status">
+                <option value="">全部状态</option>
+                <option value="pending">待处理</option>
+                <option value="in_progress">处理中</option>
+                <option value="resolved">已恢复</option>
+                <option value="closed">已关闭</option>
+              </select>
+              <button class="da-refresh-btn" onclick="refreshList()">🔄 刷新</button>
+            </div>
+          </div>
+          <div class="da-table-container" style="max-height: 420px; overflow-y: auto;">
+            <table class="da-table" id="anomaly-table">
+              <thead>
+                <tr>
+                  <th>异常编号</th>
+                  <th>类型</th>
+                  <th>病区</th>
+                  <th>床位</th>
+                  <th>时间</th>
+                  <th>严重度</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="anomaly-tbody"></tbody>
+            </table>
+          </div>
+          <div style="padding: 10px 18px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #E5E7EB; font-size: 12px; color: #6B7280;">
+            <span>共 10 条异常记录</span>
+            <div style="display: flex; gap: 4px;">
+              <button class="da-action-btn" onclick="goPage(-1)">‹</button>
+              <button class="da-action-btn primary" style="min-width: 28px;">1</button>
+              <button class="da-action-btn" onclick="goPage(2)">2</button>
+              <button class="da-action-btn" onclick="goPage(1)">›</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Detail Panel -->
+        <div class="da-card">
+          <div class="da-card-header">
+            <h3>异常详情</h3>
+            <span class="da-badge info" id="detail-badge" style="display:none;">选中</span>
+          </div>
+          <div class="da-card-body" id="detail-panel">
+            <div class="da-empty" id="detail-empty">📋 点击左侧异常记录查看详情</div>
+            <div id="detail-content" style="display:none;">
+              <div class="da-detail-section">
+                <div class="da-detail-title">📟 设备信息</div>
+                <div class="da-detail-row"><span class="da-detail-label">设备类型</span><span class="da-detail-value" id="d-device-type">--</span></div>
+                <div class="da-detail-row"><span class="da-detail-label">设备编号</span><span class="da-detail-value" id="d-device-id">--</span></div>
+                <div class="da-detail-row"><span class="da-detail-label">安装位置</span><span class="da-detail-value" id="d-device-loc">--</span></div>
+                <div class="da-detail-row"><span class="da-detail-label">最后通信</span><span class="da-detail-value" id="d-device-last">--</span></div>
+              </div>
+              <div class="da-detail-section">
+                <div class="da-detail-title">👤 受影响患者</div>
+                <div class="da-patient-grid">
+                  <div class="da-detail-row"><span class="da-detail-label">患者姓名</span><span class="da-detail-value" id="d-patient-name">--</span></div>
+                  <div class="da-detail-row"><span class="da-detail-label">性别/年龄</span><span class="da-detail-value" id="d-patient-demo">--</span></div>
+                  <div class="da-detail-row"><span class="da-detail-label">住院号</span><span class="da-detail-value" id="d-patient-admit">--</span></div>
+                  <div class="da-detail-row"><span class="da-detail-label">病区/床位</span><span class="da-detail-value" id="d-patient-bed">--</span></div>
+                  <div class="da-detail-row" style="grid-column:span 2"><span class="da-detail-label">诊断</span><span class="da-detail-value" id="d-patient-dx">--</span></div>
+                </div>
+              </div>
+              <div class="da-detail-section">
+                <div class="da-detail-title">📝 异常描述</div>
+                <div style="font-size: 12px; color: #475569; line-height: 1.6; padding: 8px; background: #F8FAFC; border-radius: 6px;" id="d-description">
+                  --
+                </div>
+              </div>
+              <div class="da-detail-section">
+                <div class="da-detail-title">📸 现场照片/诊断信息</div>
+                <div class="da-photo-grid" id="d-photos"></div>
+              </div>
+              <div class="da-detail-section">
+                <div class="da-detail-title">📋 诊断日志</div>
+                <div id="d-logs">
+                  <div class="da-log-item"><span class="da-log-time">--</span> 等待加载...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Actions Bar -->
+      <div class="da-bottom-bar">
+        <div class="da-selected-info" id="selected-info">已选择 0 条异常记录</div>
+        <div class="da-bottom-actions">
+          <button class="da-btn da-btn-primary" onclick="batchAction('assign')">📤 派单</button>
+          <button class="da-btn da-btn-success" onclick="batchAction('restore')">🔄 恢复</button>
+          <button class="da-btn da-btn-danger" onclick="batchAction('close')">✕ 关闭</button>
+          <button class="da-btn" onclick="batchAction('export')">📥 导出报告</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="da-toast" style="display:none;"></div>
+
+<script>
+const anomalyData = [
+  { id: 'INC202405240001', type: '设备故障', typeClass: 'device', ward: 'ICU-A', bed: 'A03', time: '09:15', severity: 'critical', status: 'pending', deviceType: '多参数监护仪', deviceId: 'MON-2024-0321', patient: '王建国', gender: '男', age: 72, diagnosis: '重症肺炎，性呼吸衰竭', admit: 'ZY20240520012', desc: '心电导联信号丢失超15分钟，波形基线漂移异常，疑似导联线断裂。多次自动重连失败，需现场检查硬件连接。', logs: [{t:'09:15',m:'信号丢失告警触发'},{t:'09:18',m:'自动重连尝试失败(3次)'},{t:'09:20',m:'通知责任护士'},{t:'09:25',m:'上报设备科'}], deviceLoc: 'ICU-A 03号床旁', lastComm: '09:12', photos: [{icon:'📷',label:'设备整体'},{icon:'🔋',label:'电源指示灯'},{icon:'📋',label:'设备铭牌'},{icon:'⚠️',label:'错误信息'},{icon:'📡',label:'网络状态'}] },
+  { id: 'INC202405240002', type: '接口异常', typeClass: 'api', ward: 'ICU-B', bed: 'B07', time: '08:45', severity: 'high', status: 'in_progress', deviceType: 'HIS接口', deviceId: 'API-HIS-002', patient: '李明华', gender: '男', age: 65, diagnosis: '脑出血后，高血压', admit: 'ZY20240521035', desc: 'HIS检验结果回传接口超时(>30s)，导致LIS数据无法实时同步至患者时间线，影响风险评分计算。', logs: [{t:'08:45',m:'接口超时告警'},{t:'08:50',m:'重试机制触发'},{t:'09:00',m:'运维工程师介入排查'}], deviceLoc: 'HIS服务器节点2', lastComm: '08:44', photos: [{icon:'📷',label:'服务器机柜'},{icon:'⚠️',label:'错误日志'},{icon:'📡',label:'网络状态'},{icon:'📋',label:'接口配置'}] },
+  { id: 'INC202405240003', type: '数据缺失', typeClass: 'missing', ward: 'ICU-A', bed: 'A11', time: '08:30', severity: 'medium', status: 'pending', deviceType: '输液泵', deviceId: 'INF-2024-0156', patient: '张秀英', gender: '女', age: 58, diagnosis: '脑欻出血术后', admit: 'ZY20240522018', desc: '输液泵速率数据中断超过20分钟，速率读数异常跳变(0→999)，可能是通信模块故障。', logs: [{t:'08:30',m:'数据中断检测'},{t:'08:35',m:'跳变值标记为异常'}], deviceLoc: 'ICU-A 11号床旁', lastComm: '08:10', photos: [{icon:'📷',label:'设备整体'},{icon:'🔋',label:'电源指示灯'},{icon:'📡',label:'通信状态'},{icon:'⚠️',label:'错误信息'}] },
+  { id: 'INC202405240004', type: '错绑异常', typeClass: 'binding', ward: 'CCU', bed: 'C05', time: '08:20', severity: 'critical', status: 'pending', deviceType: '血氧仪', deviceId: 'SPO2-2024-0089', patient: '赵志强', gender: '男', age: 70, diagnosis: '性心肌梳死，心力衰竭', admit: 'ZY20240523007', desc: '血氧仪数据绑定至错误患者，实际监测对象与系统记录不匹配，存在数据污染风险。', logs: [{t:'08:20',m:'绑定校验异常检测'},{t:'08:22',m:'自动锁定绑定关系'}], deviceLoc: 'CCU 05号床旁', lastComm: '08:18', photos: [{icon:'📷',label:'设备整体'},{icon:'📋',label:'设备铭牌'},{icon:'🔗',label:'绑定码'},{icon:'📡',label:'网络状态'}] },
+  { id: 'INC202405240005', type: '设备故障', typeClass: 'device', ward: 'ICU-B', bed: 'B02', time: '08:10', severity: 'high', status: 'in_progress', deviceType: '呼吸机', deviceId: 'VENT-2024-045', patient: '刘德华', gender: '男', age: 61, diagnosis: '慢性阻塞性肺病急性加重', admit: 'ZY20240520023', desc: '呼吸机潮气量传感器读数偏差超过15%，需重新校准。备用传感器已启用。', logs: [{t:'08:10',m:'传感器偏差告警'},{t:'08:15',m:'切换备用传感器'},{t:'08:30',m:'工程师确认需校准'}], deviceLoc: 'ICU-B 02号床旁', lastComm: '08:08', photos: [{icon:'📷',label:'设备整体'},{icon:'🔋',label:'电源指示灯'},{icon:'📋',label:'设备铭牌'},{icon:'⚠️',label:'传感器偏差'}] },
+  { id: 'INC202405240006', type: '接口异常', typeClass: 'api', ward: 'ICU-A', bed: 'A06', time: '07:55', severity: 'medium', status: 'pending', deviceType: '护理系统', deviceId: 'API-NRS-003', patient: '陈丽萍', gender: '女', age: 45, diagnosis: '肾移植术后观察', admit: 'ZY20240521041', desc: '护理系统体温单数据同步延迟超过10分钟，影响护理记录实时性。', logs: [{t:'07:55',m:'同步延迟告警'},{t:'08:00',m:'队列积压检测'}], deviceLoc: '护理服务器', lastComm: '07:45', photos: [{icon:'📷',label:'服务器状态'},{icon:'⚠️',label:'错误日志'},{icon:'📡',label:'网络状态'}] },
+  { id: 'INC202405240007', type: '数据缺失', typeClass: 'missing', ward: 'CCU', bed: 'C02', time: '07:40', severity: 'low', status: 'resolved', deviceType: '心电监护', deviceId: 'ECG-2024-078', patient: '孙瑞芳', gender: '女', age: 68, diagnosis: '心房颤动，再发性心力衰竭', admit: 'ZY20240522032', desc: '心电RR间期数据采集中断约5分钟，已恢复正常采集，数据缺失段已标记。', logs: [{t:'07:40',m:'数据缺失检测'},{t:'07:48',m:'自动恢复正常采集'}], deviceLoc: 'CCU 02号床旁', lastComm: '07:48', photos: [{icon:'📷',label:'设备整体'},{icon:'🔋',label:'电源指示灯'},{icon:'📡',label:'网络状态'}] },
+  { id: 'INC202405240008', type: '设备故障', typeClass: 'device', ward: 'ICU-A', bed: 'A09', time: '07:30', severity: 'medium', status: 'in_progress', deviceType: 'CRRT', deviceId: 'CRRT-2024-012', patient: '吴明远', gender: '男', age: 55, diagnosis: '性尿毒症，AKI 3期', admit: 'ZY20240523015', desc: 'CRRT超滤率传感器读数波动异常，误差范围±8%，影响治疗剂量精度评估。', logs: [{t:'07:30',m:'传感器波动告警'},{t:'07:35',m:'开始传感器校准流程'}], deviceLoc: 'ICU-A 09号床旁', lastComm: '07:28', photos: [{icon:'📷',label:'设备整体'},{icon:'🔋',label:'电源指示灯'},{icon:'📋',label:'设备铭牌'},{icon:'⚠️',label:'传感器波动'}] },
+  { id: 'INC202405240009', type: '错绑异常', typeClass: 'binding', ward: 'ICU-B', bed: 'B10', time: '07:15', severity: 'high', status: 'pending', deviceType: '输液泵', deviceId: 'INF-2024-0203', patient: '周玉兰', gender: '女', age: 63, diagnosis: '重症胺炎，肺克服功能不全', admit: 'ZY20240524002', desc: '输液泵更换患者后绑定关系未同步更新，当前数据流指向旧患者记录。', logs: [{t:'07:15',m:'绑定变更检测异常'},{t:'07:18',m:'数据流暂停'}], deviceLoc: 'ICU-B 10号床旁', lastComm: '07:12', photos: [{icon:'📷',label:'设备整体'},{icon:'🔗',label:'绑定码'},{icon:'📡',label:'网络状态'},{icon:'⚠️',label:'错误信息'}] },
+  { id: 'INC202405240010', type: '接口异常', typeClass: 'api', ward: 'ICU-A', bed: 'A04', time: '07:00', severity: 'low', status: 'closed', deviceType: '危急值平台', deviceId: 'API-CV-001', patient: '马晓东', gender: '男', age: 48, diagnosis: '重症肺炎，肺炎克雴散球菌感染', admit: 'ZY20240521028', desc: '危急值平台接口返回格式变更导致解析异常，已通过适配更新解决。', logs: [{t:'07:00',m:'解析异常告警'},{t:'07:30',m:'接口适配更新'},{t:'08:00',m:'验证通过关闭'}], deviceLoc: '危急值服务器', lastComm: '06:55', photos: [{icon:'📷',label:'服务器状态'},{icon:'✅',label:'已修复'},{icon:'📡',label:'网络状态'}] }
+];
+
+let selectedRow = null;
+let selectedRows = new Set();
+
+function renderTable() {
+  const tbody = document.getElementById('anomaly-tbody');
+  const typeFilter = document.getElementById('filter-type').value;
+  const sevFilter = document.getElementById('filter-severity').value;
+  const statusFilter = document.getElementById('filter-status').value;
+
+  const filtered = anomalyData.filter(a => {
+    if (typeFilter && a.typeClass !== typeFilter) return false;
+    if (sevFilter && a.severity !== sevFilter) return false;
+    if (statusFilter && a.status !== statusFilter) return false;
+    return true;
+  });
+
+  tbody.innerHTML = filtered.map(a => 
+    <tr data-id="" onclick="selectAnomaly('')" class="">
+      <td style="font-family:monospace;font-size:12px;color:#1565C0;font-weight:600;"></td>
+      <td></td>
+      <td></td>
+      <td style="font-weight:700;color:#1565C0;"></td>
+      <td style="font-size:12px;color:#6B7280;"></td>
+      <td><span class="da-badge "></span></td>
+      <td><span class="da-badge "></span></td>
+      <td>
+        <button class="da-action-btn" onclick="event.stopPropagation();selectAnomaly('')">查看</button>
+        <button class="da-action-btn primary" onclick="event.stopPropagation();dispatchAnomaly('')">派单</button>
+      </td>
+    </tr>
+  ).join('');
+}
+
+function severityLabel(s) {
+  return { critical: '紧急', high: '高', medium: '中', low: '低' }[s] || s;
+}
+function statusLabel(s) {
+  return { pending: '待处理', in_progress: '处理中', resolved: '已恢复', closed: '已关闭' }[s] || s;
+}
+
+function selectAnomaly(id) {
+  selectedRow = id;
+  const a = anomalyData.find(x => x.id === id);
+  if (!a) return;
+
+  document.getElementById('detail-empty').style.display = 'none';
+  document.getElementById('detail-content').style.display = 'block';
+  document.getElementById('detail-badge').style.display = 'inline-block';
+
+  document.getElementById('d-device-type').textContent = a.deviceType;
+  document.getElementById('d-device-id').textContent = a.deviceId;
+  document.getElementById('d-device-loc').textContent = a.deviceLoc;
+  document.getElementById('d-device-last').textContent = a.lastComm;
+  document.getElementById('d-patient-name').textContent = a.patient;
+  document.getElementById('d-patient-demo').textContent = (a.gender || '--') + ' / ' + (a.age || '--') + '\u5c81';
+  document.getElementById('d-patient-admit').textContent = a.admit;
+  document.getElementById('d-patient-bed').textContent = a.ward + ' ' + a.bed;
+  document.getElementById('d-patient-dx').textContent = a.diagnosis || '--';
+  document.getElementById('d-description').textContent = a.desc;
+
+  const photosHtml = (a.photos || []).map(p =>
+    '<div class="da-photo-item"><div class="da-photo-thumb">' + p.icon + '</div><div class="da-photo-label">' + p.label + '</div></div>'
+  ).join('');
+  document.getElementById('d-photos').innerHTML = photosHtml || '<div style="font-size:12px;color:#9CA3AF;padding:8px;">\u65e0\u7167\u7247\u4fe1\u606f</div>';
+
+  const logsHtml = a.logs.map(l =>
+    '<div class="da-log-item"><span class="da-log-time">' + l.t + '</span> ' + l.m + '</div>'
+  ).join('');
+  document.getElementById('d-logs').innerHTML = logsHtml;
+
+  renderTable();
+  updateSelectedInfo();
+}
+
+function dispatchAnomaly(id) {
+  showToast('已派单: ' + id, 'success');
+}
+
+function batchAction(action) {
+  const labels = { assign: '派单', restore: '恢复', close: '关闭', export: '导出' };
+  showToast('批量操作已提交', 'success');
+}
+
+function refreshList() {
+  renderTable();
+  showToast('列表已刷新', 'success');
+}
+
+function goPage(p) {
+  showToast('页码: ' + p, 'success');
+}
+
+function updateSelectedInfo() {
+  document.getElementById('selected-info').textContent = selectedRow ? '已选择 1 条异常记录' : '已选择 0 条异常记录';
+}
+
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'da-toast ' + (type || 'success');
+  t.style.display = 'block';
+  setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  renderTable();
+  document.getElementById('filter-type').addEventListener('change', renderTable);
+  document.getElementById('filter-severity').addEventListener('change', renderTable);
+  document.getElementById('filter-status').addEventListener('change', renderTable);
+});
+</script>
+</body>
+</html>
+
+

@@ -3,290 +3,402 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>临床风险事件工作台 — 开发演示</title>
+<title>CCERRP 全院危重症早期预警平台 — 工作台</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
 <style>
-:root {
-  --bg: #f5f7fa; --card: #ffffff; --border: #e2e8f0;
-  --text: #1a202c; --text-muted: #718096;
-  --primary: #3182ce; --primary-light: #ebf8ff;
-  --danger: #e53e3e; --danger-light: #fff5f5;
-  --warning: #dd6b20; --warning-light: #fffaf0;
-  --success: #38a169; --success-light: #f0fff4;
-  --info: #3182ce; --info-light: #ebf8ff;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --mono: "SF Mono", "Fira Code", monospace;
-  --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
-}
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; }
-.warning-banner { background: var(--danger-light); border-bottom: 2px solid var(--danger); padding: 8px 16px; text-align: center; font-weight: 600; color: var(--danger); }
-.header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; }
-.header h1 { font-size: 18px; font-weight: 700; }
-.header .version { color: var(--text-muted); font-size: 12px; }
-.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 16px 24px; background: var(--bg); }
-.stat-card { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); text-align: center; }
-.stat-card .label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
-.stat-card .value { font-size: 28px; font-weight: 700; }
-.stat-card .value.danger { color: var(--danger); }
-.stat-card .value.warning { color: var(--warning); }
-.stat-card .value.info { color: var(--info); }
-.main-layout { display: grid; grid-template-columns: 280px 1fr 400px; gap: 0; height: calc(100vh - 180px); overflow: hidden; }
-.panel { border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
-.panel:last-child { border-right: none; }
-.panel-header { padding: 12px 16px; font-weight: 600; font-size: 14px; background: var(--card); border-bottom: 1px solid var(--border); }
-.panel-body { flex: 1; overflow-y: auto; padding: 8px; }
-.list-item { padding: 10px 12px; border-radius: 6px; cursor: pointer; margin-bottom: 4px; border: 1px solid transparent; }
-.list-item:hover { background: var(--primary-light); }
-.list-item.active { background: var(--primary-light); border-color: var(--primary); }
-.list-item .item-title { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
-.list-item .item-sub { font-size: 12px; color: var(--text-muted); }
-.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
-.badge.critical { background: var(--danger-light); color: var(--danger); }
-.badge.high { background: var(--warning-light); color: var(--warning); }
-.badge.warning { background: var(--warning-light); color: var(--warning); }
-.badge.info { background: var(--info-light); color: var(--info); }
-.badge.open { background: var(--danger-light); color: var(--danger); }
-.badge.acknowledged { background: var(--warning-light); color: var(--warning); }
-.badge.assessing { background: var(--info-light); color: var(--info); }
-.badge.action_in_progress { background: #faf5ff; color: #805ad5; }
-.badge.pending_review { background: #faf5ff; color: #805ad5; }
-.badge.resolved { background: var(--success-light); color: var(--success); }
-.detail-section { padding: 12px 16px; border-bottom: 1px solid var(--border); }
-.detail-section h3 { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
-.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 13px; }
-.detail-grid .label { color: var(--text-muted); }
-.detail-grid .value { font-weight: 500; word-break: break-all; }
-.evidence-table { width: 100%; font-size: 12px; border-collapse: collapse; }
-.evidence-table th, .evidence-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--border); }
-.evidence-table th { color: var(--text-muted); font-weight: 600; }
-.lifecycle-btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; margin: 4px; transition: opacity 0.2s; }
-.lifecycle-btn:hover { opacity: 0.85; }
-.lifecycle-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.lifecycle-btn.ack { background: var(--primary); color: white; }
-.lifecycle-btn.assess { background: #805ad5; color: white; }
-.lifecycle-btn.action { background: var(--warning); color: white; }
-.lifecycle-btn.review { background: #319795; color: white; }
-.lifecycle-btn.resolve { background: var(--success); color: white; }
-.btn-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px; }
-.demo-section { background: var(--card); border-top: 1px solid var(--border); padding: 12px 24px; }
-.demo-section h3 { font-size: 13px; margin-bottom: 8px; color: var(--text-muted); }
-.scenario-btn { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; margin: 2px; }
-.scenario-btn:hover { background: var(--primary-light); border-color: var(--primary); }
-.scenario-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
-.scenario-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-#load-all-demo-button { padding: 6px 12px; border: 1px solid var(--primary); border-radius: 6px; background: var(--primary); color: white; cursor: pointer; font-size: 12px; font-weight: 600; }
-#load-all-demo-button:hover { opacity: 0.85; }
-#load-all-demo-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.toast { position: fixed; top: 16px; right: 16px; padding: 12px 20px; border-radius: 8px; font-weight: 600; z-index: 1000; animation: fadeIn 0.3s, fadeOut 0.3s 2.7s; }
-.toast.success { background: var(--success); color: white; }
-.toast.error { background: var(--danger); color: white; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } }
-@keyframes fadeOut { to { opacity: 0; } }
-.timeline-entry { padding: 8px 12px; border-left: 3px solid var(--border); margin-left: 8px; margin-bottom: 8px; font-size: 12px; }
-.timeline-entry .time { color: var(--text-muted); font-size: 11px; }
-.timeline-entry .type { font-weight: 600; text-transform: uppercase; font-size: 11px; }
-.history-timeline .timeline-entry.ack { border-left-color: var(--primary); }
-.history-timeline .timeline-entry.action { border-left-color: var(--warning); }
-.history-timeline .timeline-entry.review { border-left-color: var(--success); }
-.history-timeline .timeline-entry.escalation { border-left-color: var(--danger); }
-.history-timeline .timeline-entry.reopen { border-left-color: #805ad5; }
-.empty-state { text-align: center; padding: 32px; color: var(--text-muted); }
-.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; display: none; align-items: center; justify-content: center; }
-.modal-overlay.show { display: flex; }
-.modal { background: var(--card); border-radius: 12px; padding: 24px; max-width: 400px; width: 90%; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
-.modal h3 { margin-bottom: 16px; }
-.modal input, .modal textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 12px; font-size: 13px; font-family: var(--font); }
-.modal textarea { resize: vertical; min-height: 60px; }
-.modal .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.modal .modal-actions button { padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; }
-.modal .modal-actions .cancel { background: var(--border); color: var(--text); }
-.modal .modal-actions .confirm { background: var(--primary); color: white; }
-details.tech-info { margin-top: 4px; }
-details.tech-info summary { font-size: 12px; color: var(--text-muted); cursor: pointer; user-select: none; }
-details.tech-info summary:hover { color: var(--primary); }
-.tech-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; font-size: 11px; margin-top: 8px; }
-.tech-grid .label { color: var(--text-muted); font-family: var(--mono); }
-.tech-grid .value { font-family: var(--mono); font-size: 10px; word-break: break-all; cursor: pointer; }
-.tech-grid .value:hover { color: var(--primary); }
-.resolved-banner { background: var(--success-light); border: 1px solid var(--success); border-radius: 6px; padding: 12px 16px; text-align: center; color: var(--success); font-weight: 600; }
-/* Notification bell */
-.notification-bell { position: relative; cursor: pointer; font-size: 20px; padding: 4px 8px; border-radius: 6px; }
-.notification-bell:hover { background: var(--primary-light); }
-.bell-badge { position: absolute; top: -2px; right: -2px; background: var(--danger); color: white; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 10px; min-width: 16px; text-align: center; }
-/* Notification dropdown */
-.notification-dropdown { position: fixed; top: 50px; right: 24px; width: 360px; max-height: 400px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); z-index: 200; overflow: hidden; }
-.notification-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
-.notification-list { max-height: 340px; overflow-y: auto; }
-.notification-item { padding: 10px 16px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
-.notification-item:hover { background: var(--primary-light); }
-.notification-item.unread { background: #fffbe6; border-left: 3px solid var(--warning); }
-.notification-item .notif-title { font-weight: 600; margin-bottom: 2px; }
-.notification-item .notif-time { font-size: 11px; color: var(--text-muted); }
-/* Clock display */
-.clock-display { font-size: 13px; color: var(--text-muted); padding: 4px 8px; background: var(--bg); border-radius: 6px; font-family: var(--mono); }
-/* Clock controls */
-.clock-controls { min-width: 200px; }
-.clock-buttons { display: flex; gap: 4px; margin-top: 4px; }
-.clock-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 12px; }
-.clock-btn:hover { background: var(--primary-light); border-color: var(--primary); }
-/* Current user card */
-.user-card { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: var(--primary-light); border-radius: 6px; font-size: 12px; }
-.user-card .user-name { font-weight: 700; font-size: 13px; color: var(--primary); }
-.user-card .user-detail { color: var(--text-muted); }
-.user-card .user-roles { display: flex; gap: 4px; flex-wrap: wrap; }
-.user-card .role-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; background: var(--primary); color: white; }
-.user-card .mode-badge { display: inline-block; padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; background: var(--warning); color: white; }
-/* Task stats row */
-.task-stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 8px 24px; background: var(--bg); }
-.task-stat { background: var(--card); border-radius: var(--radius); padding: 10px 12px; box-shadow: var(--shadow); text-align: center; cursor: pointer; transition: border-color 0.2s; border: 2px solid transparent; }
-.task-stat:hover { border-color: var(--primary); }
-.task-stat .label { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
-.task-stat .value { font-size: 22px; font-weight: 700; }
-.task-stat .value.danger { color: var(--danger); }
-.task-stat .value.warning { color: var(--warning); }
-.task-stat .value.info { color: var(--info); }
-.task-stat .value.success { color: var(--success); }
+/* Page-specific overrides */
+.cc-layout { display: flex; min-height: 100vh; }
+
+/* Workbench specific */
+.wb-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 20px; }
+.wb-stat { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); display: flex; align-items: center; gap: 16px; cursor: pointer; transition: all 0.2s; }
+.wb-stat:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
+.wb-stat-icon { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+.wb-stat-icon.red { background: #FEF2F2; color: #DC2626; }
+.wb-stat-icon.orange { background: #FFF7ED; color: #EA580C; }
+.wb-stat-icon.blue { background: #EFF6FF; color: #2563EB; }
+.wb-stat-icon.green { background: #F0FDF4; color: #16A34A; }
+.wb-stat-icon.purple { background: #F5F3FF; color: #7C3AED; }
+.wb-stat-info { flex: 1; }
+.wb-stat-label { font-size: 13px; color: #6B7280; margin-bottom: 4px; }
+.wb-stat-value { font-size: 28px; font-weight: 700; line-height: 1.2; }
+.wb-stat-value.danger { color: #DC2626; }
+.wb-stat-value.warning { color: #EA580C; }
+.wb-stat-value.info { color: #2563EB; }
+.wb-stat-value.success { color: #16A34A; }
+.wb-stat-value.purple { color: #7C3AED; }
+.wb-stat-change { font-size: 11px; margin-top: 4px; }
+.wb-stat-change.up { color: #DC2626; }
+.wb-stat-change.down { color: #16A34A; }
+.wb-stat-change.flat { color: #9CA3AF; }
+
+/* Main content area */
+.wb-main { display: grid; grid-template-columns: 1fr 360px; gap: 20px; }
+@media (max-width: 1200px) { .wb-main { grid-template-columns: 1fr; } }
+
+/* Patient risk list */
+.wb-list-card { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); overflow: hidden; }
+.wb-list-header { padding: 16px 20px; border-bottom: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: space-between; }
+.wb-list-title { font-size: 16px; font-weight: 600; }
+.wb-list-filters { display: flex; gap: 8px; align-items: center; }
+.wb-list-filters select { padding: 6px 12px; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 13px; background: white; }
+.wb-refresh-btn { padding: 6px 12px; border: 1px solid #E5E7EB; border-radius: 6px; background: white; cursor: pointer; font-size: 13px; display: flex; align-items: center; gap: 4px; }
+.wb-refresh-btn:hover { background: #F0F4F8; border-color: #1565C0; }
+
+/* Table */
+.wb-table { width: 100%; border-collapse: collapse; }
+.wb-table th { padding: 12px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #6B7280; background: #F9FAFB; border-bottom: 1px solid #E5E7EB; }
+.wb-table td { padding: 12px 16px; font-size: 14px; border-bottom: 1px solid #F3F4F6; }
+.wb-table tr:hover td { background: #F0F4F8; }
+.wb-table .bed { font-weight: 700; color: #1565C0; }
+.wb-table .score { font-weight: 700; font-family: monospace; }
+.wb-table .score.critical { color: #DC2626; }
+.wb-table .score.high { color: #EA580C; }
+.wb-table .score.medium { color: #D97706; }
+.wb-table .score.low { color: #16A34A; }
+
+/* Action buttons in table */
+.wb-action-btn { padding: 4px 10px; border: 1px solid #E5E7EB; border-radius: 4px; background: white; cursor: pointer; font-size: 12px; margin-right: 4px; }
+.wb-action-btn:hover { background: #EFF6FF; border-color: #1565C0; color: #1565C0; }
+.wb-action-btn.primary { background: #1565C0; color: white; border-color: #1565C0; }
+.wb-action-btn.primary:hover { background: #0D47A1; }
+.wb-action-btn.danger { background: #DC2626; color: white; border-color: #DC2626; }
+.wb-more-btn { padding: 4px 8px; border: 1px solid #E5E7EB; border-radius: 4px; background: white; cursor: pointer; font-size: 12px; color: #6B7280; }
+.wb-more-btn:hover { background: #F0F4F8; }
+
+/* Notification panel (right side) */
+.wb-notif-panel { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); overflow: hidden; }
+.wb-notif-header { padding: 16px 20px; border-bottom: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: space-between; }
+.wb-notif-title { font-size: 16px; font-weight: 600; }
+.wb-notif-more { font-size: 13px; color: #1565C0; cursor: pointer; }
+.wb-notif-list { max-height: calc(100vh - 280px); overflow-y: auto; }
+.wb-notif-item { padding: 14px 20px; border-bottom: 1px solid #F3F4F6; display: flex; gap: 12px; cursor: pointer; transition: background 0.15s; }
+.wb-notif-item:hover { background: #F0F4F8; }
+.wb-notif-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.wb-notif-icon.red { background: #FEF2F2; color: #DC2626; }
+.wb-notif-icon.orange { background: #FFF7ED; color: #EA580C; }
+.wb-notif-icon.blue { background: #EFF6FF; color: #2563EB; }
+.wb-notif-icon.green { background: #F0FDF4; color: #16A34A; }
+.wb-notif-icon.purple { background: #F5F3FF; color: #7C3AED; }
+.wb-notif-content { flex: 1; min-width: 0; }
+.wb-notif-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.wb-notif-label { font-weight: 600; font-size: 13px; }
+.wb-notif-time { font-size: 11px; color: #9CA3AF; }
+.wb-notif-desc { font-size: 12px; color: #6B7280; line-height: 1.4; }
+.wb-notif-tag { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; margin-top: 4px; }
+.wb-notif-tag.urgent { background: #FEF2F2; color: #DC2626; }
+.wb-notif-tag.high { background: #FFF7ED; color: #EA580C; }
+.wb-notif-tag.medium { background: #FFFBEB; color: #D97706; }
+.wb-notif-tag.low { background: #F0FDF4; color: #16A34A; }
+.wb-notif-tag.info { background: #EFF6FF; color: #2563EB; }
+.wb-view-all { padding: 12px; text-align: center; border-top: 1px solid #E5E7EB; }
+.wb-view-all a { color: #1565C0; font-size: 13px; font-weight: 500; }
+
+/* Demo section */
+.wb-demo-section { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); padding: 20px; margin-top: 20px; }
+.wb-demo-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.wb-demo-title { font-size: 14px; font-weight: 600; color: #6B7280; }
+.wb-demo-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb-demo-btn { padding: 6px 12px; border: 1px solid #E5E7EB; border-radius: 6px; background: white; cursor: pointer; font-size: 12px; }
+.wb-demo-btn:hover { background: #EFF6FF; border-color: #1565C0; }
+.wb-demo-btn.active { background: #1565C0; color: white; border-color: #1565C0; }
+.wb-demo-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.wb-demo-result { margin-top: 8px; font-size: 12px; max-height: 80px; overflow-y: auto; }
+.wb-clock-controls { display: flex; gap: 4px; margin-top: 8px; }
+.wb-clock-btn { padding: 4px 10px; border: 1px solid #E5E7EB; border-radius: 4px; background: white; cursor: pointer; font-size: 12px; }
+.wb-clock-btn:hover { background: #EFF6FF; border-color: #1565C0; }
+
 /* Task section */
-.task-section { background: var(--card); border-top: 2px solid var(--primary); padding: 0; }
-.task-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-.task-header h3 { margin: 0; font-size: 14px; }
-.close-btn { background: none; border: none; cursor: pointer; font-size: 16px; color: var(--text-muted); }
-.task-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
-.task-tab { padding: 8px 16px; border: none; background: none; cursor: pointer; font-size: 13px; color: var(--text-muted); border-bottom: 2px solid transparent; }
-.task-tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
-.task-tab:hover { background: var(--primary-light); }
-.task-list { max-height: 300px; overflow-y: auto; padding: 8px; }
-.task-item { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; cursor: pointer; }
-.task-item:hover { border-color: var(--primary); background: var(--primary-light); }
-.task-item .task-title { font-weight: 600; font-size: 13px; }
-.task-item .task-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
-.task-item.overdue { border-left: 3px solid var(--danger); }
-.task-item.due-soon { border-left: 3px solid var(--warning); }
-.task-item.escalated { border-left: 3px solid #8b0000; }
-/* Task action buttons */
-.task-action-btn { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 11px; margin: 2px; }
-.task-action-btn:hover { background: var(--primary-light); border-color: var(--primary); }
-.task-action-btn.primary { background: var(--primary); color: white; border-color: var(--primary); }
+.wb-task-section { background: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); margin-top: 20px; overflow: hidden; }
+.wb-task-header { padding: 16px 20px; border-bottom: 1px solid #E5E7EB; display: flex; justify-content: space-between; align-items: center; }
+.wb-task-tabs { display: flex; border-bottom: 1px solid #E5E7EB; }
+.wb-task-tab { padding: 10px 20px; border: none; background: none; cursor: pointer; font-size: 13px; color: #6B7280; border-bottom: 2px solid transparent; }
+.wb-task-tab.active { color: #1565C0; border-bottom-color: #1565C0; font-weight: 600; }
+.wb-task-tab:hover { background: #F0F4F8; }
+.wb-task-list { max-height: 300px; overflow-y: auto; padding: 12px; }
+.wb-task-item { padding: 12px; border: 1px solid #E5E7EB; border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: all 0.15s; }
+.wb-task-item:hover { border-color: #1565C0; background: #EFF6FF; }
+.wb-task-item.overdue { border-left: 3px solid #DC2626; }
+.wb-task-item.due-soon { border-left: 3px solid #D97706; }
+.wb-task-title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.wb-task-meta { font-size: 12px; color: #6B7280; }
+.wb-task-action { padding: 4px 10px; border: 1px solid #E5E7EB; border-radius: 4px; background: white; cursor: pointer; font-size: 11px; margin-top: 6px; }
+.wb-task-action.primary { background: #1565C0; color: white; border-color: #1565C0; }
+
+/* Pagination */
+.wb-pagination { padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #E5E7EB; font-size: 13px; color: #6B7280; }
+.wb-page-btns { display: flex; gap: 4px; }
+.wb-page-btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 1px solid #E5E7EB; border-radius: 4px; background: white; cursor: pointer; font-size: 12px; }
+.wb-page-btn.active { background: #1565C0; color: white; border-color: #1565C0; }
+
+/* Modal */
+.wb-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 300; display: none; align-items: center; justify-content: center; }
+.wb-modal-overlay.show { display: flex; }
+.wb-modal { background: white; border-radius: 16px; padding: 24px; max-width: 420px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+.wb-modal h3 { margin-bottom: 16px; font-size: 18px; }
+.wb-modal input, .wb-modal textarea { width: 100%; padding: 10px 12px; border: 1px solid #E5E7EB; border-radius: 8px; margin-bottom: 12px; font-size: 14px; font-family: inherit; }
+.wb-modal textarea { resize: vertical; min-height: 60px; }
+.wb-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.wb-modal-actions button { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; }
+.wb-modal-actions .cancel { background: #E5E7EB; color: #374151; }
+.wb-modal-actions .confirm { background: #1565C0; color: white; }
+
+/* Toast */
+.wb-toast { position: fixed; top: 16px; right: 16px; padding: 12px 20px; border-radius: 8px; font-weight: 600; z-index: 400; animation: fadeIn 0.3s; }
+.wb-toast.success { background: #16A34A; color: white; }
+.wb-toast.error { background: #DC2626; color: white; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } }
+
+/* Clock */
+.wb-clock { font-size: 13px; color: #6B7280; padding: 6px 12px; background: #F5F7FA; border-radius: 6px; font-family: monospace; }
+
+/* Resolved banner */
+.wb-resolved { background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 12px 16px; text-align: center; color: #16A34A; font-weight: 600; }
 </style>
 </head>
 <body>
 
-<div class="warning-banner">
+<!-- Warning Banner -->
+<div class="cc-warning-banner">
   ⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据
 </div>
 
-<div class="header">
-  <div>
-    <h1>临床风险事件工作台</h1>
-    <span class="version">Clinical Risk Event Workbench v0.1.0 · 内存存储 · 非生产环境</span>
-  </div>
-  <div style="display:flex;align-items:center;gap:12px;">
-    <div class="user-card" id="user-card">
+<div class="cc-layout">
+  <!-- Sidebar -->
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo">
+      <div class="logo-icon">🏥</div>
       <div>
-        <div class="user-name" id="user-display-name">正在加载用户……</div>
-        <div class="user-detail" id="user-roles-display">--</div>
-      </div>
-      <div>
-        <div class="user-detail" id="user-org-display">--</div>
-        <div class="user-detail" id="user-mode-display"></div>
+        <div class="logo-text">CCERRP</div>
+        <div class="logo-sub">全院危重症早期预警平台</div>
       </div>
     </div>
-    <div class="notification-bell" id="notification-bell" title="站内通知">
-      🔔 <span class="bell-badge" id="bell-badge" style="display:none">0</span>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item active">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">工作台</span>
+      </a>
+      <a href="/patient-monitor" class="cc-nav-item">
+        <span class="nav-icon">👤</span>
+        <span class="nav-label">患者列表</span>
+      </a>
+      <a href="/workbench" class="cc-nav-item">
+        <span class="nav-icon">⚠️</span>
+        <span class="nav-label">风险事件</span>
+      </a>
+      <a href="/clinical-task-center" class="cc-nav-item">
+        <span class="nav-icon">📋</span>
+        <span class="nav-label">任务中心</span>
+      </a>
+      <a href="/workbench" class="cc-nav-item">
+        <span class="nav-icon">🔄</span>
+        <span class="nav-label">交接班</span>
+      </a>
+      <a href="/monitoring-dashboard" class="cc-nav-item">
+        <span class="nav-icon">📈</span>
+        <span class="nav-label">数据异常</span>
+      </a>
+      <a href="/workbench" class="cc-nav-item">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">统计分析</span>
+      </a>
+    </nav>
+    <div class="cc-sidebar-footer" onclick="this.textContent = this.textContent === '收起菜单' ? '展开菜单' : '收起菜单'">
+      ≡ 收起菜单
     </div>
-    <div class="clock-display" id="clock-display" title="演示时钟">🕐 08:00</div>
-    <button type="button" id="load-all-demo-button" title="加载所有演示场景">加载全部演示</button>
-  </div>
-</div>
+  </aside>
 
-<!-- Notification dropdown -->
-<div class="notification-dropdown" id="notification-dropdown" style="display:none">
-  <div class="notification-header">
-    <span>站内通知</span>
-    <button onclick="closeNotifications()" style="background:none;border:none;cursor:pointer;">✕</button>
-  </div>
-  <div id="notification-list" class="notification-list">
-    <div class="empty-state">暂无通知</div>
-  </div>
-</div>
-
-<div class="stats-row">
-  <div class="stat-card"><div class="label">活跃患者</div><div class="value info" id="stat-patients">0</div></div>
-  <div class="stat-card"><div class="label">开放风险事件</div><div class="value" id="stat-open-events">0</div></div>
-  <div class="stat-card"><div class="label">高危事件</div><div class="value danger" id="stat-high-events">0</div></div>
-  <div class="stat-card"><div class="label">待确认事件</div><div class="value warning" id="stat-pending-events">0</div></div>
-</div>
-
-<div class="task-stats-row">
-  <div class="task-stat" onclick="filterTasks('my')"><div class="label">我的待办</div><div class="value info" id="stat-my-tasks">0</div></div>
-  <div class="task-stat" onclick="filterTasks('available')"><div class="label">病区可领取</div><div class="value success" id="stat-available-tasks">0</div></div>
-  <div class="task-stat" onclick="filterTasks('due-soon')"><div class="label">即将超时</div><div class="value warning" id="stat-due-soon">0</div></div>
-  <div class="task-stat" onclick="filterTasks('overdue')"><div class="label">已超时</div><div class="value danger" id="stat-overdue-tasks">0</div></div>
-  <div class="task-stat" onclick="toggleNotifications()"><div class="label">未读通知</div><div class="value warning" id="stat-unread-notif">0</div></div>
-</div>
-
-<div class="main-layout">
-  <div class="panel">
-    <div class="panel-header">患者列表</div>
-    <div class="panel-body" id="patient-list"><div class="empty-state">请先加载演示数据</div></div>
-  </div>
-  <div class="panel">
-    <div class="panel-header">风险事件列表</div>
-    <div class="panel-body" id="event-list"><div class="empty-state">选择患者查看事件</div></div>
-  </div>
-  <div class="panel">
-    <div class="panel-header">事件详情</div>
-    <div class="panel-body" id="event-detail"><div class="empty-state">选择事件查看详情</div></div>
-  </div>
-</div>
-
-<div class="demo-section">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;">
-    <div>
-      <h3>📋 演示数据 — 选择脱敏时间线执行回放</h3>
-      <div id="scenario-buttons"></div>
-      <div id="replay-result" style="margin-top: 8px; font-size: 12px; max-height: 120px; overflow-y: auto;"></div>
-    </div>
-    <div class="clock-controls">
-      <h3>⏱️ 演示时间推进</h3>
-      <div class="clock-buttons">
-        <button class="clock-btn" onclick="advanceClock(5)">+5分钟</button>
-        <button class="clock-btn" onclick="advanceClock(15)">+15分钟</button>
-        <button class="clock-btn" onclick="advanceClock(60)">+1小时</button>
+  <!-- Main -->
+  <div class="cc-main">
+    <!-- Header -->
+    <header class="cc-header">
+      <div class="cc-header-left">
+        <div class="cc-header-search">
+          <span class="search-icon">🔍</span>
+          <input type="text" placeholder="搜索患者姓名、床位号、住院号" id="global-search">
+        </div>
       </div>
-      <div id="clock-result" style="margin-top:4px;font-size:11px;color:var(--text-muted)"></div>
+      <div class="cc-header-right">
+        <div class="wb-clock" id="clock-display">🕐 08:00</div>
+        <div class="cc-header-bell" id="notification-bell" title="站内通知">
+          🔔
+          <span class="bell-count" id="bell-badge" style="display:none">0</span>
+        </div>
+        <div class="cc-header-user" id="user-card">
+          <div class="user-info">
+            <div class="user-name" id="user-display-name">正在加载...</div>
+            <div class="user-role" id="user-roles-display">--</div>
+          </div>
+          <div class="user-avatar" id="user-avatar">U</div>
+        </div>
+        <button type="button" id="load-all-demo-button" class="cc-btn cc-btn-primary cc-btn-sm" title="加载所有演示场景">加载全部演示</button>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <div class="cc-content">
+      <!-- Stats Row -->
+      <div class="wb-stats">
+        <div class="wb-stat">
+          <div class="wb-stat-icon red">🔴</div>
+          <div class="wb-stat-info">
+            <div class="wb-stat-label">高风险患者</div>
+            <div class="wb-stat-value danger" id="stat-high-events">0</div>
+            <div class="wb-stat-change up" id="stat-high-change">较昨日 +0 ↑</div>
+          </div>
+        </div>
+        <div class="wb-stat">
+          <div class="wb-stat-icon orange">📋</div>
+          <div class="wb-stat-info">
+            <div class="wb-stat-label">未签收事件</div>
+            <div class="wb-stat-value warning" id="stat-pending-events">0</div>
+            <div class="wb-stat-change up" id="stat-pending-change">较昨日 +0 ↑</div>
+          </div>
+        </div>
+        <div class="wb-stat">
+          <div class="wb-stat-icon blue">📝</div>
+          <div class="wb-stat-info">
+            <div class="wb-stat-label">待评估</div>
+            <div class="wb-stat-value info" id="stat-open-events">0</div>
+            <div class="wb-stat-change flat" id="stat-open-change">较昨日 持平</div>
+          </div>
+        </div>
+        <div class="wb-stat">
+          <div class="wb-stat-icon green">🏥</div>
+          <div class="wb-stat-info">
+            <div class="wb-stat-label">待处置</div>
+            <div class="wb-stat-value success" id="stat-my-tasks">0</div>
+            <div class="wb-stat-change flat" id="stat-my-change">较昨日 持平</div>
+          </div>
+        </div>
+        <div class="wb-stat">
+          <div class="wb-stat-icon purple">🔍</div>
+          <div class="wb-stat-info">
+            <div class="wb-stat-label">待复核</div>
+            <div class="wb-stat-value purple" id="stat-due-soon">0</div>
+            <div class="wb-stat-change up" id="stat-due-change">较昨日 +0 ↑</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Grid: Patient List + Notification Panel -->
+      <div class="wb-main">
+        <!-- Patient Risk List -->
+        <div class="wb-list-card">
+          <div class="wb-list-header">
+            <div class="wb-list-title">患者风险列表</div>
+            <div class="wb-list-filters">
+              <select id="filter-ward">
+                <option value="">全部病区</option>
+                <option value="ICU">ICU</option>
+                <option value="急诊">急诊</option>
+                <option value="心内科">心内科</option>
+              </select>
+              <select id="filter-risk">
+                <option value="">全部风险等级</option>
+                <option value="critical">危急</option>
+                <option value="high">高危</option>
+                <option value="warning">中等</option>
+                <option value="low">低风险</option>
+              </select>
+              <button class="wb-refresh-btn" onclick="refreshAll()">🔄 刷新</button>
+            </div>
+          </div>
+          <div id="patient-list" style="min-height: 200px;">
+          <div id="event-detail" style="min-height: 100px;"></div>
+            <div class="cc-empty">
+              <div class="cc-empty-icon">📋</div>
+              <div class="cc-empty-title">请先加载演示数据</div>
+            </div>
+          </div>
+          <div class="wb-pagination" id="pagination" style="display:none;">
+            <span id="pagination-info">共 0 条</span>
+            <div class="wb-page-btns" id="pagination-btns"></div>
+          </div>
+        </div>
+
+        <!-- Notification Panel -->
+        <div class="wb-notif-panel">
+          <div class="wb-notif-header">
+            <div class="wb-notif-title">实时通知</div>
+            <span class="wb-notif-more" onclick="toggleNotifications()">更多 ›</span>
+          </div>
+          <div class="wb-notif-list" id="notification-list">
+            <div class="cc-empty" style="padding: 40px 20px;">
+              <div class="cc-empty-icon">🔔</div>
+              <div class="cc-empty-title">暂无通知</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Demo Section -->
+      <div class="wb-demo-section">
+        <div class="wb-demo-header">
+          <div class="wb-demo-title">📋 演示数据 — 选择脱敏时间线执行回放</div>
+          <div class="wb-clock-controls">
+            <button class="wb-clock-btn" onclick="advanceClock(5)">+5分钟</button>
+            <button class="wb-clock-btn" onclick="advanceClock(15)">+15分钟</button>
+            <button class="wb-clock-btn" onclick="advanceClock(60)">+1小时</button>
+          </div>
+        </div>
+        <div class="wb-demo-btns" id="scenario-buttons"></div>
+        <div class="wb-demo-result" id="replay-result"></div>
+        <div id="clock-result" style="margin-top:4px;font-size:11px;color:#9CA3AF"></div>
+      </div>
+
+      <!-- Task Section -->
+      <div class="wb-task-section" id="task-section">
+        <div class="wb-task-header">
+          <div>
+            <div style="font-weight:600;font-size:16px;">📋 临床任务</div>
+            <div id="task-user-info" style="font-size:12px;color:#6B7280;margin-top:2px;"></div>
+          </div>
+          <button class="wb-more-btn" onclick="closeTaskSection()">✕</button>
+        </div>
+        <div class="wb-task-tabs">
+          <button class="wb-task-tab active" data-tab="my" onclick="filterTasks('my')">我的待办</button>
+          <button class="wb-task-tab" data-tab="available" onclick="filterTasks('available')">病区待办</button>
+          <button class="wb-task-tab" data-tab="overdue" onclick="filterTasks('overdue')">已超时</button>
+        </div>
+        <div id="task-list" class="wb-task-list">
+          <div class="cc-empty" style="padding: 30px;">
+            <div class="cc-empty-title">暂无待办任务</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
 
-<!-- Task panel -->
-<div class="task-section" id="task-section">
-  <div class="task-header">
-    <h3>📋 临床任务</h3>
-    <div class="task-user-info" id="task-user-info" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
-    <button class="close-btn" onclick="closeTaskSection()">✕</button>
+<!-- Notification Dropdown (overlay) -->
+<div class="cc-notification-panel" id="notification-dropdown">
+  <div class="cc-notification-header">
+    <span style="font-weight:600;">站内通知</span>
+    <button onclick="closeNotifications()" style="background:none;border:none;cursor:pointer;font-size:18px;">✕</button>
   </div>
-  <div class="task-tabs">
-    <button class="task-tab active" data-tab="my" onclick="filterTasks('my')">我的待办</button>
-    <button class="task-tab" data-tab="available" onclick="filterTasks('available')">病区待办</button>
-    <button class="task-tab" data-tab="overdue" onclick="filterTasks('overdue')">已超时</button>
-  </div>
-  <div id="task-list" class="task-list">
-    <div class="empty-state">暂无待办任务</div>
+  <div id="notification-dropdown-list" class="cc-notification-list">
+    <div class="cc-empty" style="padding: 40px 20px;">
+      <div class="cc-empty-title">暂无通知</div>
+    </div>
   </div>
 </div>
 
-<div class="modal-overlay" id="action-modal">
-  <div class="modal">
+<!-- Modal -->
+<div class="wb-modal-overlay" id="action-modal">
+  <div class="wb-modal">
     <h3 id="modal-title">确认操作</h3>
     <div id="modal-body"></div>
-    <div class="modal-actions">
+    <div class="wb-modal-actions">
       <button class="cancel" id="modal-cancel-button">取消</button>
       <button class="confirm" id="modal-confirm-button">确认</button>
     </div>
   </div>
 </div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
 
 <script>
 // ====================================================================
@@ -294,7 +406,6 @@ details.tech-info summary:hover { color: var(--primary); }
 // ====================================================================
 
 const API = '/api/v1';
-// ORG_ID 和 ACTOR_ID 通过 currentActor 获取
 
 const DEMO_SCENARIOS = [
   'gradual-deterioration', 'same-time-revision', 'missing-data',
@@ -302,29 +413,29 @@ const DEMO_SCENARIOS = [
 ];
 
 // ====================================================================
-// Chinese translations — centralized dictionary
+// Chinese translations
 // ====================================================================
 
 const SEVERITY_CN = {
   critical: '危急', high: '高危', warning: '中危', moderate: '中危',
-  info: '提示', low: '低危', ungraded: '未分级',
+  info: '提示', low: '低风险', ungraded: '未分级',
 };
 
 const STATUS_CN = {
   open: '待确认', acknowledged: '已确认', assessing: '评估中',
   action_in_progress: '处置中', pending_review: '待复查',
   resolved: '已解除', dismissed_false_positive: '已驳回',
-  cancelled_data_error: '已取消（数据错误）', closed: '已关闭',
+  cancelled_data_error: '已取消', closed: '已关闭',
 };
 
 const PRIORITY_CN = {
-  p0: 'P0 · 紧急', p1: 'P1 · 高优先级',
-  p2: 'P2 · 中优先级', p3: 'P3 · 低优先级',
+  p0: 'P0·紧急', p1: 'P1·高优先级',
+  p2: 'P2·中优先级', p3: 'P3·低优先级',
 };
 
 const DATA_QUALITY_CN = {
   valid: '有效', suspect: '可疑', invalid: '无效',
-  missing: '缺失', stale: '过期', future: '未来数据，已排除',
+  missing: '缺失', stale: '过期', future: '未来数据',
 };
 
 const ACTION_CN = {
@@ -332,36 +443,22 @@ const ACTION_CN = {
   reopen: '重新开启', ignore: '已忽略',
 };
 
-// Lifecycle history type display
 const HISTORY_TYPE_CN = {
-  ACKNOWLEDGEMENT: '确认事件',
-  ASSESSMENT_STARTED: '开始临床评估',
-  ASSESSMENT: '临床评估',
-  ACTION: '记录处置',
-  INTERVENTION: '处置措施',
-  REVIEW_SCHEDULED: '安排复查',
-  REVIEW: '临床复查',
-  RESOLUTION: '解除事件',
-  RESOLVED: '已解除',
-  REOPENED: '重新开启',
-  CANCELLED: '已取消',
-  DISMISSED_FALSE_POSITIVE: '排除误报',
-  CANCELLED_DATA_ERROR: '因数据问题取消',
+  ACKNOWLEDGEMENT: '确认事件', ASSESSMENT_STARTED: '开始评估',
+  ASSESSMENT: '临床评估', ACTION: '记录处置', INTERVENTION: '处置措施',
+  REVIEW_SCHEDULED: '安排复查', REVIEW: '临床复查', RESOLUTION: '解除事件',
+  RESOLVED: '已解除', REOPENED: '重新开启', CANCELLED: '已取消',
+  DISMISSED_FALSE_POSITIVE: '排除误报', CANCELLED_DATA_ERROR: '因数据取消',
   ESCALATION: '风险升级',
 };
 
-// History field label translations
 const HISTORY_FIELD_CN = {
   by: '操作人', at: '操作时间', reason: '原因', note: '备注',
   action: '处置措施', review: '复查结果', status: '状态', version: '版本',
 };
 
-// Actor display mapping
-const ACTOR_CN = {
-  'demo-clinician-001': '演示临床人员001',
-};
+const ACTOR_CN = { 'demo-clinician-001': '演示临床人员001' };
 
-// Scenario display names
 const SCENARIO_CN = {
   'gradual-deterioration': '渐进性恶化',
   'same-time-revision': '同时间数据修订',
@@ -371,13 +468,12 @@ const SCENARIO_CN = {
   'relapse-after-resolution': '解除后复发',
 };
 
-// Rule display names
 const RULE_CN = {
-  'scoresofa_2_2025': 'SOFA-2 器官功能评分（2025版）',
-  'scorenews2_2017': 'NEWS2 早期预警评分（2017版）',
-  'scoreqsofa_sepsis3_2016': 'qSOFA 脓毒症筛查（2016版）',
-  'scoreclassic_sofa_1996': '经典SOFA评分（1996版）',
-  'scorekdigo_aki_2012': 'KDIGO 急性肾损伤（2012版）',
+  'scoresofa_2_2025': 'SOFA-2 器官功能评分',
+  'scorenews2_2017': 'NEWS2 早期预警评分',
+  'scoreqsofa_sepsis3_2016': 'qSOFA 脓毒症筛查',
+  'scoreclassic_sofa_1996': '经典SOFA评分',
+  'scorekdigo_aki_2012': 'KDIGO 急性肾损伤',
   'scoremews_candidate': 'MEWS 早期预警评分',
 };
 
@@ -387,32 +483,51 @@ const RESULT_STATUS_CN = {
 };
 
 const EVIDENCE_CODE_CN = {
-  GCS: '格拉斯哥昏迷评分（GCS）', PaO2: '动脉血氧分压（PaO₂）',
-  FiO2: '吸入氧浓度（FiO₂）', PLT: '血小板计数（PLT）',
-  TBIL: '总胆红素（TBIL）', CREA: '肌酐（CREA）',
-  MAP: '平均动脉压（MAP）', HR: '心率（HR）',
-  RR: '呼吸频率（RR）', SpO2: '血氧饱和度（SpO₂）',
+  GCS: '格拉斯哥昏迷评分', PaO2: '动脉血氧分压',
+  FiO2: '吸入氧浓度', PLT: '血小板计数',
+  TBIL: '总胆红素', CREA: '肌酐',
+  MAP: '平均动脉压', HR: '心率',
+  RR: '呼吸频率', SpO2: '血氧饱和度',
   TEMP: '体温', SBP: '收缩压', DBP: '舒张压',
   WBC: '白细胞计数', LAC: '乳酸',
 };
 
-// Lifecycle action config — single source of truth for UI
 const LIFECYCLE_ACTIONS = {
-  acknowledge: { label: '确认事件', endpoint: 'acknowledge', confirmTitle: '确认风险事件', cls: 'ack' },
-  start_assessment: { label: '开始评估', endpoint: 'start-assessment', confirmTitle: '开始临床评估', cls: 'assess' },
-  record_action: { label: '记录干预', endpoint: 'actions', confirmTitle: '记录处置措施', cls: 'action' },
-  schedule_review: { label: '安排复查', endpoint: 'schedule-review', confirmTitle: '安排临床复查', cls: 'review' },
-  resolve: { label: '解除事件', endpoint: 'resolve', confirmTitle: '解除风险事件', cls: 'resolve' },
+  acknowledge: { label: '签收事件', endpoint: 'acknowledge', confirmTitle: '签收风险事件', cls: 'primary' },
+  start_assessment: { label: '开始评估', endpoint: 'start-assessment', confirmTitle: '开始评估', cls: '' },
+  record_action: { label: '记录处置', endpoint: 'actions', confirmTitle: '记录处置措施', cls: '' },
+  schedule_review: { label: '安排复核', endpoint: 'schedule-review', confirmTitle: '安排复核', cls: '' },
+  resolve: { label: '解除事件', endpoint: 'resolve', confirmTitle: '解除风险事件', cls: 'success' },
 };
 
-// Error message mapping
 const ERROR_MESSAGES_CN = {
-  invalid_lifecycle_transition: '当前状态不允许执行该操作，请刷新后重试。',
-  optimistic_lock_conflict: '该事件已被其他用户更新，页面将重新加载最新状态。',
-  version_conflict: '该事件已被其他用户更新，页面将重新加载最新状态。',
-  not_found: '风险事件不存在或您无权访问。',
-  validation_error: '提交内容不完整，请检查后重试。',
+  invalid_lifecycle_transition: '当前状态不允许执行该操作',
+  optimistic_lock_conflict: '该事件已被其他用户更新',
+  version_conflict: '该事件已被其他用户更新',
+  not_found: '风险事件不存在',
+  validation_error: '提交内容不完整',
 };
+
+const TASK_TYPE_CN = {
+  acknowledge_event: '确认风险事件', start_assessment: '开始评估',
+  record_intervention: '记录干预', schedule_review: '安排复查',
+  complete_review: '完成复查', handoff_review: '交接班移交',
+};
+
+const TASK_STATUS_CN = {
+  pending: '待领取', assigned: '已分配', in_progress: '处理中',
+  completed: '已完成', overdue: '已超时', escalated: '已升级', cancelled: '已取消',
+};
+
+const TASK_PRIORITY_CN = { urgent: '紧急', high: '高优', medium: '中优', low: '低优' };
+
+const NOTIF_TYPE_CN = {
+  task_assigned: '任务指派', task_due_soon: '即将超时', task_overdue: '任务超时',
+  task_escalated: '任务升级', task_reassigned: '任务转派', handoff_required: '交班移交',
+  event_escalated: '事件升级', review_due: '复查到期',
+};
+
+const NOTIF_SEVERITY_CN = { info: '提示', warning: '警告', critical: '紧急' };
 
 function cn(dict, key, fallback) {
   if (key == null) return fallback || '—';
@@ -427,7 +542,8 @@ function fmtId(id) {
 
 function fmtTime(iso) {
   if (!iso) return '—';
-  try { return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso)); } catch (_e) { return iso; }
+  try { return new Intl.DateTimeFormat('zh-CN', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' }).format(new Date(iso)); }
+  catch (_e) { return iso; }
 }
 
 // ====================================================================
@@ -441,7 +557,12 @@ let selectedEvent = null;
 let pendingAction = null;
 let loadingAllDemo = false;
 let lifecycleRequestInFlight = false;
-let currentActor = null;  // 从 /session/current 获取
+let currentActor = null;
+let currentTasks = [];
+let currentAvailableTasks = [];
+let currentNotifications = [];
+let unreadCount = 0;
+let taskFilter = 'my';
 
 // ====================================================================
 // Toast
@@ -449,7 +570,7 @@ let currentActor = null;  // 从 /session/current 获取
 
 function showToast(msg, type = 'success') {
   const t = document.createElement('div');
-  t.className = 'toast ' + type;
+  t.className = 'wb-toast ' + type;
   t.textContent = msg;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 3000);
@@ -460,7 +581,8 @@ function showToast(msg, type = 'success') {
 // ====================================================================
 
 async function safeErrorMessage(response) {
-  try { const d = await response.json(); return d.detail || d.error || `HTTP ${response.status}`; } catch (_e) { return `HTTP ${response.status}`; }
+  try { const d = await response.json(); return d.detail || d.error || `HTTP ${response.status}`; }
+  catch (_e) { return `HTTP ${response.status}`; }
 }
 
 async function api(path, opts = {}) {
@@ -477,12 +599,8 @@ async function api(path, opts = {}) {
     }
     return data;
   } catch (e) {
-    if (!e.code) {
-      const cnMsg = cn(ERROR_MESSAGES_CN, e.code, e.message);
-      showToast(cnMsg, 'error');
-    } else {
-      showToast(cn(ERROR_MESSAGES_CN, e.code, e.message), 'error');
-    }
+    const cnMsg = cn(ERROR_MESSAGES_CN, e.code, e.message);
+    showToast(cnMsg, 'error');
     throw e;
   }
 }
@@ -495,7 +613,7 @@ async function replayDemoScenario(scenario) {
   const res = await fetch(`${API}/demo/timelines/${encodeURIComponent(scenario)}/replay`, {
     method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, body: '{}',
   });
-  if (!res.ok) { const m = await safeErrorMessage(res); throw new Error(`场景 ${scenario} 加载失败: ${res.status} ${m}`); }
+  if (!res.ok) { const m = await safeErrorMessage(res); throw new Error(`场景加载失败: ${res.status} ${m}`); }
   return await res.json();
 }
 
@@ -505,7 +623,7 @@ async function loadDemo(scenario) {
   if (btn) { btn.disabled = true; btn.textContent = '⏳ ' + displayName; }
   try {
     const report = await replayDemoScenario(scenario);
-    if (btn) { btn.textContent = '✅ ' + displayName; btn.className = 'scenario-btn active'; }
+    if (btn) { btn.textContent = '✅ ' + displayName; btn.className = 'wb-demo-btn active'; }
     renderReplayResult(scenario, report);
     await refreshAll();
   } catch (e) {
@@ -515,7 +633,7 @@ async function loadDemo(scenario) {
 }
 
 function setDemoButtonsDisabled(disabled) {
-  document.querySelectorAll('.scenario-btn[data-scenario]').forEach(b => { b.disabled = disabled; });
+  document.querySelectorAll('.wb-demo-btn[data-scenario]').forEach(b => { b.disabled = disabled; });
   const lb = document.getElementById('load-all-demo-button');
   if (lb) lb.disabled = disabled;
 }
@@ -533,7 +651,7 @@ async function loadAllDemo() {
         const r = await replayDemoScenario(s);
         results.push({ scenario: s, report: r, error: null });
         const btn = document.querySelector(`[data-scenario="${s}"]`);
-        if (btn) { btn.textContent = '✅ ' + displayName; btn.className = 'scenario-btn active'; }
+        if (btn) { btn.textContent = '✅ ' + displayName; btn.className = 'wb-demo-btn active'; }
       } catch (e) {
         results.push({ scenario: s, report: null, error: e.message });
         const btn = document.querySelector(`[data-scenario="${s}"]`);
@@ -571,7 +689,7 @@ async function loadScenarios() {
     container.innerHTML = '';
     for (const [key, desc] of Object.entries(scenarios)) {
       const btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'scenario-btn';
+      btn.type = 'button'; btn.className = 'wb-demo-btn';
       btn.setAttribute('data-scenario', key);
       btn.textContent = cn(SCENARIO_CN, key, key);
       btn.title = `${key} — ${desc}`;
@@ -588,14 +706,20 @@ async function loadScenarios() {
 async function refreshAll() { await Promise.all([loadPatients(), loadEvents()]); updateStats(); }
 
 async function loadPatients() {
-  try { const d = await api(`/risk-patients?organization_id=${getOrgId()}&limit=100`); currentPatients = d.patients; renderPatients(); } catch (_e) {}
+  try {
+    const d = await api(`/risk-patients?organization_id=${getOrgId()}&limit=100`);
+    currentPatients = d.patients;
+    renderPatients();
+  } catch (_e) {}
 }
 
 async function loadEvents() {
   try {
     let url = `/risk-events?organization_id=${getOrgId()}&limit=100`;
     if (selectedPatient) url += `&patient_id=${selectedPatient.patient_id}&encounter_id=${selectedPatient.encounter_id}`;
-    const d = await api(url); currentEvents = d.events; renderEvents();
+    const d = await api(url);
+    currentEvents = d.events;
+    renderEvents();
   } catch (_e) {}
 }
 
@@ -609,119 +733,143 @@ async function loadEventDetail(eventId) {
 }
 
 // ====================================================================
-// Render
+// Render - Patient List (Table style)
 // ====================================================================
 
 function renderPatients() {
   const c = document.getElementById('patient-list');
-  if (!currentPatients.length) { c.innerHTML = '<div class="empty-state">无活跃患者</div>'; return; }
-  c.innerHTML = currentPatients.map(p => `
-    <div class="list-item ${selectedPatient && selectedPatient.patient_id === p.patient_id ? 'active' : ''}"
-         onclick="selectPatient('${p.patient_id}', '${p.encounter_id}')">
-      <div class="item-title">${p.patient_id}</div>
-      <div class="item-sub">${p.encounter_id} · ${p.active_event_count} 事件 <span class="badge ${p.highest_severity}">${cn(SEVERITY_CN, p.highest_severity)}</span></div>
-    </div>`).join('');
-}
+  if (!currentPatients.length) {
+    c.innerHTML = '<div class="cc-empty"><div class="cc-empty-icon">👤</div><div class="cc-empty-title">无活跃患者</div></div>';
+    return;
+  }
 
-function renderEvents() {
-  const c = document.getElementById('event-list');
-  if (!currentEvents.length) { c.innerHTML = '<div class="empty-state">无风险事件</div>'; return; }
-  c.innerHTML = currentEvents.map(e => `
-    <div class="list-item ${selectedEvent && selectedEvent.event_id === e.event_id ? 'active' : ''}"
-         onclick="loadEventDetail('${e.event_id}')">
-      <div class="item-title">
-        <span class="badge ${e.severity}">${cn(SEVERITY_CN, e.severity)}</span>
-        <span class="badge ${e.status}">${cn(STATUS_CN, e.status)}</span>
-        ${cn(PRIORITY_CN, e.priority)}
-      </div>
-      <div class="item-sub">${cn(RULE_CN, e.rule_id, e.rule_id)} · ${fmtTime(e.updated_at)}</div>
-    </div>`).join('');
-}
+  let html = `<div class="cc-table-wrapper"><table class="wb-table">
+    <thead><tr>
+      <th>床位</th><th>患者姓名</th><th>年龄/性别</th><th>风险等级</th><th>评分</th><th>最近事件</th><th>状态</th><th>操作</th>
+    </tr></thead><tbody>`;
 
-function renderEventDetail(event, history) {
-  const c = document.getElementById('event-detail');
-  const allowedActions = event.allowed_actions || [];
-  const actionsHtml = allowedActions.map(a => {
-    const cfg = LIFECYCLE_ACTIONS[a];
-    if (!cfg) return '';
-    return `<button class="lifecycle-btn ${cfg.cls}" data-action="${a}" onclick="executeLifecycleAction('${a}')">${cfg.label}</button>`;
-  }).join('');
+  currentPatients.forEach(p => {
+    const severityClass = cn({critical:'critical',high:'high',warning:'medium',low:'low'}, p.highest_severity, 'info');
+    const scoreClass = cn({critical:'critical',high:'high',warning:'medium',low:'low'}, p.highest_severity, '');
+    const isSelected = selectedPatient && selectedPatient.patient_id === p.patient_id;
 
-  const isResolved = event.status === 'resolved';
+    html += `<tr style="${isSelected ? 'background:#EFF6FF;' : ''}" onclick="selectPatient('${p.patient_id}','${p.encounter_id}')">
+      <td class="bed">${p.bed_code || p.patient_id}</td>
+      <td><b>${p.patient_name || p.patient_id}</b></td>
+      <td>${p.age || '--'} / ${p.gender || '--'}</td>
+      <td><span class="cc-badge ${severityClass}">${cn(SEVERITY_CN, p.highest_severity)}</span></td>
+      <td class="score ${scoreClass}">${p.risk_score || '--'}</td>
+      <td>${fmtTime(p.latest_event_time)}</td>
+      <td><span class="cc-status-dot ${p.status === 'active' ? 'active' : 'muted'}"></span>${p.status === 'active' ? '监护中' : '观察中'}</td>
+      <td onclick="event.stopPropagation()">
+        <button class="wb-action-btn" onclick="loadEventDetail('${p.latest_event_id || ''}')">详情</button>
+        <button class="wb-action-btn primary" onclick="selectPatient('${p.patient_id}','${p.encounter_id}')">评估</button>
+        <button class="wb-more-btn">更多 ▾</button>
+      </td>
+    </tr>`;
+  });
 
-  c.innerHTML = `
-    <div class="detail-section">
-      <h3>临床信息</h3>
-      <div class="detail-grid">
-        <div class="label">风险类型</div><div class="value">${event.event_type}</div>
-        <div class="label">严重程度</div><div class="value"><span class="badge ${event.severity}">${cn(SEVERITY_CN, event.severity)}</span></div>
-        <div class="label">当前状态</div><div class="value"><span class="badge ${event.status}">${cn(STATUS_CN, event.status)}</span></div>
-        <div class="label">优先级</div><div class="value">${cn(PRIORITY_CN, event.priority)}</div>
-        <div class="label">风险分数</div><div class="value">${event.risk_score}</div>
-        <div class="label">置信度</div><div class="value">${event.confidence != null ? event.confidence : '—'}</div>
-        <div class="label">创建时间</div><div class="value">${fmtTime(event.created_at)}</div>
-        <div class="label">更新时间</div><div class="value">${fmtTime(event.updated_at)}</div>
-        <div class="label">最后评估</div><div class="value">${fmtTime(event.last_evaluated_at)}</div>
-        <div class="label">复查时间</div><div class="value">${event.next_review_at ? fmtTime(event.next_review_at) : '—'}</div>
-      </div>
-    </div>
-    ${event.evidence.length ? `
-    <div class="detail-section">
-      <h3>临床证据 (${event.evidence.length})</h3>
-      <table class="evidence-table">
-        <tr><th>临床指标</th><th>数值</th><th>单位</th><th>数据质量</th></tr>
-        ${event.evidence.map(ev => `<tr>
-          <td>${cn(EVIDENCE_CODE_CN, ev.code, ev.display_name)}</td>
-          <td>${ev.value_number ?? ev.value_text ?? '—'}</td><td>${ev.unit || '—'}</td>
-          <td><span class="badge ${ev.data_quality === 'valid' ? 'info' : 'warning'}">${cn(DATA_QUALITY_CN, ev.data_quality)}</span></td>
-        </tr>`).join('')}
-      </table>
-    </div>` : ''}
-    ${event.missing_data.length ? `
-    <div class="detail-section">
-      <h3>缺失数据 (${event.missing_data.length})</h3>
-      <table class="evidence-table">
-        <tr><th>临床指标</th><th>分类</th><th>原因</th></tr>
-        ${event.missing_data.map(md => `<tr><td>${cn(EVIDENCE_CODE_CN, md.code, md.display_name)}</td><td>${md.category}</td><td>${md.reason || '—'}</td></tr>`).join('')}
-      </table>
-    </div>` : ''}
-    <div class="detail-section">
-      <h3>处置操作</h3>
-      ${isResolved ? '<div class="resolved-banner">该事件已解除</div>' : `<div class="btn-row" id="lifecycle-actions">${actionsHtml || '<span style="color:var(--text-muted)">当前状态无可执行操作</span>'}</div>`}
-    </div>
-    <div class="detail-section">
-      <h3>生命周期历史</h3>
-      <div class="history-timeline">
-        ${history.entries.length ? history.entries.map(e => `
-          <div class="timeline-entry ${e.record_type.toLowerCase()}">
-            <div class="time">${fmtTime(e.timestamp)}</div>
-            <div class="type">${cn(HISTORY_TYPE_CN, e.record_type, e.record_type)}</div>
-            <div>${e.detail}</div>
-            <div style="color:var(--text-muted)">操作人：${cn(ACTOR_CN, e.actor, e.actor)}</div>
-          </div>`).join('') : '<div class="empty-state">暂无历史记录</div>'}
-      </div>
-    </div>
-    <div class="detail-section">
-      <details class="tech-info">
-        <summary>技术信息（点击展开）</summary>
-        <div class="tech-grid">
-          <div class="label">Event ID</div><div class="value" onclick="copyId('${event.event_id}')" title="点击复制完整 ID">${fmtId(event.event_id)}</div>
-          <div class="label">Finding ID</div><div class="value" onclick="copyId('${event.source_finding_id}')" title="点击复制完整 ID">${fmtId(event.source_finding_id)}</div>
-          <div class="label">Episode Key</div><div class="value" onclick="copyId('${event.episode_key}')" title="点击复制完整 ID">${fmtId(event.episode_key)}</div>
-          <div class="label">Dedup Key</div><div class="value" onclick="copyId('${event.deduplication_key}')" title="点击复制完整 ID">${fmtId(event.deduplication_key)}</div>
-          <div class="label">规则</div><div class="value">${cn(RULE_CN, event.rule_id, event.rule_id)} (v${event.rule_version})</div>
-          <div class="label">版本</div><div class="value">v${event.version}</div>
-        </div>
-      </details>
-    </div>`;
-}
+  html += '</tbody></table></div>';
+  c.innerHTML = html;
 
-function copyId(id) {
-  navigator.clipboard.writeText(id).then(() => showToast('已复制', 'success')).catch(() => {});
+  // Pagination
+  const pagination = document.getElementById('pagination');
+  if (currentPatients.length > 0) {
+    pagination.style.display = 'flex';
+    document.getElementById('pagination-info').textContent = `共 ${currentPatients.length} 条`;
+  }
 }
 
 // ====================================================================
-// Lifecycle actions — driven by allowed_actions from backend
+// Render - Event List
+// ====================================================================
+
+function renderEvents() {
+  // Events are shown in patient context, not as separate list
+}
+
+// ====================================================================
+// Render - Event Detail
+// ====================================================================
+
+function renderEventDetail(event, history) {
+  // Show event detail in a modal or expand in place
+  const c = document.getElementById('patient-list');
+  const allowedActions = event.allowed_actions || [];
+  const isResolved = event.status === 'resolved';
+
+  let actionsHtml = allowedActions.map(a => {
+    const cfg = LIFECYCLE_ACTIONS[a];
+    if (!cfg) return '';
+    return `<button class="wb-action-btn ${cfg.cls}" onclick="executeLifecycleAction('${a}')">${cfg.label}</button>`;
+  }).join(' ');
+
+  const severityBadge = `<span class="cc-badge ${event.severity}">${cn(SEVERITY_CN, event.severity)}</span>`;
+  const statusBadge = `<span class="cc-badge info">${cn(STATUS_CN, event.status)}</span>`;
+
+  const detailHtml = `
+    <div style="padding:16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="font-size:16px;">风险事件详情</h3>
+        <button class="wb-more-btn" onclick="refreshAll()">✕ 关闭</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px;margin-bottom:16px;">
+        <div><span style="color:#6B7280">风险类型:</span> ${event.event_type}</div>
+        <div><span style="color:#6B7280">严重程度:</span> ${severityBadge}</div>
+        <div><span style="color:#6B7280">当前状态:</span> ${statusBadge}</div>
+        <div><span style="color:#6B7280">优先级:</span> ${cn(PRIORITY_CN, event.priority)}</div>
+        <div><span style="color:#6B7280">风险分数:</span> <b>${event.risk_score}</b></div>
+        <div><span style="color:#6B7280">置信度:</span> ${event.confidence != null ? event.confidence : '—'}</div>
+        <div><span style="color:#6B7280">创建时间:</span> ${fmtTime(event.created_at)}</div>
+        <div><span style="color:#6B7280">更新时间:</span> ${fmtTime(event.updated_at)}</div>
+      </div>
+      ${event.evidence && event.evidence.length ? `
+      <div style="margin-bottom:16px;">
+        <div style="font-weight:600;margin-bottom:8px;">临床证据 (${event.evidence.length})</div>
+        <table class="wb-table" style="font-size:12px;">
+          <thead><tr><th>临床指标</th><th>数值</th><th>单位</th><th>数据质量</th></tr></thead>
+          <tbody>${event.evidence.map(ev => `<tr>
+            <td>${cn(EVIDENCE_CODE_CN, ev.code, ev.display_name)}</td>
+            <td>${ev.value_number ?? ev.value_text ?? '—'}</td>
+            <td>${ev.unit || '—'}</td>
+            <td><span class="cc-badge ${ev.data_quality === 'valid' ? 'success' : 'warning'}">${cn(DATA_QUALITY_CN, ev.data_quality)}</span></td>
+          </tr>`).join('')}</tbody>
+        </table>
+      </div>` : ''}
+      <div style="margin-bottom:16px;">
+        <div style="font-weight:600;margin-bottom:8px;">处置操作</div>
+        ${event.status === 'resolved' ? '<div class="wb-resolved">该事件已解除</div>' :
+          `<div style="display:flex;gap:6px;flex-wrap:wrap;">${actionsHtml || '<span style="color:#9CA3AF">当前状态无可执行操作</span>'}</div>`}
+      </div>
+      <div>
+        <div style="font-weight:600;margin-bottom:8px;">生命周期历史</div>
+        <div class="cc-timeline">
+          ${history.entries.length ? history.entries.map(e => `
+            <div class="cc-timeline-item">
+              <div class="cc-timeline-time">${fmtTime(e.timestamp)}</div>
+              <div class="cc-timeline-title">${cn(HISTORY_TYPE_CN, e.record_type, e.record_type)}</div>
+              <div class="cc-timeline-desc">${e.detail}</div>
+              <div style="font-size:11px;color:#9CA3AF;margin-top:2px;">操作人：${cn(ACTOR_CN, e.actor, e.actor)}</div>
+            </div>`).join('') : '<div style="color:#9CA3AF;padding:12px;">暂无历史记录</div>'}
+        </div>
+      </div>
+      <details class="tech-info" style="margin-top:12px;">
+        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#6B7280;">技术信息</summary>
+        <div style="padding:8px 0;font-size:12px;color:#6B7280;line-height:1.8;">
+          <div><b>事件ID:</b> ${event.event_id || '}</div>
+          <div><b>规则ID:</b> ${event.rule_id || '}</div>
+          <div><b>数据源:</b> ${event.data_source || '}</div>
+          <div><b>模型版本:</b> ${event.model_version || '}</div>
+          <div><b>触发条件:</b> ${event.trigger_condition || '}</div>
+        </div>
+      </details>
+    </div>`;
+
+  c.innerHTML = detailHtml;
+}
+
+// ====================================================================
+// Lifecycle actions
 // ====================================================================
 
 async function executeLifecycleAction(actionCode) {
@@ -730,21 +878,19 @@ async function executeLifecycleAction(actionCode) {
 
   const allowedActions = selectedEvent.allowed_actions || [];
   if (!allowedActions.includes(actionCode)) {
-    showToast('当前状态不允许执行该操作，请刷新后重试。', 'error');
+    showToast('当前状态不允许执行该操作', 'error');
     return;
   }
 
   const cfg = LIFECYCLE_ACTIONS[actionCode];
   if (!cfg) { showToast('未知操作', 'error'); return; }
 
-  // For actions that need extra input, show modal
   if (actionCode === 'record_action' || actionCode === 'acknowledge' || actionCode === 'resolve') {
     pendingAction = actionCode;
     openActionModal(actionCode);
     return;
   }
 
-  // Direct execute for start_assessment and schedule_review
   await sendLifecycleCommand(actionCode, {});
 }
 
@@ -754,20 +900,19 @@ function openActionModal(actionCode) {
   document.getElementById('modal-title').textContent = cfg.confirmTitle;
   let fields = '';
   if (actionCode === 'record_action') {
-    fields += '<input id="modal-action-type" placeholder="干预类型 (如 medication_change)">';
+    fields += '<input id="modal-action-type" placeholder="干预类型">';
     fields += '<textarea id="modal-description" placeholder="干预描述"></textarea>';
   }
   if (actionCode === 'acknowledge' || actionCode === 'resolve') {
     fields += '<textarea id="modal-note" placeholder="备注 (可选)"></textarea>';
   }
-  document.getElementById('modal-body').innerHTML = fields || '<p style="color:var(--text-muted)">确认执行此操作？</p>';
+  document.getElementById('modal-body').innerHTML = fields || '<p style="color:#6B7280">确认执行此操作？</p>';
   document.getElementById('action-modal').classList.add('show');
 }
 
 function closeModal() {
   document.getElementById('action-modal').classList.remove('show');
   pendingAction = null;
-  // Reset modal state
   document.getElementById('modal-cancel-button').textContent = '取消';
   document.getElementById('modal-confirm-button').style.display = '';
 }
@@ -788,12 +933,14 @@ async function confirmModalAction() {
   await sendLifecycleCommand(action, extra);
 }
 
+function setLifecycleButtonsDisabled(disabled) {
+  document.querySelectorAll('.wb-action-btn').forEach(btn => { btn.disabled = disabled; });
+  lifecycleRequestInFlight = disabled;
+}
+
 async function sendLifecycleCommand(actionCode, extra) {
   if (!selectedEvent) return;
-  lifecycleRequestInFlight = true;
-  setLifecycleButtonsDisabled(true);
-
-  const cfg = LIFECYCLE_ACTIONS[actionCode];
+    setLifecycleButtonsDisabled(true);  const cfg = LIFECYCLE_ACTIONS[actionCode];
   const event = selectedEvent;
   const body = {
     organization_id: getOrgId(), actor_id: currentActor ? currentActor.actor_id : '',
@@ -813,13 +960,8 @@ async function sendLifecycleCommand(actionCode, extra) {
       await loadEventDetail(event.event_id);
     }
   } finally {
-    lifecycleRequestInFlight = false;
     setLifecycleButtonsDisabled(false);
   }
-}
-
-function setLifecycleButtonsDisabled(disabled) {
-  document.querySelectorAll('#lifecycle-actions .lifecycle-btn').forEach(b => { b.disabled = disabled; });
 }
 
 // ====================================================================
@@ -829,7 +971,6 @@ function setLifecycleButtonsDisabled(disabled) {
 function selectPatient(patientId, encounterId) {
   selectedPatient = { patient_id: patientId, encounter_id: encounterId };
   selectedEvent = null;
-  document.getElementById('event-detail').innerHTML = '<div class="empty-state">选择事件查看详情</div>';
   loadEvents();
   renderPatients();
 }
@@ -839,72 +980,41 @@ function selectPatient(patientId, encounterId) {
 // ====================================================================
 
 function updateStats() {
-  document.getElementById('stat-patients').textContent = currentPatients.length;
+  document.getElementById('stat-open-events').textContent = currentPatients.length;
   const open = currentEvents.filter(e => !['resolved', 'dismissed_false_positive', 'cancelled_data_error'].includes(e.status));
-  document.getElementById('stat-open-events').textContent = open.length;
-  document.getElementById('stat-high-events').textContent = open.filter(e => ['high', 'critical'].includes(e.severity)).length;
   document.getElementById('stat-pending-events').textContent = open.filter(e => e.status === 'open').length;
+  document.getElementById('stat-high-events').textContent = open.filter(e => ['high', 'critical'].includes(e.severity)).length;
 }
 
 // ====================================================================
-// Task and Notification translations
+// Session / Current Actor
 // ====================================================================
 
-const TASK_TYPE_CN = {
-  acknowledge_event: '确认风险事件',
-  start_assessment: '开始临床评估',
-  record_intervention: '记录临床干预',
-  schedule_review: '安排临床复查',
-  complete_review: '完成复查并解除事件',
-  handoff_review: '交接班移交',
-};
+async function loadCurrentActor() {
+  try {
+    const data = await api('/session/current');
+    currentActor = data;
+    renderCurrentUser();
+  } catch (e) {
+    currentActor = null;
+    document.getElementById('user-display-name').textContent = '未接入系统';
+    document.getElementById('user-roles-display').textContent = '请管理员配置';
+  }
+}
 
-const TASK_STATUS_CN = {
-  pending: '待领取',
-  assigned: '已分配',
-  in_progress: '处理中',
-  completed: '已完成',
-  overdue: '已超时',
-  escalated: '已升级',
-  cancelled: '已取消',
-};
+function renderCurrentUser() {
+  if (!currentActor) return;
+  document.getElementById('user-display-name').textContent = currentActor.display_name || currentActor.actor_id;
+  document.getElementById('user-roles-display').textContent = (currentActor.roles_cn || currentActor.roles || []).join('、');
+  document.getElementById('user-avatar').textContent = (currentActor.display_name || 'U').charAt(0);
+}
 
-const TASK_PRIORITY_CN = {
-  urgent: '紧急',
-  high: '高优先级',
-  medium: '中优先级',
-  low: '低优先级',
-};
-
-const NOTIF_TYPE_CN = {
-  task_assigned: '任务指派',
-  task_due_soon: '即将超时',
-  task_overdue: '任务超时',
-  task_escalated: '任务升级',
-  task_reassigned: '任务转派',
-  handoff_required: '交班移交',
-  event_escalated: '事件升级',
-  review_due: '复查到期',
-};
-
-const NOTIF_SEVERITY_CN = {
-  info: '提示',
-  warning: '警告',
-  critical: '紧急',
-};
+function getOrgId() {
+  return currentActor ? currentActor.organization_id : '';
+}
 
 // ====================================================================
-// Task state
-// ====================================================================
-
-let currentTasks = [];
-let currentAvailableTasks = [];
-let currentNotifications = [];
-let unreadCount = 0;
-let taskFilter = 'my';
-
-// ====================================================================
-// Notification functions
+// Notifications
 // ====================================================================
 
 async function loadNotifications() {
@@ -939,16 +1049,36 @@ function renderNotifications() {
   const list = document.getElementById('notification-list');
   if (!list) return;
   if (!currentNotifications.length) {
-    list.innerHTML = '<div class="empty-state">暂无通知</div>';
+    list.innerHTML = '<div class="cc-empty" style="padding:40px 20px;"><div class="cc-empty-icon">🔔</div><div class="cc-empty-title">暂无通知</div></div>';
     return;
   }
-  list.innerHTML = currentNotifications.map(n => `
-    <div class="notification-item ${n.status === 'unread' ? 'unread' : ''}" onclick="handleNotificationClick('${n.notification_id}', '${n.status}')">
-      <div class="notif-title">${cn(NOTIF_TYPE_CN, n.notification_type, n.notification_type)}</div>
-      <div>${cn(NOTIF_SEVERITY_CN, n.severity, n.severity)} · ${n.message_code}</div>
-      <div class="notif-time">${fmtTime(n.created_at)}</div>
-    </div>
-  `).join('');
+
+  const iconMap = {
+    task_assigned: { icon: '📋', cls: 'blue' },
+    task_due_soon: { icon: '⏰', cls: 'orange' },
+    task_overdue: { icon: '🔴', cls: 'red' },
+    task_escalated: { icon: '⬆️', cls: 'red' },
+    event_escalated: { icon: '⚠️', cls: 'red' },
+    review_due: { icon: '🔍', cls: 'purple' },
+    handoff_required: { icon: '🔄', cls: 'blue' },
+    task_reassigned: { icon: '👤', cls: 'blue' },
+  };
+
+  list.innerHTML = currentNotifications.map(n => {
+    const cfg = iconMap[n.notification_type] || { icon: '🔔', cls: 'blue' };
+    const sevLabel = cn(NOTIF_SEVERITY_CN, n.severity, n.severity);
+    return `<div class="wb-notif-item ${n.status === 'unread' ? 'unread' : ''}" onclick="handleNotificationClick('${n.notification_id}','${n.status}')">
+      <div class="wb-notif-icon ${cfg.cls}">${cfg.icon}</div>
+      <div class="wb-notif-content">
+        <div class="wb-notif-top">
+          <span class="wb-notif-label">${cn(NOTIF_TYPE_CN, n.notification_type, n.notification_type)}</span>
+          <span class="wb-notif-time">${fmtTime(n.created_at)}</span>
+        </div>
+        <div class="wb-notif-desc">${n.message_code || ''}</div>
+        <span class="wb-notif-tag ${n.severity === 'critical' ? 'urgent' : n.severity === 'warning' ? 'high' : 'info'}">${sevLabel}</span>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 async function handleNotificationClick(notificationId, status) {
@@ -965,51 +1095,17 @@ async function handleNotificationClick(notificationId, status) {
 }
 
 function toggleNotifications() {
-  const dropdown = document.getElementById('notification-dropdown');
-  if (dropdown.style.display === 'none') {
-    dropdown.style.display = 'block';
-    loadNotifications();
+  const panel = document.getElementById('notification-dropdown');
+  if (panel.classList.contains('show')) {
+    panel.classList.remove('show');
   } else {
-    dropdown.style.display = 'none';
+    panel.classList.add('show');
+    loadNotifications();
   }
 }
 
 function closeNotifications() {
-  document.getElementById('notification-dropdown').style.display = 'none';
-}
-
-// ====================================================================
-// Session / Current Actor
-// ====================================================================
-
-async function loadCurrentActor() {
-  try {
-    const data = await api('/session/current');
-    currentActor = data;
-    renderCurrentUser();
-  } catch (e) {
-    console.error('加载当前用户失败:', e);
-    currentActor = null;
-    document.getElementById('user-display-name').textContent = '未接入认证系统';
-    document.getElementById('user-roles-display').textContent = '请联系管理员';
-    document.getElementById('user-org-display').textContent = '';
-    document.getElementById('user-mode-display').textContent = '';
-    showToast('当前用户加载失败，任务功能不可用', 'error');
-  }
-}
-
-function renderCurrentUser() {
-  if (!currentActor) return;
-  document.getElementById('user-display-name').textContent = currentActor.display_name || currentActor.actor_id;
-  document.getElementById('user-roles-display').textContent = '角色：' + (currentActor.roles_cn || currentActor.roles).join('、');
-  document.getElementById('user-org-display').textContent = (currentActor.organization_display || currentActor.organization_id) + ' · ' + (currentActor.facility_display || currentActor.facility_id);
-  document.getElementById('user-mode-display').innerHTML = currentActor.demo_mode
-    ? '<span class="mode-badge">演示模式</span>'
-    : '';
-}
-
-function getOrgId() {
-  return currentActor ? currentActor.organization_id : '';
+  document.getElementById('notification-dropdown').classList.remove('show');
 }
 
 // ====================================================================
@@ -1018,56 +1114,24 @@ function getOrgId() {
 
 async function loadTasks() {
   if (!currentActor) return;
-
   const orgId = getOrgId();
-
   try {
     const myData = await api(`/tasks/my?organization_id=${orgId}`);
     currentTasks = myData.tasks || [];
-  } catch (e) {
-    console.error('加载我的待办失败:', e);
-    currentTasks = [];
-    showToast('任务加载失败，请检查当前用户信息', 'error');
-  }
-
+  } catch (e) { currentTasks = []; }
   try {
     const availData = await api(`/tasks/available?organization_id=${orgId}`);
     currentAvailableTasks = availData.tasks || [];
-  } catch (e) {
-    console.error('加载病区待办失败:', e);
-    currentAvailableTasks = [];
-  }
-
+  } catch (e) { currentAvailableTasks = []; }
   renderTasks();
   updateTaskStats();
 }
 
-async function loadTaskStats() {
-  if (!currentActor) return;
-  const orgId = getOrgId();
-
-  try {
-    // 我的待办数量
-    document.getElementById('stat-my-tasks').textContent = currentTasks.length;
-
-    // 病区可领取数量
-    document.getElementById('stat-available-tasks').textContent = currentAvailableTasks.length;
-
-    // 即将超时和已超时
-    const allTasks = [...currentTasks, ...currentAvailableTasks];
-    const dueSoon = allTasks.filter(t => t.time_status && t.time_status.due_soon).length;
-    const overdue = allTasks.filter(t => t.time_status && t.time_status.overdue).length;
-    document.getElementById('stat-due-soon').textContent = dueSoon;
-    document.getElementById('stat-overdue-tasks').textContent = overdue;
-  } catch (_e) {}
-}
-
 function updateTaskStats() {
   document.getElementById('stat-my-tasks').textContent = currentTasks.length;
-  document.getElementById('stat-available-tasks').textContent = currentAvailableTasks.length;
   const allTasks = [...currentTasks, ...currentAvailableTasks];
   document.getElementById('stat-due-soon').textContent = allTasks.filter(t => t.time_status && t.time_status.due_soon).length;
-  document.getElementById('stat-overdue-tasks').textContent = allTasks.filter(t => t.time_status && t.time_status.overdue).length;
+  document.getElementById('stat-open-events').textContent = currentPatients.length;
 }
 
 function closeTaskSection() {
@@ -1077,7 +1141,7 @@ function closeTaskSection() {
 
 function filterTasks(filter) {
   taskFilter = filter;
-  document.querySelectorAll('.task-tab').forEach(t => {
+  document.querySelectorAll('.wb-task-tab').forEach(t => {
     t.classList.toggle('active', t.dataset.tab === filter);
   });
   renderTasks();
@@ -1090,50 +1154,35 @@ function renderTasks() {
   let filtered = [];
   let showClaimButton = false;
 
-  if (taskFilter === 'my') {
-    filtered = currentTasks;
-  } else if (taskFilter === 'available') {
-    filtered = currentAvailableTasks;
-    showClaimButton = true;
-  } else if (taskFilter === 'due-soon') {
-    const all = [...currentTasks, ...currentAvailableTasks];
-    filtered = all.filter(t => t.time_status && t.time_status.due_soon && !t.time_status.overdue);
-  } else if (taskFilter === 'overdue') {
+  if (taskFilter === 'my') { filtered = currentTasks; }
+  else if (taskFilter === 'available') { filtered = currentAvailableTasks; showClaimButton = true; }
+  else if (taskFilter === 'overdue') {
     const all = [...currentTasks, ...currentAvailableTasks];
     filtered = all.filter(t => t.time_status && t.time_status.overdue);
   }
 
   if (!filtered.length) {
-    const emptyMsgs = {
-      my: '当前没有分配给你的待办任务。',
-      available: '当前没有可领取的病区任务。',
-      'due-soon': '当前没有即将超时的任务。',
-      overdue: '当前没有已超时的任务。',
-    };
-    list.innerHTML = `<div class="empty-state">${emptyMsgs[taskFilter] || '暂无任务'}</div>`;
+    list.innerHTML = '<div class="cc-empty" style="padding:30px;"><div class="cc-empty-title">暂无待办任务</div></div>';
     return;
   }
 
   list.innerHTML = filtered.map(t => {
     const timeClass = t.time_status?.overdue ? 'overdue' : (t.time_status?.due_soon ? 'due-soon' : '');
     const remainingText = formatRemaining(t.time_status?.remaining_seconds);
-    const priorityBadge = cn(TASK_PRIORITY_CN, t.priority, t.priority);
     const claimBtn = showClaimButton && t.status === 'pending'
-      ? `<button class="task-action-btn primary" onclick="event.stopPropagation();assignTask('${t.task_id}', ${t.version})" style="font-size:11px;padding:4px 8px;margin-left:8px">领取</button>`
+      ? `<button class="wb-task-action primary" onclick="event.stopPropagation();assignTask('${t.task_id}',${t.version})">领取</button>`
       : '';
 
-    return `
-      <div class="task-item ${timeClass}" onclick="showTaskDetail('${t.task_id}')">
-        <div class="task-title">${cn(TASK_TYPE_CN, t.task_type, t.task_type)}</div>
-        <div class="task-meta">
-          <span class="badge ${t.status === 'overdue' ? 'critical' : 'info'}">${cn(TASK_STATUS_CN, t.status, t.status)}</span>
-          ${priorityBadge} · ${remainingText}
-          ${t.time_status?.overdue ? '<span style="color:var(--danger);font-weight:600">⚠️ 已超时</span>' : ''}
-          ${t.time_status?.due_soon ? '<span style="color:var(--warning);font-weight:600">⏰ 即将超时</span>' : ''}
-          ${claimBtn}
-        </div>
+    return `<div class="wb-task-item ${timeClass}" onclick="showTaskDetail('${t.task_id}')">
+      <div class="wb-task-title">${cn(TASK_TYPE_CN, t.task_type, t.task_type)}</div>
+      <div class="wb-task-meta">
+        <span class="cc-badge ${t.status === 'overdue' ? 'danger' : 'info'}">${cn(TASK_STATUS_CN, t.status, t.status)}</span>
+        ${cn(TASK_PRIORITY_CN, t.priority, t.priority)} · ${remainingText}
+        ${t.time_status?.overdue ? '<span style="color:#DC2626;font-weight:600">⚠️ 已超时</span>' : ''}
+        ${t.time_status?.due_soon ? '<span style="color:#D97706;font-weight:600">⏰ 即将超时</span>' : ''}
+        ${claimBtn}
       </div>
-    `;
+    </div>`;
   }).join('');
 }
 
@@ -1151,51 +1200,24 @@ async function showTaskDetail(taskId) {
     const orgId = getOrgId();
     const task = await api(`/tasks/${taskId}?organization_id=${orgId}`);
     const actions = [];
-
     if (task.status === 'pending') {
-      actions.push(`<button class="task-action-btn primary" onclick="assignTask('${task.task_id}', ${task.version})">领取任务</button>`);
+      actions.push(`<button class="wb-task-action primary" onclick="assignTask('${task.task_id}',${task.version})">领取任务</button>`);
     }
     if (['assigned', 'in_progress'].includes(task.status)) {
-      actions.push(`<button class="task-action-btn" onclick="startTask('${task.task_id}', ${task.version})">开始办理</button>`);
-      actions.push(`<button class="task-action-btn" onclick="completeTask('${task.task_id}', ${task.version})">完成任务</button>`);
-      actions.push(`<button class="task-action-btn" onclick="reassignTask('${task.task_id}', ${task.version})">转派</button>`);
-      actions.push(`<button class="task-action-btn" onclick="handoffTask('${task.task_id}', ${task.version})">交班移交</button>`);
+      actions.push(`<button class="wb-task-action" onclick="startTask('${task.task_id}',${task.version})">开始办理</button>`);
+      actions.push(`<button class="wb-task-action" onclick="completeTask('${task.task_id}',${task.version})">完成任务</button>`);
     }
-
     const remainingText = formatRemaining(task.time_status?.remaining_seconds);
-    const timeWarning = task.time_status?.overdue
-      ? '<div style="color:var(--danger);font-weight:600;margin-top:8px">⚠️ 该任务已超时</div>'
-      : task.time_status?.due_soon
-        ? '<div style="color:var(--warning);font-weight:600;margin-top:8px">⏰ 该任务即将超时</div>'
-        : '';
-
-    const assigneeDisplay = task.assigned_actor_id || task.assigned_role || '未指派';
-    const requiredStatus = cn(STATUS_CN, task.required_event_status, task.required_event_status || '--');
-    const targetStatus = cn(STATUS_CN, task.target_event_status, task.target_event_status || '--');
-
     document.getElementById('modal-title').textContent = cn(TASK_TYPE_CN, task.task_type, task.task_type);
     document.getElementById('modal-body').innerHTML = `
-      <div style="font-size:13px">
-        <p><strong>状态：</strong>${cn(TASK_STATUS_CN, task.status, task.status)}</p>
-        <p><strong>优先级：</strong>${cn(TASK_PRIORITY_CN, task.priority, task.priority)}</p>
-        <p><strong>责任人：</strong>${assigneeDisplay}</p>
-        <p><strong>责任角色：</strong>${task.assigned_role || '未指定'}</p>
-        <p><strong>截止时间：</strong>${task.due_at ? fmtTime(task.due_at) : '无'} (${remainingText})</p>
-        <p><strong>事件前置状态：</strong>${requiredStatus}</p>
-        <p><strong>完成后目标状态：</strong>${targetStatus}</p>
-        <p><strong>关联事件：</strong>${fmtId(task.event_id)}</p>
-        ${timeWarning}
-        <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:4px">${actions.join('')}</div>
-        <details class="tech-info" style="margin-top:8px">
-          <summary>技术信息</summary>
-          <div class="tech-grid">
-            <div class="label">Task ID</div><div class="value">${fmtId(task.task_id)}</div>
-            <div class="label">Task Key</div><div class="value">${fmtId(task.task_key)}</div>
-            <div class="label">版本</div><div class="value">v${task.version}</div>
-          </div>
-        </details>
-      </div>
-    `;
+      <div style="font-size:13px;">
+        <p><b>状态:</b> ${cn(TASK_STATUS_CN, task.status, task.status)}</p>
+        <p><b>优先级:</b> ${cn(TASK_PRIORITY_CN, task.priority, task.priority)}</p>
+        <p><b>责任人:</b> ${task.assigned_actor_id || '未指派'}</p>
+        <p><b>截止时间:</b> ${task.due_at ? fmtTime(task.due_at) : '无'} (${remainingText})</p>
+        <p><b>关联事件:</b> ${fmtId(task.event_id)}</p>
+        <div style="margin-top:12px;display:flex;gap:4px;flex-wrap:wrap;">${actions.join('')}</div>
+      </div>`;
     document.getElementById('modal-cancel-button').textContent = '关闭';
     document.getElementById('modal-confirm-button').style.display = 'none';
     document.getElementById('action-modal').classList.add('show');
@@ -1206,30 +1228,20 @@ let assignInFlight = false;
 
 async function assignTask(taskId, version) {
   if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
-  if (assignInFlight) return;  // 防止双击
+  if (assignInFlight) return;
   assignInFlight = true;
   try {
-    const orgId = getOrgId();
     await api(`/tasks/${taskId}/assign`, {
       method: 'POST',
-      body: JSON.stringify({
-        organization_id: orgId,
-        assigned_actor_id: currentActor.actor_id,
-        expected_version: version,
-      }),
+      body: JSON.stringify({ organization_id: getOrgId(), assigned_actor_id: currentActor.actor_id, expected_version: version }),
     });
     showToast('任务领取成功');
     closeModal();
     await Promise.all([loadTasks(), loadNotifications(), loadUnreadCount()]);
   } catch (e) {
     if (e.status === 409) showToast('该任务已被其他人领取', 'error');
-    else if (e.status === 401) showToast('当前用户已失效，请刷新页面', 'error');
-    else if (e.status === 403) showToast('无权领取该任务', 'error');
-    else if (e.status === 404) showToast('任务不存在或不可见', 'error');
     else showToast(e.message || '领取失败', 'error');
-  } finally {
-    assignInFlight = false;
-  }
+  } finally { assignInFlight = false; }
 }
 
 async function startTask(taskId, version) {
@@ -1237,18 +1249,12 @@ async function startTask(taskId, version) {
   try {
     await api(`/tasks/${taskId}/start`, {
       method: 'POST',
-      body: JSON.stringify({
-        organization_id: getOrgId(),
-        assigned_actor_id: currentActor.actor_id,
-        expected_version: version,
-      }),
+      body: JSON.stringify({ organization_id: getOrgId(), assigned_actor_id: currentActor.actor_id, expected_version: version }),
     });
     showToast('任务已开始办理');
     closeModal();
     await loadTasks();
-  } catch (e) {
-    showToast(e.message || '操作失败', 'error');
-  }
+  } catch (e) { showToast(e.message || '操作失败', 'error'); }
 }
 
 async function completeTask(taskId, version) {
@@ -1256,62 +1262,12 @@ async function completeTask(taskId, version) {
   try {
     await api(`/tasks/${taskId}/complete`, {
       method: 'POST',
-      body: JSON.stringify({
-        organization_id: getOrgId(),
-        assigned_actor_id: currentActor.actor_id,
-        expected_version: version,
-      }),
+      body: JSON.stringify({ organization_id: getOrgId(), assigned_actor_id: currentActor.actor_id, expected_version: version }),
     });
     showToast('任务已完成');
     closeModal();
     await Promise.all([loadTasks(), loadUnreadCount()]);
-  } catch (e) {
-    showToast(e.message || '操作失败', 'error');
-  }
-}
-
-async function reassignTask(taskId, version) {
-  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
-  const newActor = prompt('请输入转派目标人员 ID：');
-  if (!newActor) return;
-  try {
-    await api(`/tasks/${taskId}/reassign`, {
-      method: 'POST',
-      body: JSON.stringify({
-        organization_id: getOrgId(),
-        new_actor_id: newActor,
-        expected_version: version,
-      }),
-    });
-    showToast('任务已转派');
-    closeModal();
-    await Promise.all([loadTasks(), loadNotifications()]);
-  } catch (e) {
-    showToast(e.message || '转派失败', 'error');
-  }
-}
-
-async function handoffTask(taskId, version) {
-  if (!currentActor) { showToast('请先加载当前用户', 'error'); return; }
-  const toActor = prompt('请输入交班接手人 ID：');
-  if (!toActor) return;
-  const reason = prompt('交班原因（可选）：') || '交班移交';
-  try {
-    await api(`/tasks/${taskId}/handoff`, {
-      method: 'POST',
-      body: JSON.stringify({
-        organization_id: getOrgId(),
-        handoff_to_actor_id: toActor,
-        handoff_reason: reason,
-        expected_version: version,
-      }),
-    });
-    showToast('已完成交班移交');
-    closeModal();
-    await Promise.all([loadTasks(), loadNotifications()]);
-  } catch (e) {
-    showToast(e.message || '交班失败', 'error');
-  }
+  } catch (e) { showToast(e.message || '操作失败', 'error'); }
 }
 
 // ====================================================================
@@ -1321,8 +1277,7 @@ async function handoffTask(taskId, version) {
 async function advanceClock(minutes) {
   try {
     const data = await api('/demo/clock/advance', {
-      method: 'POST',
-      body: JSON.stringify({ minutes }),
+      method: 'POST', body: JSON.stringify({ minutes }),
     });
     const clockDisplay = document.getElementById('clock-display');
     if (clockDisplay && data.clock) {
@@ -1342,16 +1297,6 @@ async function advanceClock(minutes) {
   }
 }
 
-// Update clock display
-function updateClockDisplay() {
-  const clockDisplay = document.getElementById('clock-display');
-  if (clockDisplay) {
-    // The clock is fixed at 2025-06-15T08:00:00Z initially
-    // After advance, we update from the API response
-    clockDisplay.textContent = '🕐 08:00';
-  }
-}
-
 // ====================================================================
 // Init
 // ====================================================================
@@ -1361,20 +1306,11 @@ document.addEventListener('DOMContentLoaded', async function() {
   document.getElementById('modal-cancel-button').addEventListener('click', closeModal);
   document.getElementById('modal-confirm-button').addEventListener('click', confirmModalAction);
   document.getElementById('notification-bell').addEventListener('click', toggleNotifications);
-  updateClockDisplay();
+
   loadScenarios();
-
-  // 1. 先加载当前用户
   await loadCurrentActor();
-
-  // 2. CurrentActor 加载成功后才加载数据
   if (currentActor) {
-    await Promise.all([
-      refreshAll(),
-      loadTasks(),
-      loadUnreadCount(),
-      loadTaskStats(),
-    ]);
+    await Promise.all([refreshAll(), loadTasks(), loadUnreadCount()]);
   }
 });
 </script>

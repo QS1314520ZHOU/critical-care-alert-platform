@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP — 围术期与手麻协同</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.cc-main{flex:1;display:flex;flex-direction:column;background:var(--cc-bg)}
+.cc-content{flex:1;padding:20px 24px;overflow-y:auto}
+
+/* Tabs */
+.po-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:20px}
+.po-tab{padding:10px 20px;font-size:14px;font-weight:500;color:var(--cc-text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}
+.po-tab:hover{color:var(--cc-primary);background:var(--cc-primary-light);border-radius:8px 8px 0 0}
+.po-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);font-weight:600}
+
+/* Stats */
+.po-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:20px}
+.po-stat{background:white;border-radius:12px;padding:14px 16px;box-shadow:var(--cc-shadow-card);display:flex;align-items:center;gap:12px;transition:transform .2s}
+.po-stat:hover{transform:translateY(-2px)}
+.po-stat-icon{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px}
+.po-stat-icon.blue{background:#EFF6FF;color:#2563EB}
+.po-stat-icon.green{background:#F0FDF4;color:#16A34A}
+.po-stat-icon.orange{background:#FFF7ED;color:#EA580C}
+.po-stat-icon.red{background:#FEF2F2;color:#DC2626}
+.po-stat-icon.purple{background:#F5F3FF;color:#7C3AED}
+.po-stat-icon.cyan{background:#ECFEFF;color:#0891B2}
+.po-stat-label{font-size:11px;color:var(--cc-text-secondary);margin-bottom:2px}
+.po-stat-value{font-size:24px;font-weight:700;line-height:1.2}
+.po-stat-value.info{color:#2563EB}.po-stat-value.success{color:#16A34A}.po-stat-value.warning{color:#EA580C}
+.po-stat-value.danger{color:#DC2626}.po-stat-value.purple{color:#7C3AED}.po-stat-value.cyan{color:#0891B2}
+
+/* 3-column */
+.po-body{display:grid;grid-template-columns:340px 1fr 320px;gap:20px}
+@media(max-width:1400px){.po-body{grid-template-columns:300px 1fr 280px}}
+@media(max-width:1100px){.po-body{grid-template-columns:1fr}}
+
+/* Card */
+.po-card{background:white;border-radius:12px;box-shadow:var(--cc-shadow-card);overflow:hidden}
+.po-card-header{padding:14px 18px;border-bottom:1px solid var(--cc-border);display:flex;align-items:center;justify-content:space-between}
+.po-card-header h3{font-size:15px;font-weight:600}
+.po-card-body{padding:14px 18px}
+.po-card-body.np{padding:0}
+
+/* Gantt */
+.po-gantt{overflow-x:auto}
+.po-gantt-row{display:flex;align-items:center;padding:8px 14px;border-bottom:1px solid var(--cc-border-light);min-height:56px}
+.po-gantt-label{width:80px;flex-shrink:0;font-size:12px;font-weight:600;text-align:right;padding-right:12px}
+.po-gantt-track{flex:1;position:relative;height:32px;background:#F9FAFB;border-radius:6px;overflow:hidden}
+.po-gantt-bar{position:absolute;height:26px;top:3px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;color:white;cursor:pointer;transition:all .2s;min-width:30px}
+.po-gantt-bar:hover{opacity:.85;transform:scaleY(1.1)}
+.po-gantt-bar.surgery{background:#2563EB}
+.po-gantt-bar.prep{background:#93C5FD}
+.po-gantt-bar.recovery{background:#16A34A}
+.po-gantt-bar.cleaning{background:#D1D5DB}
+.po-gantt-bar.emergency{background:#DC2626;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.7}}
+
+.po-gantt-time{display:flex;padding:0 14px 8px 94px;gap:0}
+.po-gantt-time span{flex:1;font-size:9px;color:var(--cc-text-muted);text-align:center}
+
+/* Timeline markers */
+.po-gantt-now{position:absolute;top:0;bottom:0;width:2px;background:#DC2626;z-index:2}
+
+/* Vital charts area */
+.po-vitals{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.po-vital-card{border:1px solid var(--cc-border);border-radius:10px;padding:12px;background:#FAFBFC}
+.po-vital-title{font-size:11px;font-weight:600;color:var(--cc-text-secondary);margin-bottom:6px}
+.po-vital-value{font-size:22px;font-weight:700;margin-bottom:4px}
+.po-vital-trend{font-size:11px;display:flex;align-items:center;gap:4px}
+.po-vital-chart{height:40px;display:flex;align-items:flex-end;gap:2px;margin-top:8px}
+.po-vital-bar{flex:1;background:var(--cc-info);border-radius:2px 2px 0 0;transition:height .3s;opacity:.6}
+
+/* Team */
+.po-team{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.po-team-member{display:flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--cc-border);border-radius:20px;font-size:11px}
+.po-team-dot{width:6px;height:6px;border-radius:50%}
+
+/* Checklist */
+.po-checklist{list-style:none;padding:0;margin:0}
+.po-checklist li{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px;border-bottom:1px solid var(--cc-border-light)}
+.po-checklist li:last-child{border-bottom:none}
+.po-check{width:18px;height:18px;border-radius:4px;border:2px solid var(--cc-border);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;font-size:11px;transition:all .2s}
+.po-check.checked{background:var(--cc-low);border-color:var(--cc-low);color:white}
+
+/* Assessment cards */
+.po-assess{display:flex;flex-direction:column;gap:12px}
+.po-assess-item{border:1px solid var(--cc-border);border-radius:10px;padding:12px}
+.po-assess-title{font-size:12px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.po-assess-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.po-assess-val{font-size:12px;padding:6px 10px;background:var(--cc-bg);border-radius:6px;display:flex;justify-content:space-between}
+.po-assess-val .v{font-weight:700}
+
+/* AI suggestion */
+.po-ai{background:linear-gradient(135deg,#EFF6FF,#F5F3FF);border:1px solid #BFDBFE;border-radius:10px;padding:14px;margin-top:12px}
+.po-ai-header{font-size:12px;font-weight:700;color:var(--cc-primary);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.po-ai-text{font-size:12px;color:#374151;line-height:1.6}
+
+/* Flowchart */
+.po-flow{display:flex;align-items:center;gap:0;margin:16px 0;overflow-x:auto;padding:10px 0}
+.po-flow-step{padding:10px 16px;border-radius:10px;font-size:12px;font-weight:600;text-align:center;min-width:90px;flex-shrink:0;border:2px solid}
+.po-flow-step.active{background:var(--cc-primary);color:white;border-color:var(--cc-primary)}
+.po-flow-step.done{background:var(--cc-low-bg);color:var(--cc-low);border-color:var(--cc-low)}
+.po-flow-step.pending{background:var(--cc-high-bg);color:var(--cc-high);border-color:var(--cc-high)}
+.po-flow-step.future{background:var(--cc-bg);color:var(--cc-text-muted);border-color:var(--cc-border)}
+.po-flow-arrow{font-size:16px;color:var(--cc-text-muted);flex-shrink:0;padding:0 4px}
+
+/* Badge */
+.po-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.po-badge.critical{background:#FEF2F2;color:#DC2626}
+.po-badge.high{background:#FFF7ED;color:#EA580C}
+.po-badge.low{background:#F0FDF4;color:#16A34A}
+.po-badge.info{background:#EFF6FF;color:#2563EB}
+.po-badge.stable{background:#ECFEFF;color:#0891B2}
+
+/* Bottom */
+.po-bottom{display:flex;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid var(--cc-border);flex-wrap:wrap}
+.po-btn{padding:9px 20px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .2s}
+.po-btn-primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary)}
+.po-btn-primary:hover{background:var(--cc-primary-dark)}
+.po-btn-outline{background:white;color:var(--cc-primary);border-color:var(--cc-primary)}
+.po-btn-outline:hover{background:var(--cc-primary-light)}
+.po-btn-red{background:#DC2626;color:white;border-color:#DC2626}
+.po-btn-red:hover{background:#B91C1C}
+.po-btn-green{background:#16A34A;color:white;border-color:#16A34A}
+.po-btn-green:hover{background:#15803D}
+.po-btn-orange{background:#EA580C;color:white;border-color:#EA580C}
+.po-btn-orange:hover{background:#C2410C}
+
+#toast{display:none;position:fixed;bottom:30px;right:30px;background:#1A2332;color:white;padding:12px 24px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:var(--cc-shadow-lg)}
+@media(max-width:900px){.po-stats{grid-template-columns:repeat(3,1fr)}.po-vitals{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo">
+    <div class="logo-icon">🏥</div>
+    <div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div>
+  </div>
+  <nav class="cc-sidebar-nav">
+    <div class="cc-nav-group-label">临床业务</div>
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">首页概览</span></a>
+    <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+    <div class="cc-nav-group-label">围术期管理</div>
+    <a href="/perioperative" class="cc-nav-item active"><span class="nav-icon">🔬</span><span class="nav-label">围术期协同</span></a>
+    <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">监测大屏</span></a>
+    <div class="cc-nav-group-label">预警与数据</div>
+    <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">告警管理</span></a>
+    <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📂</span><span class="nav-label">数据中心</span></a>
+    <div class="cc-nav-group-label">系统</div>
+    <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+  </nav>
+</aside>
+
+<div class="cc-main">
+<header class="cc-header">
+  <div class="cc-header-left"><h1 class="cc-header-title">🔬 围术期与手麻协同</h1></div>
+  <div class="cc-header-right">
+    <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索患者/手术/手术间..."></div>
+    <div class="cc-header-bell" title="通知">🔔<span class="bell-count">8</span></div>
+    <div class="cc-header-user"><div class="user-info"><div class="user-name">吴主任</div><div class="user-role">麻醉科</div></div></div>
+  </div>
+</header>
+
+<div class="cc-content">
+  <!-- Tabs -->
+  <div class="po-tabs">
+    <div class="po-tab active" onclick="switchTab(this)">术前评估</div>
+    <div class="po-tab" onclick="switchTab(this)">术中监护</div>
+    <div class="po-tab" onclick="switchTab(this)">术后转归</div>
+    <div class="po-tab" onclick="switchTab(this)">手麻排程</div>
+  </div>
+
+  <!-- Stats -->
+  <div class="po-stats">
+    <div class="po-stat"><div class="po-stat-icon blue">🏥</div><div><div class="po-stat-label">今日手术</div><div class="po-stat-value info">23</div></div></div>
+    <div class="po-stat"><div class="po-stat-icon green">🟢</div><div><div class="po-stat-label">进行中</div><div class="po-stat-value success">4</div></div></div>
+    <div class="po-stat"><div class="po-stat-icon orange">🔄</div><div><div class="po-stat-label">复苏中</div><div class="po-stat-value warning">2</div></div></div>
+    <div class="po-stat"><div class="po-stat-icon purple">⏳</div><div><div class="po-stat-label">待复苏</div><div class="po-stat-value purple">3</div></div></div>
+    <div class="po-stat"><div class="po-stat-icon cyan">✅</div><div><div class="po-stat-label">已完成</div><div class="po-stat-value cyan">14</div></div></div>
+    <div class="po-stat"><div class="po-stat-icon red">⚠️</div><div><div class="po-stat-label">风险预警</div><div class="po-stat-value danger">1</div></div></div>
+  </div>
+
+  <!-- 3-column -->
+  <div class="po-body">
+    <!-- Left: Gantt timeline -->
+    <div>
+      <div class="po-card">
+        <div class="po-card-header"><h3>📅 手术间时间轴</h3><span style="font-size:11px;color:var(--cc-text-muted)">08:00 — 18:00</span></div>
+        <div class="po-card-body np">
+          <div class="po-gantt" id="gantt"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: 手术详情 + vitals -->
+    <div>
+      <div class="po-card" style="margin-bottom:16px">
+        <div class="po-card-header">
+          <h3>🩺 OR-3 手术详情</h3>
+          <span class="po-badge critical">⚠️ 出血风险</span>
+        </div>
+        <div class="po-card-body">
+          <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+            <div>
+              <div style="font-size:16px;font-weight:700;margin-bottom:4px">腹腔镜胆囊切除术</div>
+              <div style="font-size:12px;color:var(--cc-text-secondary)">患者：王建国 · 男 · 62岁 · 住院号 2026081203</div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-size:12px;color:var(--cc-text-secondary)">手术时间</div>
+              <div style="font-size:15px;font-weight:700">09:30 — 11:45 (进行中)</div>
+            </div>
+          </div>
+
+          <!-- Team -->
+          <div class="po-team">
+            <div class="po-team-member"><div class="po-team-dot" style="background:#16A34A"></div>主刀：赵敏</div>
+            <div class="po-team-member"><div class="po-team-dot" style="background:#2563EB"></div>一助：刘洋</div>
+            <div class="po-team-member"><div class="po-team-dot" style="background:#7C3AED"></div>麻醉：吴强</div>
+            <div class="po-team-member"><div class="po-team-dot" style="background:#EA580C"></div>器械：陈芳</div>
+            <div class="po-team-member"><div class="po-team-dot" style="background:#0891B2"></div>巡回：周婷</div>
+          </div>
+
+          <!-- Vital signs -->
+          <div class="po-vitals">
+            <div class="po-vital-card">
+              <div class="po-vital-title">❤️ 心率 (HR)</div>
+              <div class="po-vital-value" style="color:#DC2626">88 <span style="font-size:12px;font-weight:400">bpm</span></div>
+              <div class="po-vital-trend" style="color:#16A34A">↑ 稳定</div>
+              <div class="po-vital-chart" id="chart-hr"></div>
+            </div>
+            <div class="po-vital-card">
+              <div class="po-vital-title">🫁 血压 (BP)</div>
+              <div class="po-vital-value" style="color:#2563EB">126/78 <span style="font-size:12px;font-weight:400">mmHg</span></div>
+              <div class="po-vital-trend" style="color:#16A34A">↑ 正常范围</div>
+              <div class="po-vital-chart" id="chart-bp"></div>
+            </div>
+            <div class="po-vital-card">
+              <div class="po-vital-title">🌡️ 体温 (TEMP)</div>
+              <div class="po-vital-value" style="color:#0891B2">36.4 <span style="font-size:12px;font-weight:400">°C</span></div>
+              <div class="po-vital-trend" style="color:#16A34A">→ 平稳</div>
+              <div class="po-vital-chart" id="chart-temp"></div>
+            </div>
+            <div class="po-vital-card">
+              <div class="po-vital-title">💨 血氧 (SpO₂)</div>
+              <div class="po-vital-value" style="color:#16A34A">99 <span style="font-size:12px;font-weight:400">%</span></div>
+              <div class="po-vital-trend" style="color:#16A34A">↑ 良好</div>
+              <div class="po-vital-chart" id="chart-spo2"></div>
+            </div>
+          </div>
+
+          <!-- AI suggestion -->
+          <div class="po-ai">
+            <div class="po-ai-header">🤖 AI 风险提示</div>
+            <div class="po-vital-trend" style="color:#EA580C;margin-bottom:4px">⚠️ 出血风险提示</div>
+            <div class="po-ai-text">
+              患者术前ALT 68U/L，胆囊壁增厚，Calot三角粘连可能，预计出血量偏高。建议备血2U红细胞悬液，术中注意胆囊动脉变异。患者合并高血压病史，术中血压波动风险中等，建议维持MAP ≥65mmHg。当前手术时间已超出标准时长15%，建议关注术者疲劳度。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Post-op flow -->
+      <div class="po-card">
+        <div class="po-card-header"><h3>🔄 术后转归路径</h3></div>
+        <div class="po-card-body">
+          <div class="po-flow" id="flowchart"></div>
+          <div style="border:1px solid var(--cc-border);border-radius:10px;padding:14px;margin-top:12px">
+            <div style="font-size:13px;font-weight:600;margin-bottom:8px">📋 PACU 评估</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px">
+              <div style="padding:8px;background:var(--cc-bg);border-radius:6px"><span style="color:var(--cc-text-secondary)">Aldrete评分</span> <b style="margin-left:6px">8/10</b></div>
+              <div style="padding:8px;background:var(--cc-bg);border-radius:6px"><span style="color:var(--cc-text-secondary)">意识状态</span> <b style="margin-left:6px;color:#16A34A">清醒</b></div>
+              <div style="padding:8px;background:var(--cc-bg);border-radius:6px"><span style="color:var(--cc-text-secondary)">呼吸频率</span> <b style="margin-left:6px">16次/min</b></div>
+              <div style="padding:8px;background:var(--cc-bg);border-radius:6px"><span style="color:var(--cc-text-secondary)">疼痛评分</span> <b style="margin-left:6px;color:#EA580C">4/10</b></div>
+              <div style="padding:8px;background:var(--cc-bg);border-radius:6px"><span style="color:var(--cc-text-secondary)">氧疗方式</span> <b style="margin-left:6px">鼻导管3L</b></div>
+              <div style="padding:8px;background:var(--cc-bg);border-radius:6px"><span style="color:var(--cc-text-secondary)">拔管状态</span> <b style="margin-left:6px;color:#16A34A">已拔管</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: 术前评估 + checklist -->
+    <div>
+      <div class="po-card" style="margin-bottom:16px">
+        <div class="po-card-header"><h3>📝 术前评估</h3></div>
+        <div class="po-card-body">
+          <div class="po-assess">
+            <div class="po-assess-item">
+              <div class="po-assess-title">🫀 ASA 分级</div>
+              <div class="po-assess-grid">
+                <div class="po-assess-val"><span>分级</span><span class="v" style="color:#EA580C">III级</span></div>
+                <div class="po-assess-val"><span>心功能</span><span class="v">II级</span></div>
+              </div>
+            </div>
+            <div class="po-assess-item">
+              <div class="po-assess-title">📊 Lee 指数</div>
+              <div class="po-assess-grid">
+                <div class="po-assess-val"><span>总分</span><span class="v" style="color:#EA580C">3分</span></div>
+                <div class="po-assess-val"><span>风险等级</span><span class="v" style="color:#EA580C">中危</span></div>
+              </div>
+            </div>
+            <div class="po-assess-item">
+              <div class="po-assess-title">🫁 气道评估</div>
+              <div class="po-assess-grid">
+                <div class="po-assess-val"><span>Mallampati</span><span class="v">II级</span></div>
+                <div class="po-assess-val"><span>张口度</span><span class="v">>3cm</span></div>
+                <div class="po-assess-val"><span>颈部活动</span><span class="v">正常</span></div>
+                <div class="po-assess-val"><span>困难插管</span><span class="v" style="color:#16A34A">低风险</span></div>
+              </div>
+            </div>
+            <div class="po-assess-item">
+              <div class="po-assess-title">🩸 出血风险</div>
+              <div class="po-assess-grid">
+                <div class="po-assess-val"><span>PLT</span><span class="v">186×10⁹</span></div>
+                <div class="po-assess-val"><span>PT</span><span class="v">12.8s</span></div>
+                <div class="po-assess-val"><span>APTT</span><span class="v">32.1s</span></div>
+                <div class="po-assess-val"><span>出血风险</span><span class="v" style="color:#EA580C">中等</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="po-card">
+        <div class="po-card-header"><h3>✅ 术前准备清单</h3></div>
+        <div class="po-card-body">
+          <ul class="po-checklist" id="checklist"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom actions -->
+  <div class="po-bottom">
+    <button class="po-btn po-btn-red" onclick="showToast('风险规则已启动')">🚨 启动风险规则</button>
+    <button class="po-btn po-btn-orange" onclick="showToast('ICU转科申请已提交')">🏥 申请转ICU</button>
+    <button class="po-btn po-btn-primary" onclick="showToast('麻醉记录提交中...')">📋 提交麻醉记录</button>
+    <button class="po-btn po-btn-outline" onclick="showToast('手术报告导出中...')">📥 导出报告</button>
+    <button class="po-btn po-btn-green" onclick="showToast('已刷新数据')">🔄 刷新数据</button>
+  </div>
+
+  <div id="toast"></div>
+</div>
+</div>
+
+<script>
+const orData=[
+  {or:'OR-1',bars:[{s:0,e:2.5,label:'阑尾切除',type:'surgery'},{s:2.5,e:3.5,label:'清洁',type:'cleaning'},{s:3.5,e:6,label:'疝修补术',type:'surgery'}]},
+  {or:'OR-2',bars:[{s:0,e:3,label:'甲状腺切除',type:'surgery'},{s:3,e:3.8,label:'清洁',type:'cleaning'},{s:3.8,e:5.5,label:'骨科内固定',type:'prep'}]},
+  {or:'OR-3',bars:[{s:0,e:1,label:'准备',type:'prep'},{s:1,e:3.5,label:'腹腔镜胆囊',type:'surgery'},{s:3.5,e:4,label:'进行中',type:'emergency'}]},
+  {or:'OR-4',bars:[{s:0.5,e:2,label:'准备',type:'prep'},{s:2,e:5,label:'乳腺癌根治',type:'surgery'}]},
+  {or:'OR-5',bars:[{s:0,e:1.5,label:'清创缝合',type:'surgery'},{s:1.5,e:3,label:'清洁',type:'cleaning'},{s:3,e:5,label:'膝关节置换',type:'surgery'}]},
+  {or:'OR-6',bars:[{s:0,e:4,label:'肝移植',type:'surgery'},{s:4,e:6,label:'复苏',type:'recovery'}]},
+  {or:'OR-7',bars:[{s:1,e:3,label:'宫腔镜手术',type:'surgery'},{s:3,e:4,label:'清洁',type:'cleaning'},{s:4,e:5.5,label:'眼科白内障',type:'surgery'}]},
+  {or:'OR-8',bars:[{s:0,e:2,label:'急诊清创',type:'emergency'},{s:2,e:3,label:'清洁',type:'cleaning'},{s:3,e:5,label:'胸腔镜',type:'surgery'}]},
+];
+
+const checkItems=[
+  {text:'术前禁食禁饮 (≥8h)',checked:true},
+  {text:'手术部位标记',checked:true},
+  {text:'知情同意书签署',checked:true},
+  {text:'麻醉知情同意',checked:true},
+  {text:'交叉配血 (2U红细胞)',checked:true},
+  {text:'过敏史确认',checked:true},
+  {text:'抗生素预防性给药',checked:false},
+  {text:'体温保护措施',checked:false},
+  {text:'VTE预防评估',checked:true},
+  {text:'术前用药 (阿托品0.5mg)',checked:true},
+];
+
+const flowSteps=[
+  {label:'术前准备',status:'done'},
+  {label:'麻醉诱导',status:'done'},
+  {label:'手术进行',status:'active'},
+  {label:'手术结束',status:'pending'},
+  {label:'PACU复苏',status:'future'},
+  {label:'病房/ICU',status:'future'},
+];
+
+function renderGantt(){
+  const g=document.getElementById('gantt');
+  g.innerHTML=orData.map(o=>`
+    <div class="po-gantt-row">
+      <div class="po-gantt-label">${o.or}</div>
+      <div class="po-gantt-track">
+        ${o.bars.map(b=>`<div class="po-gantt-bar ${b.type}" style="left:${b.s/7*100}%;width:${(b.e-b.s)/7*100}%">${b.label}</div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+function renderVitalChart(id,data,color){
+  const el=document.getElementById(id);
+  el.innerHTML=data.map(v=>`<div class="po-vital-bar" style="height:${v}%;background:${color}"></div>`).join('');
+}
+
+function renderChecklist(){
+  document.getElementById('checklist').innerHTML=checkItems.map((c,i)=>`
+    <li>
+      <div class="po-check ${c.checked?'checked':''}" onclick="toggleCheck(${i})">${c.checked?'✓':''}</div>
+      <span style="${c.checked?'text-decoration:line-through;color:var(--cc-text-muted)':''}">${c.text}</span>
+    </li>`).join('');
+}
+
+function renderFlowchart(){
+  document.getElementById('flowchart').innerHTML=flowSteps.map((s,i)=>
+    `${i>0?'<div class="po-flow-arrow">→</div>':''}<div class="po-flow-step ${s.status}">${s.label}</div>`
+  ).join('');
+}
+
+function toggleCheck(i){checkItems[i].checked=!checkItems[i].checked;renderChecklist();showToast(checkItems[i].checked?'已勾选':'已取消');}
+function switchTab(el){document.querySelectorAll('.po-tab').forEach(t=>t.classList.remove('active'));el.classList.add('active');}
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',2500);}
+
+document.addEventListener('DOMContentLoaded',function(){
+  renderGantt();
+  renderVitalChart('chart-hr',[60,65,72,78,82,85,88,90,88,86,88,87,88,88,89,88],'#DC2626');
+  renderVitalChart('chart-bp',[55,60,65,68,72,75,78,80,78,76,78,77,78,78,79,78],'#2563EB');
+  renderVitalChart('chart-temp',[70,72,74,75,74,73,72,74,75,76,74,73,72,73,74,73],'#0891B2');
+  renderVitalChart('chart-spo2',[90,92,95,96,97,98,99,99,99,99,99,98,99,99,99,99],'#16A34A');
+  renderChecklist();
+  renderFlowchart();
+});
+</script>
+</body>
+</html>

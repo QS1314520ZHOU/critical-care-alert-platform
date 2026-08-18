@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP — 设备资产与绑定管理</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=http://www.w3.org/2000/svg viewBox=0 0 100 100><text y=.9em font-size=90>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+
+.cc-layout{display:flex;min-height:100vh}
+.cc-sidebar{width:220px;background:#1E293B;color:#CBD5E1;flex-shrink:0;display:flex;flex-direction:column}
+.cc-sidebar-logo{padding:20px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid #334155}
+.logo-icon{font-size:24px}.logo-text{font-size:16px;font-weight:700;color:#F1F5F9}.logo-sub{font-size:10px;color:#94A3B8}
+.cc-sidebar-nav{flex:1;padding:12px 0;overflow-y:auto}
+.cc-nav-group-label{padding:8px 20px 4px;font-size:10px;font-weight:600;text-transform:uppercase;color:#64748B;letter-spacing:.5px}
+.cc-nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;color:#94A3B8;text-decoration:none;font-size:13px;transition:all .15s;border-left:3px solid transparent}
+.cc-nav-item:hover{background:rgba(255,255,255,.05);color:#E2E8F0}
+.cc-nav-item.active{background:rgba(21,101,192,.15);color:#60A5FA;border-left-color:#3B82F6;font-weight:600}
+.nav-icon{font-size:16px;width:20px;text-align:center}
+.cc-main{flex:1;display:flex;flex-direction:column;background:#F1F5F9}
+.cc-header{background:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 1px 3px rgba(0,0,0,.06);z-index:10}
+.cc-header-title{font-size:18px;font-weight:700;color:#1E293B}
+.cc-header-right{display:flex;align-items:center;gap:16px}
+.cc-header-search{position:relative}
+.cc-header-search input{padding:7px 12px 7px 32px;border:1px solid #E2E8F0;border-radius:8px;font-size:13px;width:220px;background:#F8FAFC}
+.cc-header-search .search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:14px}
+.cc-header-bell{position:relative;font-size:20px;cursor:pointer}
+.bell-count{position:absolute;top:-4px;right:-6px;background:#DC2626;color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:10px}
+.cc-header-user{display:flex;align-items:center;gap:8px}
+.user-info .user-name{font-size:13px;font-weight:600;color:#1E293B}.user-info .user-role{font-size:11px;color:#6B7280}
+.user-avatar{width:34px;height:34px;border-radius:50%;background:#1565C0;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600}
+.cc-content{padding:20px 24px;flex:1;overflow-y:auto}
+.cc-sidebar-footer{padding:12px 16px;border-top:1px solid #334155;font-size:11px;color:#64748B;text-align:center;cursor:pointer}
+.cc-warning-banner{background:#FFF7ED;color:#C2410C;text-align:center;padding:6px;font-size:11px;font-weight:600;border-bottom:1px solid #FED7AA}
+
+.tabs{display:flex;gap:0;background:#fff;border-radius:10px 10px 0 0;box-shadow:0 1px 4px rgba(0,0,0,.06);overflow:hidden}
+.tab{padding:12px 24px;border:none;background:#fff;cursor:pointer;font-size:13px;font-weight:500;color:#6B7280;border-bottom:2px solid transparent;transition:all .15s}
+.tab:hover{background:#F8FAFC;color:#1565C0}
+.tab.active{color:#1565C0;border-bottom-color:#1565C0;font-weight:600;background:#F8FAFC}
+
+.stats-row{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:16px 0}
+@media(max-width:1100px){.stats-row{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:768px){.stats-row{grid-template-columns:repeat(2,1fr)}}
+.stat-card{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 4px rgba(0,0,0,.06);display:flex;align-items:center;gap:10px;cursor:pointer;transition:all .2s}
+.stat-card:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.1)}
+.stat-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px}
+.stat-icon.green{background:#F0FDF4;color:#16A34A}.stat-icon.red{background:#FEF2F2;color:#DC2626}.stat-icon.blue{background:#EFF6FF;color:#2563EB}
+.stat-icon.orange{background:#FFF7ED;color:#EA580C}.stat-icon.purple{background:#F5F3FF;color:#7C3AED}.stat-icon.yellow{background:#FFFBEB;color:#D97706}
+.stat-info .stat-label{font-size:11px;color:#6B7280}.stat-info .stat-value{font-size:20px;font-weight:700;line-height:1.2}
+
+.main-grid{display:grid;grid-template-columns:1fr 380px;gap:20px;margin-bottom:20px}
+@media(max-width:1200px){.main-grid{grid-template-columns:1fr}}
+
+.card{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.06);overflow:hidden}
+.card-header{padding:14px 18px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between}
+.card-header h3{font-size:15px;font-weight:600;color:#1E293B}
+.card-body{padding:16px 18px}
+
+table.t{width:100%;border-collapse:collapse}
+table.t th{padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB;text-transform:uppercase}
+table.t td{padding:10px 12px;font-size:13px;border-bottom:1px solid #F3F4F6}
+table.t tr{cursor:pointer;transition:background .15s}
+table.t tr:hover td{background:#F0F4F8}
+table.t tr.selected td{background:#EFF6FF}
+
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.badge.online{background:#F0FDF4;color:#16A34A}.badge.offline{background:#FEF2F2;color:#DC2626}.badge.unbound{background:#FFF7ED;color:#EA580C}
+.badge.bound{background:#EFF6FF;color:#2563EB}.badge.error{background:#FEF2F2;color:#DC2626}.badge.expired{background:#FFFBEB;color:#D97706}
+
+.filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filters select,.filters input{padding:5px 10px;border:1px solid #E2E8F0;border-radius:6px;font-size:12px;background:#fff}
+.action-btn{padding:4px 10px;border:1px solid #E2E8F0;border-radius:4px;background:#fff;cursor:pointer;font-size:11px;margin-right:4px;transition:all .15s}
+.action-btn:hover{background:#EFF6FF;border-color:#1565C0;color:#1565C0}
+.action-btn.primary{background:#1565C0;color:#fff;border-color:#1565C0}
+.action-btn.primary:hover{background:#0D47A1}
+.action-btn.danger{background:#DC2626;color:#fff;border-color:#DC2626}
+.action-btn.danger:hover{background:#B91C1C}
+
+.detail-section{margin-bottom:14px}
+.detail-title{font-size:13px;font-weight:600;color:#1E293B;margin-bottom:6px;display:flex;align-items:center;gap:6px;padding-bottom:4px;border-bottom:1px solid #E5E7EB}
+.detail-row{display:flex;justify-content:space-between;padding:4px 0;font-size:12px;border-bottom:1px solid #F3F4F6}
+.detail-row:last-child{border-bottom:none}
+.d-device-img{width:100%;height:100px;background:#F1F5F9;border:1px solid #E2E7EB;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:40px;margin-bottom:12px;}
+.d-cfg-group{margin-bottom:10px;}
+.d-cfg-label{font-size:11px;color:#6B7280;margin-bottom:4px;font-weight:500;}
+.d-cfg-select{width:100%;padding:6px 8px;border:1px solid #E2E8F0;border-radius:6px;font-size:12px;background:#fff;}
+.d-cfg-checks{display:flex;flex-wrap:wrap;gap:6px;}
+.d-cfg-check{display:flex;align-items:center;gap:4px;font-size:11px;cursor:pointer;}
+.d-cfg-check input{width:auto;}
+.d-cfg-toggle{display:flex;align-items:center;gap:8px;font-size:11px;cursor:pointer;}
+.d-cfg-toggle .toggle-track{width:32px;height:18px;border-radius:9px;background:#D1D5DB;position:relative;transition:background .2s;flex-shrink:0;}
+.d-cfg-toggle .toggle-track.on{background:#16A34A;}
+.d-cfg-toggle .toggle-thumb{width:14px;height:14px;border-radius:50%;background:#fff;position:absolute;top:2px;left:2px;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.2);}
+.d-cfg-toggle .toggle-track.on .toggle-thumb{left:16px;}
+.d-save-btn{width:100%;padding:8px;background:#1565C0;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;margin-top:8px;}
+.d-save-btn:hover{background:#0D47A1;}
+.detail-label{color:#6B7280}.detail-value{color:#1E293B;font-weight:500}
+
+.timeline{position:relative;padding-left:16px}
+.timeline::before{content:'';position:absolute;left:5px;top:0;bottom:0;width:2px;background:#E5E7EB}
+.tl-item{position:relative;padding:8px 0 8px 16px;font-size:12px}
+.tl-item::before{content:'';position:absolute;left:-14px;top:12px;width:8px;height:8px;border-radius:50%;border:2px solid #1565C0;background:#fff}
+.tl-item.active::before{background:#1565C0}
+.tl-time{font-size:10px;color:#9CA3AF}
+.tl-text{color:#475569;margin-top:2px}
+
+.error-row{padding:10px 12px;border:1px solid #FEE2E2;background:#FEF2F2;border-radius:6px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.error-row .err-info{flex:1}
+.error-row .err-title{font-size:12px;font-weight:600;color:#991B1B}
+.error-row .err-desc{font-size:11px;color:#7F1D1D;margin-top:2px}
+
+.btn{padding:8px 18px;border:1px solid #E2E8F0;border-radius:8px;background:#fff;cursor:pointer;font-size:13px;font-weight:500;transition:all .15s}
+.btn:hover{box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.btn-primary{background:#1565C0;color:#fff;border-color:#1565C0}
+.btn-primary:hover{background:#0D47A1}
+.btn-danger{background:#DC2626;color:#fff;border-color:#DC2626}
+
+.bottom-bar{background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:14px 18px;display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.bottom-actions{display:flex;gap:8px}
+
+.empty-msg{text-align:center;padding:30px;color:#9CA3AF;font-size:13px}
+
+.toast{position:fixed;top:16px;right:16px;padding:12px 20px;border-radius:8px;font-weight:600;z-index:500;animation:fi .3s;font-size:13px}
+.toast.success{background:#16A34A;color:#fff}.toast.error{background:#DC2626;color:#fff}
+@keyframes fi{from{opacity:0;transform:translateY(-10px)}}
+
+.config-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.config-item{padding:10px;border:1px solid #E5E7EB;border-radius:6px;font-size:12px}
+.config-item label{display:block;font-size:11px;color:#6B7280;margin-bottom:4px}
+.config-item input,.config-item select{width:100%;padding:5px 8px;border:1px solid #E2E8F0;border-radius:4px;font-size:12px}
+
+</style>
+</head>
+<body>
+<div class="cc-warning-banner">⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据</div>
+<div class="cc-layout">
+<aside class="cc-sidebar">
+<div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">全院危重症早期预警平台</div></div></div>
+<nav class="cc-sidebar-nav">
+<div class="cc-nav-group-label">导航</div>
+<a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">首页概览</span></a>
+<a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+<a href="/device-mgmt" class="cc-nav-item active"><span class="nav-icon">📟</span><span class="nav-label">设备管理</span></a>
+<a href="/data-anomaly" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">告警管理</span></a>
+<div class="cc-nav-group-label">数据中心</div>
+<a href="/data-source-monitor" class="cc-nav-item"><span class="nav-icon">📡</span><span class="nav-label">数据中心</span></a>
+<a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">报表中心</span></a>
+<div class="cc-nav-group-label">系统</div>
+<a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">✅</span><span class="nav-label">质控管理</span></a>
+<a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+</nav>
+<div class="cc-sidebar-footer">≡ 收起菜单</div>
+</aside>
+<div class="cc-main">
+<header class="cc-header">
+<div class="cc-header-title">📟 设备资产与绑定管理</div>
+<div class="cc-header-right">
+<div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索设备编号、型号、位置..."></div>
+<div class="cc-header-bell">🔔<span class="bell-count">8</span></div>
+<div class="cc-header-user"><div class="user-info"><div class="user-name">周工程师</div><div class="user-role">设备科</div></div><div class="user-avatar">周</div></div>
+</div>
+</header>
+<div class="cc-content">
+<div class="tabs">
+<button class="tab active" onclick="switchTab('inventory',this)">设备清单</button>
+<button class="tab" onclick="switchTab('binding',this)">绑定关系</button>
+<button class="tab" onclick="switchTab('collection',this)">采集配置</button>
+<button class="tab" onclick="switchTab('calibration',this)">校准记录</button>
+</div>
+<div id="tab-inventory" class="tab-content">
+<div class="stats-row">
+<div class="stat-card"><div class="stat-icon green">✅</div><div class="stat-info"><div class="stat-label">在线设备</div><div class="stat-value" style="color:#16A34A">1,247</div></div></div>
+<div class="stat-card"><div class="stat-icon red">🔴</div><div class="stat-info"><div class="stat-label">离线</div><div class="stat-value" style="color:#DC2626">23</div></div></div>
+<div class="stat-card"><div class="stat-icon orange">🔗</div><div class="stat-info"><div class="stat-label">未绑定</div><div class="stat-value" style="color:#EA580C">18</div></div></div>
+<div class="stat-card"><div class="stat-icon purple">⚠️</div><div class="stat-info"><div class="stat-label">错绑</div><div class="stat-value" style="color:#7C3AED">4</div></div></div>
+<div class="stat-card"><div class="stat-icon yellow">🔧</div><div class="stat-info"><div class="stat-label">校准过期</div><div class="stat-value" style="color:#D97706">7</div></div></div>
+<div class="stat-card"><div class="stat-icon red">❓</div><div class="stat-info"><div class="stat-label">质量可疑</div><div class="stat-value" style="color:#DC2626">12</div></div></div>
+</div>
+<div class="main-grid">
+<div class="card">
+<div class="card-header">
+<h3>设备清单</h3>
+<div class="filters">
+<select id="dev-filter-type"><option value="">全部类型</option><option>监护仪</option><option>呼吸机</option><option>输液泵</option><option>CRRT</option><option>ECMO</option><option>起搏器</option><option>血氧仪</option></select>
+<select id="dev-filter-status"><option value="">全部状态</option><option>在线</option><option>离线</option><option>未绑定</option></select>
+<select><option>全部病区</option><option>ICU-A</option><option>ICU-B</option><option>CCU</option></select>
+<button class="action-btn" onclick="renderDevices()">🔄 刷新</button>
+<button class="action-btn primary" onclick="toast('新增设备登记')">+ 新增</button>
+</div>
+</div>
+<div style="max-height:440px;overflow-y:auto;">
+<table class="t">
+<thead><tr><th>设备编号</th><th>类型</th><th>品牌型号</th><th>病区</th><th>床位</th><th>状态</th><th>绑定</th><th>校准</th><th>操作</th></tr></thead>
+<tbody id="dev-tbody"></tbody>
+</table>
+</div>
+<div style="padding:10px 18px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #E5E7EB;font-size:12px;color:#6B7280;">
+<span>共 7 类设备 · 1,247 台</span>
+<div style="display:flex;gap:4px;">
+<button class="action-btn">‹</button>
+<button class="action-btn primary" style="min-width:28px;">1</button>
+<button class="action-btn">2</button>
+<button class="action-btn">3</button>
+<button class="action-btn">›</button>
+</div>
+</div>
+</div>
+
+<div class="card">
+<div class="card-header"><h3>设备详情</h3><span class="badge bound" id="detail-badge" style="display:none;">已选中</span></div>
+<div class="card-body" style="max-height:520px;overflow-y:auto;" id="detail-panel">
+<div class="empty-msg" id="detail-empty">📋 点击左侧设备查看详情</div>
+<div id="detail-content" style="display:none;">
+<div class="d-device-img" id="d-device-img">📱</div>
+<div class="detail-section">
+<div class="detail-title">📟 设备信息</div>
+<div class="detail-row"><span class="detail-label">设备编号</span><span class="detail-value" id="d-id">--</span></div>
+<div class="detail-row"><span class="detail-label">设备类型</span><span class="detail-value" id="d-type">--</span></div>
+<div class="detail-row"><span class="detail-label">品牌型号</span><span class="detail-value" id="d-model">--</span></div>
+<div class="detail-row"><span class="detail-label">安装位置</span><span class="detail-value" id="d-location">--</span></div>
+<div class="detail-row"><span class="detail-label">购入日期</span><span class="detail-value" id="d-purchase">--</span></div>
+<div class="detail-row"><span class="detail-label">设备状态</span><span class="detail-value" id="d-status">--</span></div>
+</div>
+<div class="detail-section">
+<div class="detail-title">🔗 绑定历史</div>
+<div class="timeline" id="d-binding-history">
+<div class="tl-item active"><div class="tl-time">2024-05-20 08:00</div><div class="tl-text">绑定至 张建国 (ICU-A 03床)</div></div>
+<div class="tl-item"><div class="tl-time">2024-05-18 14:30</div><div class="tl-text">设备维护后重新上线</div></div>
+<div class="tl-item"><div class="tl-time">2024-05-10 09:00</div><div class="tl-text">绑定至 李明华 (ICU-B 07床)</div></div>
+<div class="tl-item"><div class="tl-time">2024-04-15 10:00</div><div class="tl-text">初始入库登记</div></div>
+</div>
+</div>
+<div class="detail-section">
+<div class="detail-title">⚙️ 采集配置</div>
+<div class="d-cfg-group"><div class="d-cfg-label">数据频率 ℱ️</div><select class="d-cfg-select"><option>1 秒/次</option><option>5 秒/次</option><option>10 秒/次</option><option>30 秒/次</option></select></div>
+<div class="d-cfg-group"><div class="d-cfg-label">数据范围</div><div class="d-cfg-checks"><label class="d-cfg-check"><input type="checkbox" checked> 心电</label><label class="d-cfg-check"><input type="checkbox" checked> IBP</label><label class="d-cfg-check"><input type="checkbox" checked> SpO₂</label><label class="d-cfg-check"><input type="checkbox" checked> 呼吸</label><label class="d-cfg-check"><input type="checkbox" checked> 体温</label></div></div>
+<div class="d-cfg-group"><div class="d-cfg-label">单位设置 ℹ️</div><select class="d-cfg-select"><option>mmHg</option><option>kPa</option><option>cmH₂O</option></select></div>
+<div class="d-cfg-group"><div class="d-cfg-label">校准周期</div><select class="d-cfg-select"><option>7 天</option><option>14 天</option><option selected>30 天</option><option>90 天</option></select></div>
+<div class="d-cfg-group"><div class="d-cfg-toggle" onclick="toggleSwitch(this)"><div class="toggle-track on"><div class="toggle-thumb"></div></div> 启用校准提醒</div></div>
+<button class="d-save-btn" onclick="toast('采集配置已保存')"> 保存配置</button>
+</div>
+<div class="detail-section">
+<div class="detail-title">🔧 维护记录</div>
+<div id="d-maintenance">
+<div style="padding:6px 10px;background:#F8FAFC;border-radius:4px;font-size:11px;margin-bottom:4px;border-left:3px solid #16A34A;">2024-05-18 维护完成 — 传感器校准</div>
+<div style="padding:6px 10px;background:#F8FAFC;border-radius:4px;font-size:11px;margin-bottom:4px;border-left:3px solid #D97706;">2024-04-20 校准提醒 — 建议重新校准</div>
+<div style="padding:6px 10px;background:#F8FAFC;border-radius:4px;font-size:11px;border-left:3px solid #1565C0;">2024-04-15 初始安装 — 入库验收合格</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="card" style="margin-bottom:20px;">
+<div class="card-header"><h3>⚠️ 错绑异常列表</h3><span class="badge error">4 条异常</span></div>
+<div class="card-body">
+<div class="error-row"><div class="err-info"><div class="err-title">SPO2-2024-0089 · 血氧仪</div><div class="err-desc">CCU 05床 — 实际绑定患者 赵志强，系统记录为 孙瑞芳，数据不匹配</div></div><div><button class="action-btn primary" onclick="toast('修正绑定 SPO2-0089')">修正绑定</button><button class="action-btn" onclick="toast('查看 SPO2-0089')">详情</button></div></div>
+<div class="error-row"><div class="err-info"><div class="err-title">INF-2024-0203 · 输液泵</div><div class="err-desc">ICU-B 10床 — 更换患者后绑定未同步，数据流指向旧患者记录</div></div><div><button class="action-btn primary" onclick="toast('修正绑定 INF-0203')">修正绑定</button><button class="action-btn" onclick="toast('查看 INF-0203')">详情</button></div></div>
+<div class="error-row"><div class="err-info"><div class="err-title">MON-2024-0156 · 监护仪</div><div class="err-desc">ICU-A 11床 — 两台监护仪绑定至同一床位，数据冲突</div></div><div><button class="action-btn primary" onclick="toast('修正绑定 MON-0156')">修正绑定</button><button class="action-btn" onclick="toast('查看 MON-0156')">详情</button></div></div>
+<div class="error-row"><div class="err-info"><div class="err-title">ECG-2024-032 · 心电监护</div><div class="err-desc">CCU 02床 — 设备已转科但绑定关系未更新，仍指向原ICU-A床位</div></div><div><button class="action-btn primary" onclick="toast('修正绑定 ECG-032')">修正绑定</button><button class="action-btn" onclick="toast('查看 ECG-032')">详情</button></div></div>
+</div>
+</div>
+</div>
+<div id="tab-binding" class="tab-content" style="display:none;">
+<div class="card" style="margin-top:16px;">
+<div class="card-header"><h3>设备-患者绑定关系</h3><button class="action-btn primary" onclick="toast('新建绑定')">+ 新建绑定</button></div>
+<div style="padding:16px;">
+<table class="t">
+<thead><tr><th>设备编号</th><th>设备类型</th><th>绑定患者</th><th>床位</th><th>绑定时间</th><th>状态</th><th>操作</th></tr></thead>
+<tbody>
+<tr><td style="font-family:monospace;">MON-2024-0321</td><td>监护仪</td><td>张建国 (ZY20240520012)</td><td>ICU-A 03</td><td>05-20 08:00</td><td><span class="badge online">正常</span></td><td><button class="action-btn">解绑</button></td></tr>
+<tr><td style="font-family:monospace;">VENT-2024-045</td><td>呼吸机</td><td>刘德华 (ZY20240520023)</td><td>ICU-B 02</td><td>05-20 06:30</td><td><span class="badge online">正常</span></td><td><button class="action-btn">解绑</button></td></tr>
+<tr><td style="font-family:monospace;">INF-2024-0156</td><td>输液泵</td><td>张秀英 (ZY20240522018)</td><td>ICU-A 11</td><td>05-22 10:00</td><td><span class="badge online">正常</span></td><td><button class="action-btn">解绑</button></td></tr>
+<tr><td style="font-family:monospace;">CRRT-2024-012</td><td>CRRT</td><td>吴明远 (ZY20240523015)</td><td>ICU-A 09</td><td>05-23 14:00</td><td><span class="badge online">正常</span></td><td><button class="action-btn">解绑</button></td></tr>
+<tr><td style="font-family:monospace;">ECMO-2024-003</td><td>ECMO</td><td>周玉兰 (ZY20240524002)</td><td>ICU-B 10</td><td>05-24 02:00</td><td><span class="badge online">正常</span></td><td><button class="action-btn">解绑</button></td></tr>
+<tr><td style="font-family:monospace;">PACER-2024-008</td><td>起搏器</td><td>马晓东 (ZY20240521028)</td><td>CCU 04</td><td>05-21 16:30</td><td><span class="badge online">正常</span></td><td><button class="action-btn">解绑</button></td></tr>
+<tr><td style="font-family:monospace;">SPO2-2024-0089</td><td>血氧仪</td><td style="color:#DC2626;font-weight:600;">数据异常 ⚠️</td><td>CCU 05</td><td>05-24 07:15</td><td><span class="badge error">错绑</span></td><td><button class="action-btn primary">修正</button></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div id="tab-collection" class="tab-content" style="display:none;">
+<div class="card" style="margin-top:16px;">
+<div class="card-header"><h3>采集配置管理</h3><button class="action-btn primary" onclick="toast('新增采集配置')">+ 新增</button></div>
+<div class="card-body">
+<div class="config-grid">
+<div class="config-item"><label>监护仪 - 心电通道</label><input type="text" value="1 秒/采样 · 500Hz · Lead II" readonly></div>
+<div class="config-item"><label>监护仪 - SpO2通道</label><input type="text" value="2 秒/采样 · Pleth波形" readonly></div>
+<div class="config-item"><label>监护仪 - 无创血压</label><input type="text" value="15 分钟/次 · 自动测量" readonly></div>
+<div class="config-item"><label>监护仪 - 体温</label><input type="text" value="5 分钟/采样 · 双通道" readonly></div>
+<div class="config-item"><label>呼吸机 - 通气参数</label><input type="text" value="1 秒/采样 · TV/RR/MV/PEEP" readonly></div>
+<div class="config-item"><label>输液泵 - 输注速率</label><input type="text" value="5 秒/采样 · 速率/总量" readonly></div>
+<div class="config-item"><label>CRRT - 治疗参数</label><input type="text" value="10 秒/采样 · UF/CF/BloodFlow" readonly></div>
+<div class="config-item"><label>ECMO - 循环参数</label><input type="text" value="2 秒/采样 · Flow/RPM/Sweep" readonly></div>
+<div class="config-item"><label>起搏器 - 起搏状态</label><input type="text" value="30 秒/采样 · Mode/Rate/Output" readonly></div>
+<div class="config-item"><label>血氧仪 - 指脉氧</label><input type="text" value="2 秒/采样 · SpO2/PR" readonly></div>
+</div>
+<div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end;">
+<button class="btn" onclick="toast('配置已重置')">重置</button>
+<button class="btn btn-primary" onclick="toast('配置已保存')">保存配置</button>
+</div>
+</div>
+</div>
+</div>
+<div id="tab-calibration" class="tab-content" style="display:none;">
+<div class="card" style="margin-top:16px;">
+<div class="card-header"><h3>校准记录</h3><button class="action-btn primary" onclick="toast('新建校准记录')">+ 新增</button></div>
+<div style="padding:16px;">
+<table class="t">
+<thead><tr><th>设备编号</th><th>类型</th><th>校准日期</th><th>下次校准</th><th>校准人员</th><th>结果</th><th>操作</th></tr></thead>
+<tbody>
+<tr><td style="font-family:monospace;">MON-2024-0321</td><td>监护仪</td><td>2024-05-18</td><td style="color:#16A34A;">2024-08-18</td><td>张技术员</td><td><span class="badge online">合格</span></td><td><button class="action-btn">查看</button></td></tr>
+<tr><td style="font-family:monospace;">VENT-2024-045</td><td>呼吸机</td><td>2024-04-15</td><td style="color:#D97706;">2024-07-15</td><td>李技术员</td><td><span class="badge online">合格</span></td><td><button class="action-btn">查看</button></td></tr>
+<tr><td style="font-family:monospace;">CRRT-2024-012</td><td>CRRT</td><td>2024-03-20</td><td style="color:#DC2626;font-weight:600;">2024-06-20 ⚠️</td><td>王技术员</td><td><span class="badge expired">已过期</span></td><td><button class="action-btn primary">重新校准</button></td></tr>
+<tr><td style="font-family:monospace;">ECMO-2024-003</td><td>ECMO</td><td>2024-05-01</td><td style="color:#16A34A;">2024-11-01</td><td>张技术员</td><td><span class="badge online">合格</span></td><td><button class="action-btn">查看</button></td></tr>
+<tr><td style="font-family:monospace;">PACER-2024-008</td><td>起搏器</td><td>2024-02-10</td><td style="color:#DC2626;font-weight:600;">2024-05-10 ⚠️</td><td>李技术员</td><td><span class="badge expired">已过期</span></td><td><button class="action-btn primary">重新校准</button></td></tr>
+<tr><td style="font-family:monospace;">SPO2-2024-0089</td><td>血氧仪</td><td>2024-05-20</td><td style="color:#16A34A;">2024-08-20</td><td>王技术员</td><td><span class="badge online">合格</span></td><td><button class="action-btn">查看</button></td></tr>
+<tr><td style="font-family:monospace;">INF-2024-0203</td><td>输液泵</td><td>2024-04-05</td><td style="color:#D97706;">2024-07-05</td><td>张技术员</td><td><span class="badge online">合格</span></td><td><button class="action-btn">查看</button></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="bottom-bar">
+<div style="font-size:13px;color:#6B7280;">设备总数 <span style="color:#16A34A;font-weight:600;">1,247</span> 台 · 在线率 <span style="color:#1565C0;font-weight:600;">98.2%</span> · 错绑 <span style="color:#DC2626;font-weight:600;">4</span> 台</div>
+<div class="bottom-actions">
+<button class="btn" onclick="toast('导出设备台账')">📥 导出台账</button>
+<button class="btn" onclick="toast('批量校准提醒')">🔧 校准提醒</button>
+<button class="btn btn-danger" onclick="toast('批量解绑异常设备')">⚠️ 批量解绑</button>
+<button class="btn btn-primary" onclick="toast('同步设备平台数据')">🔄 同步设备</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="toast" class="toast" style="display:none;"></div>
+<script>
+var devices = [
+  {id:'MON-2024-0321',type:'监护仪',model:'Philips MX800',ward:'ICU-A',bed:'A03',status:'online',bound:true,calibrated:true,purchase:'2023-06-15',location:'ICU-A 03号床旁',channels:'心电/SpO2/血压/呼吸/体温',freq:'1秒/次'},
+  {id:'VENT-2024-045',type:'呼吸机',model:'Hamilton G5',ward:'ICU-B',bed:'B02',status:'online',bound:true,calibrated:true,purchase:'2023-08-20',location:'ICU-B 02号床旁',channels:'潮气量/频率/MV/PEEP/FiO2',freq:'1秒/次'},
+  {id:'INF-2024-0156',type:'输液泵',model:'B.Braun Infusomat',ward:'ICU-A',bed:'A11',status:'online',bound:true,calibrated:true,purchase:'2024-01-10',location:'ICU-A 11号床旁',channels:'速率/总量/压力',freq:'5秒/次'},
+  {id:'CRRT-2024-012',type:'CRRT',model:'Baxter Prismaflex',ward:'ICU-A',bed:'A09',status:'online',bound:true,calibrated:false,purchase:'2023-03-01',location:'ICU-A 09号床旁',channels:'超滤率/血流量/置换液/抗凝',freq:'10秒/次'},
+  {id:'ECMO-2024-003',type:'ECMO',model:'Maquet Cardiohelp',ward:'ICU-B',bed:'B10',status:'online',bound:true,calibrated:true,purchase:'2023-05-15',location:'ICU-B 10号床旁',channels:'流量/转速/扫气量/温度',freq:'2秒/次'},
+  {id:'PACER-2024-008',type:'起搏器',model:'Medtronic Revo MRI',ward:'CCU',bed:'C04',status:'online',bound:true,calibrated:false,purchase:'2023-11-20',location:'CCU 04号床旁',channels:'模式/频率/输出/感知',freq:'30秒/次'},
+  {id:'SPO2-2024-0089',type:'血氧仪',model:'Masimo Rad-97',ward:'CCU',bed:'C05',status:'online',bound:true,calibrated:true,purchase:'2024-02-01',location:'CCU 05号床旁',channels:'SpO2/脉率/PI',freq:'2秒/次'}
+];
+var selectedDevice = null;
+
+function renderDevices() {
+  var typeF = document.getElementById('dev-filter-type').value;
+  var statF = document.getElementById('dev-filter-status').value;
+  var filtered = devices.filter(function(d) {
+    if (typeF && d.type !== typeF) return false;
+    if (statF === 'online' && d.status !== 'online') return false;
+    if (statF === 'offline' && d.status !== 'offline') return false;
+    if (statF === 'unbound' && d.bound !== false) return false;
+    return true;
+  });
+  var html = filtered.map(function(d) {
+    var cls = selectedDevice===d.id?'selected':'';
+    return '<tr onclick="selectDevice(\''+d.id+'\')" class="'+cls+'">'+
+      '<td style="font-family:monospace;font-size:12px;font-weight:600;color:#1565C0;">'+d.id+'</td>'+
+      '<td>'+d.type+'</td>'+
+      '<td style="font-size:12px;">'+d.model+'</td>'+
+      '<td>'+d.ward+'</td>'+
+      '<td style="font-weight:700;">'+d.bed+'</td>'+
+      '<td><span class="badge '+d.status+'">'+(d.status==='online'?'在线':'离线')+'</span></td>'+
+      '<td><span class="badge '+(d.bound?'bound':'unbound')+'">'+(d.bound?'已绑定':'未绑定')+'</span></td>'+
+      '<td><span class="badge '+(d.calibrated?'online':'expired')+'">'+(d.calibrated?'有效':'过期')+'</span></td>'+
+      '<td><button class="action-btn" onclick="event.stopPropagation();selectDevice(\''+d.id+'\')">查看</button>'+
+      '<button class="action-btn primary" onclick="event.stopPropagation();toast(\'编辑 '+d.id+'\')">编辑</button></td></tr>';
+  }).join('');
+  document.getElementById('dev-tbody').innerHTML = html;
+}
+
+function toggleSwitch(el) {
+  var track = el.querySelector('.toggle-track');
+  track.classList.toggle('on');
+}
+
+function selectDevice(id) {
+  selectedDevice = id;
+  var d = devices.find(function(x){return x.id===id;});
+  if (!d) return;
+  document.getElementById('detail-empty').style.display = 'none';
+  document.getElementById('detail-content').style.display = 'block';
+  document.getElementById('detail-badge').style.display = 'inline-block';
+  document.getElementById('d-id').textContent = d.id;
+  document.getElementById('d-type').textContent = d.type;
+  document.getElementById('d-model').textContent = d.model;
+  document.getElementById('d-location').textContent = d.location;
+  document.getElementById('d-purchase').textContent = d.purchase;
+  document.getElementById('d-status').textContent = d.status==='online'?'在线':'离线';
+  document.getElementById('d-status').style.color = d.status==='online'?'#16A34A':'#DC2626';
+  var emojis = {'监护仪':'📱','呼吸机':'🫀','输液泵':'💉','CRRT':'💧','血氧仪':'❤️','心电监护':'⭐','脱阳器':'⚡','听论器':'👂'};
+  document.getElementById('d-device-img').textContent = emojis[d.type] || '📱';
+  renderDevices();
+}
+
+function switchTab(id, el) {
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active');});
+  el.classList.add('active');
+  document.querySelectorAll('.tab-content').forEach(function(c){c.style.display='none';});
+  document.getElementById('tab-'+id).style.display='block';
+}
+
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast success'; t.style.display = 'block';
+  setTimeout(function(){t.style.display='none';}, 2500);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  renderDevices();
+  document.getElementById('dev-filter-type').addEventListener('change', renderDevices);
+  document.getElementById('dev-filter-status').addEventListener('change', renderDevices);
+});
+</script>
+</body>
+</html>

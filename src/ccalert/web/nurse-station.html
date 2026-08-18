@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>护士站病区大屏 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+:root {
+  --bg:#0A1628;--card:#111D32;--border:#1E3A5F;
+  --text:#E8EDF3;--text-muted:#8899AA;
+  --primary:#1565C0;--primary-light:rgba(21,101,192,0.2);
+  --danger:#EF4444;--danger-light:rgba(239,68,68,0.15);
+  --warning:#F59E0B;--warning-light:rgba(245,158,11,0.15);
+  --success:#10B981;--success-light:rgba(16,185,129,0.15);
+  --info:#3B82F6;--info-light:rgba(59,130,246,0.15);
+  --unknown:#6B7280;--unknown-light:rgba(107,114,128,0.15);
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:"SF Mono","Fira Code",monospace;
+  --radius:10px;--shadow:0 2px 12px rgba(0,0,0,0.3);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14px;min-height:100vh;display:flex;}
+.cc-sidebar{width:220px;min-height:100vh;background:#0D1B2E;border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:100;}
+.cc-sidebar-logo{padding:20px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);}
+.logo-icon{font-size:24px;}
+.logo-text{font-size:16px;font-weight:700;color:var(--text);}
+.logo-sub{font-size:11px;color:var(--text-muted);}
+.cc-sidebar-nav{flex:1;padding:12px 0;overflow-y:auto;}
+.cc-nav-group-label{padding:12px 16px 6px;font-size:10px;text-transform:uppercase;color:var(--text-muted);font-weight:600;letter-spacing:0.5px;}
+.cc-nav-item{display:flex;align-items:center;gap:10px;padding:9px 16px;color:var(--text-muted);text-decoration:none;font-size:13px;transition:all 0.2s;border-left:3px solid transparent;}
+.cc-nav-item:hover{background:var(--primary-light);color:var(--text);}
+.cc-nav-item.active{background:var(--primary-light);color:var(--info);border-left-color:var(--info);font-weight:600;}
+.nav-icon{font-size:16px;width:20px;text-align:center;}
+.cc-main{margin-left:220px;flex:1;min-height:100vh;display:flex;flex-direction:column;}
+.cc-header{background:var(--card);border-bottom:1px solid var(--border);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,0.3);}
+.cc-header-title{font-size:18px;font-weight:700;}
+.cc-header-right{display:flex;align-items:center;gap:16px;}
+.cc-header-time{font-family:var(--mono);font-size:14px;color:var(--info);background:var(--info-light);padding:4px 12px;border-radius:6px;}
+.cc-header-refresh{font-size:11px;color:var(--text-muted);}
+.cc-content{flex:1;padding:16px 20px;overflow-y:auto;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+.fade-in{animation:fadeIn 0.3s ease;}
+@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.5;transform:scale(1.3);}}
+.pulse-dot{animation:pulse-dot 1.5s infinite;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--success);margin-right:6px;}
+.cc-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+.cc-card-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.cc-card-header h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;}
+.cc-card-body{padding:16px;}
+.cc-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;line-height:1.4;}
+.cc-badge.critical{background:var(--danger-light);color:var(--danger);}
+.cc-badge.high{background:var(--warning-light);color:var(--warning);}
+.cc-badge.medium{background:var(--info-light);color:var(--info);}
+.cc-badge.low{background:var(--success-light);color:var(--success);}
+.cc-badge.stable{background:rgba(107,114,128,0.15);color:var(--unknown);}
+
+/* Ward Header */
+.ward-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;background:linear-gradient(135deg,#111D32,#0D1B2E);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:16px;}
+.ward-name{font-size:20px;font-weight:700;}
+.ward-name span{color:var(--info);}
+.ward-meta{display:flex;align-items:center;gap:20px;}
+.ward-meta-item{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-muted);}
+.ward-meta-item .val{color:var(--text);font-weight:600;}
+
+/* Bed Grid */
+.bed-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;}
+.bed-cell{background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:12px 10px;text-align:center;cursor:pointer;transition:all 0.2s;position:relative;}
+.bed-cell:hover{transform:translateY(-2px);border-color:var(--info);}
+.bed-cell .bed-num{font-size:10px;color:var(--text-muted);margin-bottom:4px;}
+.bed-cell .bed-patient{font-size:13px;font-weight:600;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.bed-cell .bed-risk{display:inline-block;}
+.bed-cell .bed-vitals{font-size:10px;color:var(--text-muted);margin-top:4px;}
+.bed-cell.occupied{border-left:3px solid var(--info);}
+.bed-cell.critical-bed{border-left:3px solid var(--danger);background:rgba(239,68,68,0.08);}
+.bed-cell.warning-bed{border-left:3px solid var(--warning);background:rgba(245,158,11,0.06);}
+.bed-cell.empty{opacity:0.45;}
+.bed-cell.empty .bed-patient{color:var(--text-muted);font-weight:400;}
+
+/* Task List */
+.task-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);transition:all 0.2s;}
+.task-item:hover{border-color:var(--info);background:var(--primary-light);}
+.task-item:last-child{margin-bottom:0;}
+.task-icon{font-size:20px;width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.task-icon.red{background:var(--danger-light);}
+.task-icon.orange{background:var(--warning-light);}
+.task-icon.blue{background:var(--info-light);}
+.task-info{flex:1;min-width:0;}
+.task-name{font-size:12px;font-weight:600;margin-bottom:2px;}
+.task-patient{font-size:11px;color:var(--text-muted);}
+.task-countdown{font-family:var(--mono);font-size:13px;font-weight:700;white-space:nowrap;}
+.task-countdown.ok{color:var(--success);}
+.task-countdown.warn{color:var(--warning);}
+.task-countdown.urgent{color:var(--danger);animation:sla-blink 1s infinite;}
+@keyframes sla-blink{0%,100%{opacity:1;}50%{opacity:0.5;}}
+
+/* Alert List */
+.alert-item{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.05);}
+.alert-item:last-child{border-bottom:none;}
+.alert-time{font-family:var(--mono);font-size:11px;color:var(--text-muted);white-space:nowrap;min-width:40px;}
+.alert-body{flex:1;}
+.alert-desc{font-size:12px;font-weight:500;margin-bottom:2px;}
+.alert-meta{font-size:11px;color:var(--text-muted);display:flex;gap:6px;align-items:center;}
+
+/* Device Grid */
+.device-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.device-item{background:rgba(255,255,255,0.04);border-radius:8px;padding:10px 12px;display:flex;align-items:center;gap:8px;}
+.device-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.device-dot.online{background:var(--success);}
+.device-dot.offline{background:var(--danger);}
+.device-dot.warning{background:var(--warning);}
+.device-info .dname{font-size:12px;font-weight:600;}
+.device-info .dstat{font-size:10px;color:var(--text-muted);}
+
+/* Bottom Status Bar */
+.status-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px;}
+.status-pill{display:flex;align-items:center;gap:12px;padding:14px 20px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);cursor:pointer;transition:all 0.2s;}
+.status-pill:hover{transform:translateY(-2px);border-color:var(--info);}
+.status-pill .pill-icon{font-size:28px;width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;}
+.status-pill .pill-icon.orange-bg{background:var(--warning-light);}
+.status-pill .pill-icon.blue-bg{background:var(--info-light);}
+.status-pill .pill-icon.green-bg{background:var(--success-light);}
+.status-pill .pill-info .pill-label{font-size:11px;color:var(--text-muted);}
+.status-pill .pill-info .pill-value{font-size:26px;font-weight:700;}
+.status-pill .pill-info .pill-value.warn{color:var(--warning);}
+.status-pill .pill-info .pill-value.info{color:var(--info);}
+.status-pill .pill-info .pill-value.ok{color:var(--success);}
+
+/* Right column layout */
+.right-col{display:flex;flex-direction:column;gap:16px;}
+.left-col{display:flex;flex-direction:column;gap:16px;}
+.main-layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.cc-footer{background:var(--card);border-top:1px solid var(--border);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-muted);}
+</style>
+</head>
+<body>
+
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo">
+    <div class="logo-icon">🏥</div>
+    <div>
+      <div class="logo-text">CCERRP</div>
+      <div class="logo-sub">重症监护平台</div>
+    </div>
+  </div>
+  <nav class="cc-sidebar-nav">
+    <div class="cc-nav-group-label">临床业务</div>
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+    <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+    <div class="cc-nav-group-label">风险监测</div>
+    <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">监测大屏</span></a>
+    <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">任务中心</span></a>
+    <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">通知中心</span></a>
+    <div class="cc-nav-group-label">系统管理</div>
+    <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">监控大屏</span></a>
+    <a href="/nurse-station" class="cc-nav-item active"><span class="nav-icon">🏥</span><span class="nav-label">护士站大屏</span></a>
+  </nav>
+</aside>
+
+<div class="cc-main">
+  <header class="cc-header">
+    <div class="cc-header-left">
+      <h1 class="cc-header-title">🏥 护士站病区大屏</h1>
+    </div>
+    <div class="cc-header-right">
+      <div class="cc-header-time" id="clock">--:--:--</div>
+      <div class="cc-header-refresh"><span class="pulse-dot"></span>自动刷新 60s · <span id="countdown">60</span>s</div>
+    </div>
+  </header>
+
+  <div class="cc-content">
+    <!-- Ward Header -->
+    <div class="ward-header fade-in">
+      <div>
+        <div class="ward-name">❤️ <span>心内科CCU</span> · 心血管重症监护病区</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">床位总数: 12 · 在院患者: 11 · 空床: 1</div>
+      </div>
+      <div class="ward-meta">
+        <div class="ward-meta-item">🕐 当前班次: <span class="val" id="shift">白班 07:00-15:00</span></div>
+        <div class="ward-meta-item">👤 责任护士: <span class="val">李静</span></div>
+        <div class="ward-meta-item">👨‍⚕️ 主治医生: <span class="val">王主任</span></div>
+      </div>
+    </div>
+
+    <!-- Main Layout: Bed Grid (left) + Right Panel -->
+    <div class="main-layout">
+      <!-- Left: Bed Grid -->
+      <div class="left-col fade-in">
+        <div class="cc-card">
+          <div class="cc-card-header">
+            <h3>🛏️ 病区床位分布图</h3>
+            <span style="font-size:11px;color:var(--text-muted);">2行 × 6列 · 12床</span>
+          </div>
+          <div class="cc-card-body">
+            <div class="bed-grid" id="bed-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Tasks + Alerts + Devices -->
+      <div class="right-col fade-in">
+        <!-- Tasks TOP5 -->
+        <div class="cc-card">
+          <div class="cc-card-header">
+            <h3>📋 当前待办任务 TOP5</h3>
+            <span style="font-size:11px;color:var(--text-muted);">实时更新</span>
+          </div>
+          <div class="cc-card-body" id="task-list"></div>
+        </div>
+
+        <!-- Recent Alerts -->
+        <div class="cc-card">
+          <div class="cc-card-header">
+            <h3>🔔 最近告警事件</h3>
+            <span style="font-size:11px;color:var(--text-muted);">最近2小时</span>
+          </div>
+          <div class="cc-card-body" id="alert-list" style="max-height:200px;overflow-y:auto;"></div>
+        </div>
+
+        <!-- Device Status -->
+        <div class="cc-card">
+          <div class="cc-card-header">
+            <h3>📡 设备状态总览</h3>
+          </div>
+          <div class="cc-card-body">
+            <div class="device-grid" id="device-grid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Status Bar -->
+    <div class="status-bar fade-in">
+      <div class="status-pill" onclick="filterTasks('pending-ack')">
+        <div class="pill-icon orange-bg">📝</div>
+        <div class="pill-info">
+          <div class="pill-label">待签收</div>
+          <div class="pill-value warn" id="pending-ack">5</div>
+        </div>
+      </div>
+      <div class="status-pill" onclick="filterTasks('pending-review')">
+        <div class="pill-icon blue-bg">✅</div>
+        <div class="pill-info">
+          <div class="pill-label">待复核</div>
+          <div class="pill-value info" id="pending-review">3</div>
+        </div>
+      </div>
+      <div class="status-pill" onclick="filterTasks('pending-assess')">
+        <div class="pill-icon green-bg">🔍</div>
+        <div class="pill-info">
+          <div class="pill-label">待评估</div>
+          <div class="pill-value ok" id="pending-assess">2</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="cc-footer">
+    <span>心内科CCU · CCERRP护士站系统 · 数据来源中央监护</span>
+    <span>自动刷新 60秒 · 班次时间 <span id="shift-time">07:00-15:00</span></span>
+  </footer>
+</div>
+
+<script>
+// ====================================================================
+// Clock + Shift Logic
+// ====================================================================
+function updateClock() {
+  var now = new Date();
+  var hh = String(now.getHours()).padStart(2,'0');
+  var mm = String(now.getMinutes()).padStart(2,'0');
+  var ss = String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = hh+':'+mm+':'+ss;
+
+  var h = now.getHours();
+  var shiftEl = document.getElementById('shift');
+  if (h >= 7 && h < 15) { shiftEl.textContent = '白班 07:00-15:00'; }
+  else if (h >= 15 && h < 23) { shiftEl.textContent = '中班 15:00-23:00'; }
+  else { shiftEl.textContent = '夜班 23:00-07:00'; }
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ====================================================================
+// Bed Data
+// ====================================================================
+var beds = [
+  { num:1, patient:'王建国', risk:'critical', hr:142, bp:'88/56', spo2:91, temp:37.8 },
+  { num:2, patient:'张秀英', risk:'high', hr:128, bp:'135/85', spo2:95, temp:37.2 },
+  { num:3, patient:'陈伟', risk:'critical', hr:156, bp:'78/50', spo2:89, temp:38.5 },
+  { num:4, patient:'赵丽', risk:'medium', hr:95, bp:'125/78', spo2:97, temp:37.4 },
+  { num:5, patient:'刘强', risk:'high', hr:118, bp:'142/92', spo2:93, temp:37.6 },
+  { num:6, patient:'孙芳', risk:'low', hr:78, bp:'118/72', spo2:98, temp:36.8 },
+  { num:7, patient:'周海', risk:'medium', hr:105, bp:'130/82', spo2:96, temp:37.1 },
+  { num:8, patient:'吴霞', risk:'low', hr:72, bp:'115/70', spo2:99, temp:36.7 },
+  { num:9, patient:'郑磊', risk:'medium', hr:112, bp:'128/80', spo2:95, temp:37.0 },
+  { num:10, patient:'黄洋', risk:'high', hr:135, bp:'140/88', spo2:92, temp:38.1 },
+  { num:11, patient:'林芳', risk:'low', hr:68, bp:'112/68', spo2:99, temp:36.6 },
+  { num:12, patient:null, risk:null, hr:0, bp:'-', spo2:0, temp:0 }
+];
+
+function renderBeds() {
+  var el = document.getElementById('bed-grid');
+  var html = '';
+  beds.forEach(function(b) {
+    var cls = 'bed-cell';
+    if (!b.patient) cls += ' empty';
+    else if (b.risk==='critical') cls += ' critical-bed occupied';
+    else if (b.risk==='high') cls += ' warning-bed occupied';
+    else cls += ' occupied';
+
+    var badgeCls = b.risk || 'stable';
+    var badgeText = {critical:'危急',high:'高风险',medium:'中风险',low:'低风险'}[b.risk] || '空床';
+
+    html += '<div class="'+cls+'" onclick="selectBed('+b.num+')">';
+    html += '<div class="bed-num">'+b.num+'号床</div>';
+    html += '<div class="bed-patient">'+(b.patient||'空床')+'</div>';
+    if (b.patient) {
+      html += '<div class="bed-risk"><span class="cc-badge '+badgeCls+'">'+badgeText+'</span></div>';
+      html += '<div class="bed-vitals">HR:'+b.hr+' BP:'+b.bp+' SpO₂:'+b.spo2+'%</div>';
+    }
+    html += '</div>';
+  });
+  el.innerHTML = html;
+}
+
+function selectBed(num) {
+  var b = beds.find(function(x){return x.num===num;});
+  if (b && b.patient) {
+    alert('查看患者: '+b.patient+' ('+num+'号床)\n心率: '+b.hr+'bpm\n血压: '+b.bp+'\n血氧: '+b.spo2+'%\n体温: '+b.temp+'°C');
+  }
+}
+
+// ====================================================================
+// Tasks TOP5
+// ====================================================================
+var tasks = [
+  { name:'复核高风险评估', patient:'王建国 (1床)', urgency:'critical', icon:'🔴', countdown:180 },
+  { name:'执行医嘱: 调整多巴胺', patient:'陈伟 (3床)', urgency:'critical', icon:'🔴', countdown:300 },
+  { name:'更换输液泵参数', patient:'张秀英 (2床)', urgency:'high', icon:'🟠', countdown:600 },
+  { name:'完成入院评估表', patient:'黄洋 (10床)', urgency:'high', icon:'🟠', countdown:900 },
+  { name:'采集血液标本', patient:'刘强 (5床)', urgency:'medium', icon:'🔵', countdown:1200 }
+];
+
+var taskInterval;
+function renderTasks() {
+  var el = document.getElementById('task-list');
+  var html = '';
+  tasks.forEach(function(t,i) {
+    var mins = Math.floor(t.countdown/60);
+    var secs = t.countdown%60;
+    var cls = 'ok';
+    if (t.countdown < 300) cls = 'urgent';
+    else if (t.countdown < 600) cls = 'warn';
+
+    html += '<div class="task-item">';
+    html += '<div class="task-icon '+(t.urgency==='critical'?'red':t.urgency==='high'?'orange':'blue')+'">'+t.icon+'</div>';
+    html += '<div class="task-info"><div class="task-name">'+t.name+'</div><div class="task-patient">'+t.patient+'</div></div>';
+    html += '<div class="task-countdown '+cls+'" id="task-cd-'+i+'">'+mins+':'+String(secs).padStart(2,'0')+'</div>';
+    html += '</div>';
+  });
+  el.innerHTML = html;
+}
+
+function tickTasks() {
+  tasks.forEach(function(t,i) {
+    if (t.countdown > 0) t.countdown--;
+    var el = document.getElementById('task-cd-'+i);
+    if (el) {
+      var mins = Math.floor(t.countdown/60);
+      var secs = t.countdown%60;
+      el.textContent = mins+':'+String(secs).padStart(2,'0');
+      el.className = 'task-countdown '+(t.countdown<300?'urgent':t.countdown<600?'warn':'ok');
+    }
+  });
+}
+setInterval(tickTasks, 1000);
+
+// ====================================================================
+// Alerts
+// ====================================================================
+var alerts = [
+  { time:'14:23', desc:'王建国(1床) MAP持续低于65mmHg', severity:'critical', dept:'CCU' },
+  { time:'14:18', desc:'陈伟(3床) 血糖>20mmol/L', severity:'critical', dept:'CCU' },
+  { time:'14:05', desc:'张秀英(2床) 心率>150bpm', severity:'high', dept:'CCU' },
+  { time:'13:52', desc:'黄洋(10床) 体温38.1°C持续升高', severity:'high', dept:'CCU' },
+  { time:'13:40', desc:'刘强(5床) 呼吸频率>28次/min', severity:'medium', dept:'CCU' },
+  { time:'13:25', desc:'周海(7床) CVP偏高 需关注', severity:'medium', dept:'CCU' },
+  { time:'13:10', desc:'心电监护 #3 信号质量下降', severity:'low', dept:'设备' }
+];
+
+function renderAlerts() {
+  var el = document.getElementById('alert-list');
+  var html = '';
+  alerts.forEach(function(a) {
+    var badgeCls = a.severity;
+    var badgeText = {critical:'危急',high:'高',medium:'中',low:'低'}[a.severity]||a.severity;
+    html += '<div class="alert-item">';
+    html += '<div class="alert-time">'+a.time+'</div>';
+    html += '<div class="alert-body">';
+    html += '<div class="alert-desc">'+a.desc+'</div>';
+    html += '<div class="alert-meta"><span class="cc-badge '+badgeCls+'">'+badgeText+'</span><span>📍 '+a.dept+'</span></div>';
+    html += '</div></div>';
+  });
+  el.innerHTML = html;
+}
+
+// ====================================================================
+// Devices
+// ====================================================================
+var devices = [
+  { name:'心电监护仪', count:12, status:'online', detail:'12/12 在线' },
+  { name:'输液泵', count:18, status:'online', detail:'17/18 在线' },
+  { name:'注射泵', count:8, status:'online', detail:'8/8 在线' },
+  { name:'呼吸机', count:3, status:'online', detail:'3/3 在线' },
+  { name:'血氧探头', count:12, status:'warning', detail:'11/12 在线' },
+  { name:'除颤仪', count:2, status:'online', detail:'2/2 在线' }
+];
+
+function renderDevices() {
+  var el = document.getElementById('device-grid');
+  var html = '';
+  devices.forEach(function(d) {
+    html += '<div class="device-item">';
+    html += '<div class="device-dot '+d.status+'"></div>';
+    html += '<div class="device-info"><div class="dname">'+d.name+'</div><div class="dstat">'+d.detail+'</div></div>';
+    html += '</div>';
+  });
+  el.innerHTML = html;
+}
+
+// ====================================================================
+// Filter Tasks (from bottom bar click)
+// ====================================================================
+function filterTasks(type) {
+  alert('筛选待办: ' + {pending_ack:'待签收',pending_review:'待复核',pending_assess:'待评估'}[type] + ' 任务列表');
+}
+
+// ====================================================================
+// Countdown + Auto-refresh (60s)
+// ====================================================================
+var countdownVal = 60;
+function tickCountdown() {
+  countdownVal--;
+  if (countdownVal <= 0) {
+    refreshData();
+    countdownVal = 60;
+  }
+  document.getElementById('countdown').textContent = countdownVal;
+}
+setInterval(tickCountdown, 1000);
+
+function refreshData() {
+  document.getElementById('pending-ack').textContent = 5 + Math.floor(Math.random()*3-1);
+  document.getElementById('pending-review').textContent = 3 + Math.floor(Math.random()*3-1);
+  document.getElementById('pending-assess').textContent = 2 + Math.floor(Math.random()*2);
+}
+
+// ====================================================================
+// Init
+// ====================================================================
+renderBeds();
+renderTasks();
+renderAlerts();
+renderDevices();
+</script>
+</body>
+</html>

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>危急会诊申请 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.consult-section{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px 20px;margin-bottom:16px;}
+.consult-section h3{font-size:15px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.consult-section h3 .num{width:24px;height:24px;border-radius:50%;background:var(--cc-primary);color:white;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;}
+.patient-bar{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:14px 20px;margin-bottom:16px;display:flex;align-items:center;gap:24px;flex-wrap:wrap;}
+.patient-bar .item{display:flex;flex-direction:column;gap:2px;}
+.patient-bar .item .label{font-size:11px;color:var(--cc-text-secondary);}
+.patient-bar .item .value{font-size:14px;font-weight:700;color:var(--cc-text);}
+.vital-mini{background:var(--cc-bg);border-radius:var(--cc-radius-md);padding:10px 12px;text-align:center;min-width:120px;}
+.vital-mini .v-label{font-size:11px;color:var(--cc-text-secondary);margin-bottom:2px;}
+.vital-mini .v-value{font-size:18px;font-weight:700;font-family:var(--cc-font-mono);}
+.vital-mini .v-value.danger{color:var(--cc-danger);}
+.vital-mini .v-value.warning{color:var(--cc-warning);}
+.vital-mini .v-unit{font-size:10px;color:var(--cc-text-secondary);}
+.vital-mini .v-trend{font-size:10px;margin-top:2px;}
+.vital-mini .v-trend.up{color:var(--cc-danger);}
+.vital-mini .v-trend.down{color:var(--cc-info);}
+.mini-chart{width:100%;height:40px;margin-top:4px;}
+.lab-group{background:var(--cc-bg);border-radius:var(--cc-radius-md);padding:10px 12px;flex:1;min-width:180px;}
+.lab-group h4{font-size:12px;font-weight:700;margin-bottom:6px;color:var(--cc-primary);}
+.lab-row{display:flex;justify-content:space-between;font-size:12px;padding:2px 0;}
+.lab-row .abnormal{color:var(--cc-danger);font-weight:700;}
+.lab-row .arrow{color:var(--cc-danger);}
+.support-card{background:var(--cc-bg);border-radius:var(--cc-radius-md);padding:10px 14px;flex:1;min-width:200px;}
+.support-card h4{font-size:13px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+.support-card .param{font-size:12px;color:var(--cc-text-secondary);margin-bottom:2px;}
+.support-card .param b{color:var(--cc-text);font-weight:600;}
+.severity-options{display:flex;gap:8px;}
+.severity-option{padding:8px 16px;border:2px solid var(--cc-border);border-radius:var(--cc-radius-md);cursor:pointer;font-weight:600;font-size:13px;transition:all 0.2s;}
+.severity-option.selected{border-color:var(--cc-danger);background:var(--cc-danger-bg);color:var(--cc-danger);}
+.severity-option:hover{border-color:var(--cc-primary);}
+.consult-actions{display:flex;gap:8px;justify-content:center;padding:16px 0;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <div class="cc-nav-group-label">会诊管理</div>
+      <a href="/consultation-apply" class="cc-nav-item active"><span class="nav-icon">📋</span><span class="nav-label">危急会诊申请</span></a>
+      <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📝</span><span class="nav-label">会诊记录</span></a>
+      <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">会诊统计</span></a>
+      <a href="/icu-transfer" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">危重预警</span></a>
+      <a href="/tele-icu" class="cc-nav-item"><span class="nav-icon">🌐</span><span class="nav-label">Tele-ICU协同</span></a>
+      <a href="/icu-bed-pool" class="cc-nav-item"><span class="nav-icon">🛏️</span><span class="nav-label">ICU床位池</span></a>
+      <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">数据看板</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">危急会诊申请（草稿）</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">重症医学科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="patient-bar">
+        <div class="item"><span class="label">床位</span><span class="value" style="font-size:20px;">ICU-05-03</span></div>
+        <div class="item"><span class="label">患者姓名</span><span class="value">王XX</span></div>
+        <div class="item"><span class="label">病案号</span><span class="value">0000123456</span></div>
+        <div class="item"><span class="label">年龄</span><span class="value">68岁</span></div>
+        <div class="item"><span class="label">申请科室</span><span class="value">急诊科</span></div>
+        <div class="item"><span class="label">申请医生</span><span class="value">张医生 <span style="font-size:12px;color:var(--cc-primary);cursor:pointer;">✏️</span></span></div>
+      </div>
+
+      <div class="consult-section">
+        <h3><span class="num">1</span>患者基本信息（自动填充）</h3>
+        <div style="display:flex;gap:24px;flex-wrap:wrap;font-size:13px;">
+          <span><b>当前科室:</b> 急诊科</span><span><b>床位:</b> ICU-05-03</span><span><b>入科时间:</b> 2025-05-22 14:30</span><span><b>诊断:</b> 脓毒症、感染性休克</span>
+          <span style="margin-left:auto;"><span class="cc-badge danger">⚠️ 高风险预警 3项</span></span>
+        </div>
+      </div>
+
+      <div class="consult-section">
+        <h3><span class="num">2</span>关键生命体征（最近6小时趋势）</h3>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div class="vital-mini"><div class="v-label">❤️ 心率（次/分）</div><div class="v-value danger">128 <span class="v-trend up">↑</span></div><canvas class="mini-chart" id="chart-hr"></canvas></div>
+          <div class="vital-mini"><div class="v-label">🩸 血压（mmHg）</div><div class="v-value danger">86/54 <span class="v-trend down">↓</span></div><canvas class="mini-chart" id="chart-bp"></canvas></div>
+          <div class="vital-mini"><div class="v-label">💨 血氧（%）</div><div class="v-value danger">88 <span class="v-trend down">↓</span></div><canvas class="mini-chart" id="chart-spo2"></canvas></div>
+          <div class="vital-mini"><div class="v-label">🫁 呼吸（次/分）</div><div class="v-value danger">28 <span class="v-trend up">↑</span></div><canvas class="mini-chart" id="chart-rr"></canvas></div>
+          <div class="vital-mini"><div class="v-label">🌡️ 体温（°C）</div><div class="v-value warning">38.6 <span class="v-trend up">↑</span></div><canvas class="mini-chart" id="chart-temp"></canvas></div>
+        </div>
+      </div>
+
+      <div class="consult-section">
+        <h3><span class="num">3</span>关键检验（最近一次结果）</h3>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div class="lab-group"><h4>血常规</h4><div class="lab-row"><span>WBC</span><span class="abnormal">18.72 <span class="arrow">↑</span></span><span>×10⁹/L</span></div><div class="lab-row"><span>NEUT%</span><span class="abnormal">90.1 <span class="arrow">↑</span></span><span>%</span></div><div class="lab-row"><span>PLT</span><span class="abnormal">85 <span class="arrow">↓</span></span><span>×10⁹/L</span></div></div>
+          <div class="lab-group"><h4>血气分析</h4><div class="lab-row"><span>pH</span><span class="abnormal">7.28 <span class="arrow">↓</span></span></div><div class="lab-row"><span>PaO₂</span><span class="abnormal">58 <span class="arrow">↓</span></span><span>mmHg</span></div><div class="lab-row"><span>PaCO₂</span><span class="abnormal">52 <span class="arrow">↑</span></span><span>mmHg</span></div><div class="lab-row"><span>Lac</span><span class="abnormal">3.6 <span class="arrow">↑</span></span><span>mmol/L</span></div></div>
+          <div class="lab-group"><h4>生化</h4><div class="lab-row"><span>Scr</span><span class="abnormal">162 <span class="arrow">↑</span></span><span>μmol/L</span></div><div class="lab-row"><span>K⁺</span><span class="abnormal">5.6 <span class="arrow">↑</span></span><span>mmol/L</span></div><div class="lab-row"><span>ALT</span><span class="abnormal">68 <span class="arrow">↑</span></span><span>U/L</span></div></div>
+          <div class="lab-group"><h4>感染指标</h4><div class="lab-row"><span>PCT</span><span class="abnormal">12.35 <span class="arrow">↑</span></span><span>ng/mL</span></div><div class="lab-row"><span>CRP</span><span class="abnormal">156.8 <span class="arrow">↑</span></span><span>mg/L</span></div><div class="lab-row"><span>IL-6</span><span class="abnormal">245.0 <span class="arrow">↑</span></span><span>pg/mL</span></div></div>
+        </div>
+        <div style="margin-top:8px;font-size:11px;color:var(--cc-text-secondary);">↑ 升高（异常） ↓ 降低（异常） — 正常范围 * 仅显示异常项</div>
+      </div>
+
+      <div class="consult-section">
+        <h3><span class="num">4</span>器官支持</h3>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div class="support-card"><h4>🫁 呼吸机支持</h4><div class="param">模式: <b>VCV</b></div><div class="param">FiO₂ <b>80%</b> PEEP <b>10 cmH₂O</b> Vt <b>450 mL</b> RR <b>20 次/分</b> Ppeak <b>28 cmH₂O</b></div></div>
+          <div class="support-card"><h4>🩸 CRRT 治疗</h4><div class="param">模式: <b style="color:var(--cc-success);">治疗中</b></div><div class="param">CVVHDF 血流量: <b>180 mL/min</b> 超滤率: <b>150 mL/h</b></div></div>
+          <div class="support-card"><h4>💉 血管活性药物</h4><div class="param">✅ 去甲肾上腺素 <b>0.30 μg/kg/min</b></div><div class="param">✅ 血管加压素 <b>0.03 U/min</b></div><div class="param">✅ 多巴胺 <b>5.0 μg/kg/min</b></div></div>
+        </div>
+      </div>
+
+      <div class="consult-section">
+        <h3><span class="num">5</span>病情摘要 <span style="font-size:11px;color:var(--cc-primary);font-weight:400;">AI生成草稿，可手动修改</span></h3>
+        <textarea id="summary-text" style="width:100%;min-height:80px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:10px;font-size:13px;font-family:var(--cc-font);resize:vertical;">患者男性，68岁，因"发热伴意识障碍1天"入院。现诊断为脓毒症、感染性休克，合并急性呼吸衰竭、急性肾功能不全。目前持续发热，血流动力学不稳定，需升压药物维持，乳酸升高，氧合差，已予气管插管机械通气，呼吸机支持；CRRT治疗中。请会诊协助进一步评估病情及调整治疗方案。</textarea>
+        <div style="text-align:right;font-size:11px;color:var(--cc-text-secondary);"><span id="char-count">74</span>/500</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;">
+        <div class="consult-section">
+          <h3><span class="num">6</span>申请目的</h3>
+          <select style="width:100%;padding:8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;"><option>协助抢救</option><option>专科会诊</option><option>多学科讨论</option></select>
+        </div>
+        <div class="consult-section">
+          <h3><span class="num">7</span>要求到达时间</h3>
+          <input type="datetime-local" value="2025-05-22T15:30" style="width:100%;padding:8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;">
+        </div>
+        <div class="consult-section">
+          <h3>紧急程度</h3>
+          <div class="severity-options">
+            <div class="severity-option selected" onclick="selectSeverity(this)">🔴 紧急</div>
+            <div class="severity-option" onclick="selectSeverity(this)">🟠 加急</div>
+            <div class="severity-option" onclick="selectSeverity(this)">⚪ 普通</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="consult-actions">
+        <button id="btn-save" class="cc-btn cc-btn-outline" style="min-width:120px;">💾 保存草稿</button>
+        <button id="btn-send" class="cc-btn cc-btn-primary" style="min-width:160px;">📤 发送会诊</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:120px;">🖨️ 打印</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+function selectSeverity(el){
+  document.querySelectorAll('.severity-option').forEach(function(e){e.classList.remove('selected');});
+  el.classList.add('selected');
+}
+
+/* Character counter */
+var summaryEl=document.getElementById('summary-text');
+var countEl=document.getElementById('char-count');
+if(summaryEl&&countEl){
+  summaryEl.addEventListener('input',function(){countEl.textContent=this.value.length;});
+}
+
+/* Draw mini charts */
+function drawMiniChart(id,data,color){
+  var c=document.getElementById(id);if(!c)return;
+  var ctx=c.getContext('2d');
+  var w=c.width=c.parentElement.clientWidth-24;
+  var h=c.height=40;
+  var max=Math.max.apply(null,data),min=Math.min.apply(null,data);
+  var range=max-min||1;
+  ctx.clearRect(0,0,w,h);
+  ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.5;
+  data.forEach(function(v,i){
+    var x=w*(i/(data.length-1));
+    var y=h-((v-min)/range)*h*0.8-h*0.1;
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+}
+drawMiniChart('chart-hr',[95,100,108,115,120,125,128],'#DC2626');
+drawMiniChart('chart-bp',[110,105,98,92,88,86,86],'#DC2626');
+drawMiniChart('chart-spo2',[96,94,92,90,89,88,88],'#DC2626');
+drawMiniChart('chart-rr',[18,20,22,24,26,27,28],'#EA580C');
+drawMiniChart('chart-temp',[36.5,37.0,37.5,37.8,38.2,38.4,38.6],'#D97706');
+
+/* Toast notification */
+function showToast(msg,type){
+  var existing=document.querySelector('.cc-toast');
+  if(existing)existing.remove();
+  var t=document.createElement('div');
+  t.className='cc-toast';
+  t.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity .3s;';
+  if(type==='success'){t.style.background='#F0FDF4';t.style.color='#16A34A';t.style.border='1px solid #BBF7D0';}
+  else if(type==='error'){t.style.background='#FEF2F2';t.style.color='#DC2626';t.style.border='1px solid #FECACA';}
+  else{t.style.background='#EFF6FF';t.style.color='#2563EB';t.style.border='1px solid #BFDBFE';}
+  t.textContent=msg;
+  document.body.appendChild(t);
+  setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},300);},2500);
+}
+
+/* Confirmation modal */
+function showModal(title,body,confirmText,onConfirm){
+  var overlay=document.createElement('div');
+  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:9998;';
+  var modal=document.createElement('div');
+  modal.style.cssText='background:white;border-radius:12px;padding:24px;max-width:420px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.2);';
+  modal.innerHTML='<h3 style="font-size:18px;font-weight:700;margin-bottom:12px;">'+title+'</h3><p style="font-size:14px;color:#6B7280;line-height:1.6;margin-bottom:20px;">'+body+'</p><div style="display:flex;gap:8px;justify-content:flex-end;"><button id="modal-cancel" class="cc-btn cc-btn-outline">取消</button><button id="modal-confirm" class="cc-btn cc-btn-primary">'+confirmText+'</button></div>';
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click',function(e){if(e.target===overlay)overlay.remove();});
+  modal.querySelector('#modal-cancel').addEventListener('click',function(){overlay.remove();});
+  modal.querySelector('#modal-confirm').addEventListener('click',function(){overlay.remove();onConfirm();});
+}
+
+/* Button handlers */
+document.getElementById('btn-save').addEventListener('click',function(){
+  showToast('会诊草稿已保存','success');
+});
+document.getElementById('btn-send').addEventListener('click',function(){
+  var severity=document.querySelector('.severity-option.selected');
+  var sevText=severity?severity.textContent.trim():'紧急';
+  showModal('确认发送会诊','确定要发送此危急会诊申请吗？<br><br>紧急程度：<b>'+sevText+'</b><br>申请目的：<b>协助抢救</b><br><br>发送后将通知相关科室会诊医师。','确认发送',function(){
+    showToast('会诊申请已发送，等待会诊医师响应','success');
+  });
+});
+</script>
+</body>
+</html>
+

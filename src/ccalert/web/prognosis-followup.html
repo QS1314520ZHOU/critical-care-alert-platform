@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>预后分析与长期随访 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.cc-main{flex:1;display:flex;flex-direction:column;background:#F1F5F9}
+.cc-content{flex:1;padding:20px 24px;overflow-y:auto}
+.pf-tabs{display:flex;gap:0;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06);margin-bottom:16px;width:fit-content}
+.pf-tab{padding:10px 24px;border:none;background:#fff;cursor:pointer;font-size:13px;font-weight:500;color:#6B7280;border-bottom:2px solid transparent;transition:all .15s}
+.pf-tab.active{color:#1565C0;border-bottom-color:#1565C0;font-weight:600;background:#EFF6FF}
+.pf-tab:hover:not(.active){background:#F8FAFC;color:#1565C0}
+.pf-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.pf-stat{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.06);display:flex;align-items:center;gap:14px}
+.pf-stat-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+.pf-stat-icon.blue{background:#EFF6FF;color:#2563EB}.pf-stat-icon.green{background:#F0FDF4;color:#16A34A}
+.pf-stat-icon.orange{background:#FFF7ED;color:#EA580C}.pf-stat-icon.red{background:#FEF2F2;color:#DC2626}
+.pf-stat-info .label{font-size:12px;color:#6B7280;margin-bottom:2px}
+.pf-stat-info .value{font-size:26px;font-weight:700;line-height:1.2}
+.pf-stat-info .change{font-size:11px;margin-top:2px}
+.pf-stat-info .change.down{color:#16A34A}.pf-stat-info .change.up{color:#DC2626}
+.pf-main{display:grid;grid-template-columns:1fr 380px;gap:20px;margin-bottom:20px}
+@media(max-width:1200px){.pf-main{grid-template-columns:1fr}}
+.pf-card{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);overflow:hidden}
+.pf-card-header{padding:14px 18px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between}
+.pf-card-title{font-size:15px;font-weight:600}
+.pf-card-body{padding:16px 18px}.pf-card-body.no-pad{padding:0}
+.pf-table{width:100%;border-collapse:collapse;font-size:12px}
+.pf-table th{padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB;white-space:nowrap}
+.pf-table td{padding:10px 12px;border-bottom:1px solid #F3F4F6;vertical-align:middle}
+.pf-table tr:hover td{background:#F0F4F8}
+.pf-patient{display:flex;flex-direction:column}
+.pf-patient-name{font-weight:600;font-size:13px}.pf-patient-meta{font-size:11px;color:#6B7280}.pf-patient-admit{font-size:10px;color:#9CA3AF;font-family:monospace}
+.pf-badge{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600}
+.pf-badge.critical{background:#FEF2F2;color:#DC2626}.pf-badge.high{background:#FFF7ED;color:#EA580C}
+.pf-badge.medium{background:#FFFBEB;color:#D97706}.pf-badge.low{background:#F0FDF4;color:#16A34A}
+.pf-freq{display:flex;gap:4px;flex-wrap:wrap}
+.pf-freq label{display:flex;align-items:center;gap:2px;font-size:11px;cursor:pointer;padding:2px 4px;border-radius:4px}
+.pf-freq input{width:auto;margin:0}
+.pf-tags{display:flex;gap:4px;flex-wrap:wrap}
+.pf-tag{padding:2px 8px;border-radius:4px;font-size:10px;font-weight:500;background:#EFF6FF;color:#2563EB;border:1px solid #BFDBFE}
+.pf-status{font-size:11px;font-weight:600;padding:3px 10px;border-radius:10px;display:inline-block}
+.pf-status.running{background:#EFF6FF;color:#2563EB}.pf-status.pending{background:#FFFBEB;color:#D97706}
+.pf-status.done{background:#F0FDF4;color:#16A34A}.pf-status.lost{background:#FEF2F2;color:#DC2626}
+.pf-charts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:20px}
+@media(max-width:1100px){.pf-charts{grid-template-columns:1fr}}
+.pf-chart-card{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:16px}
+.pf-chart-title{font-size:13px;font-weight:600;margin-bottom:8px}
+.pf-chart-legend{display:flex;gap:10px;font-size:10px;color:#6B7280;margin-top:8px;flex-wrap:wrap}
+.pf-chart-legend span{display:flex;align-items:center;gap:3px}
+.pf-chart-legend .dot{width:8px;height:8px;border-radius:50%}
+.pf-ai{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:20px;margin-bottom:20px}
+.pf-ai-header{font-size:15px;font-weight:600;margin-bottom:16px}
+.pf-ai-grid{display:grid;grid-template-columns:140px 1fr 1fr 1fr;gap:20px;align-items:start}
+@media(max-width:1000px){.pf-ai-grid{grid-template-columns:1fr}}
+.pf-gauge{text-align:center}
+.pf-factor-title{font-size:12px;font-weight:600;color:#374151;margin-bottom:8px}
+.pf-factor-item{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:12px;border-bottom:1px solid #F3F4F6}
+.pf-factor-name{color:#374151}.pf-factor-val{font-weight:600;color:#1565C0}
+.pf-focus-tags{display:flex;flex-wrap:wrap;gap:6px}
+.pf-focus-tag{padding:6px 12px;border-radius:6px;font-size:12px;background:#F0F4F8;color:#374151;border:1px solid #E5E7EB;cursor:pointer;transition:all .15s}
+.pf-focus-tag:hover{background:#EFF6FF;border-color:#1565C0;color:#1565C0}
+.pf-ai-text{font-size:13px;color:#374151;line-height:1.7}
+.pf-ai-meta{font-size:11px;color:#9CA3AF;margin-top:8px}
+.pf-pd-header{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.pf-pd-avatar{width:48px;height:48px;border-radius:50%;background:#EFF6FF;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0}
+.pf-pd-name{font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px}
+.pf-pd-meta{font-size:12px;color:#6B7280;margin-top:2px}
+.pf-pd-diag{font-size:12px;color:#374151;margin-top:4px}
+.pf-tl{position:relative;padding-left:20px;margin-bottom:16px}
+.pf-tl::before{content:'';position:absolute;left:5px;top:0;bottom:0;width:2px;background:#E5E7EB}
+.pf-tl-item{position:relative;padding-bottom:14px;font-size:12px}.pf-tl-item:last-child{padding-bottom:0}
+.pf-tl-dot{position:absolute;left:-18px;top:3px;width:12px;height:12px;border-radius:50%;border:2px solid #E5E7EB;background:#fff;z-index:1}
+.pf-tl-dot.active{background:#2563EB;border-color:#2563EB}.pf-tl-dot.done{background:#16A34A;border-color:#16A34A}.pf-tl-dot.warn{background:#D97706;border-color:#D97706}
+.pf-tl-time{font-size:11px;color:#9CA3AF;font-family:monospace}.pf-tl-text{color:#374151;margin-top:2px}.pf-tl-sub{font-size:11px;color:#6B7280;margin-top:2px}
+.pf-section-title{font-size:13px;font-weight:600;color:#374151;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.pf-section-title .link{font-size:12px;color:#1565C0;cursor:pointer}
+.pf-reminder{padding:8px 12px;border:1px solid #E5E7EB;border-radius:8px;margin-bottom:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center}
+.pf-reminder .tag{font-size:10px;padding:2px 8px;border-radius:4px;background:#FFFBEB;color:#D97706}
+.pf-alert{padding:8px 12px;border-radius:8px;margin-bottom:6px;font-size:12px;display:flex;align-items:center;gap:8px}
+.pf-alert.warn{background:#FFFBEB;border:1px solid #FDE68A}.pf-alert.info{background:#EFF6FF;border:1px solid #BFDBFE}
+.pf-alert .alert-text{flex:1;color:#374151}
+.pf-alert .alert-badge{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600}
+.pf-bottom{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:14px 20px;display:flex;gap:10px;justify-content:center;margin-bottom:20px}
+.pf-btn{padding:10px 24px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;border:1px solid #E5E7EB;background:#fff;display:flex;align-items:center;gap:8px;transition:all .2s}
+.pf-btn:hover{background:#F0F4F8}.pf-btn.primary{background:#1565C0;color:#fff;border-color:#1565C0}.pf-btn.primary:hover{background:#0D47A1}.pf-btn.outline{background:#fff;color:#374151}
+.pf-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.15);display:none}
+.pf-toast.success{background:#F0FDF4;color:#16A34A;border:1px solid #BBF7D0}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <div class="cc-nav-group-label">随访管理</div>
+      <a href="/prognosis-followup" class="cc-nav-item active"><span class="nav-icon">📋</span><span class="nav-label">预后与随访</span></a>
+      <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📤</span><span class="nav-label">数据导出/科研</span></a>
+      <div class="cc-nav-group-label">风险监测</div>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">监测大屏</span></a>
+      <a href="/ai-decision" class="cc-nav-item"><span class="nav-icon">🤖</span><span class="nav-label">AI决策支持</span></a>
+      <a href="/patient-risk-summary" class="cc-nav-item"><span class="nav-icon">⚠️</span><span class="nav-label">风险详情</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 class="cc-header-title">📋 预后分析与长期随访</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索患者、计划ID..."></div>
+        <div class="cc-header-bell" title="通知">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">重症医学科</div></div><div class="user-avatar">张</div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="pf-tabs">
+        <button class="pf-tab active" onclick="switchTab(this)">随访计划</button>
+        <button class="pf-tab" onclick="switchTab(this)">院后监测</button>
+        <button class="pf-tab" onclick="switchTab(this)">生存分析</button>
+        <button class="pf-tab" onclick="switchTab(this)">复发预测</button>
+      </div>
+      <div class="pf-stats">
+        <div class="pf-stat"><div class="pf-stat-icon blue">📋</div><div class="pf-stat-info"><div class="label">进行中随访</div><div class="value" style="color:#2563EB">342</div></div></div>
+        <div class="pf-stat"><div class="pf-stat-icon green">👤</div><div class="pf-stat-info"><div class="label">本月新增</div><div class="value" style="color:#16A34A">47</div></div></div>
+        <div class="pf-stat"><div class="pf-stat-icon orange">📊</div><div class="pf-stat-info"><div class="label">失访率</div><div class="value" style="color:#EA580C">8.3%</div><div class="change down">↓ 2.1% 较上月</div></div></div>
+        <div class="pf-stat"><div class="pf-stat-icon red">🏥</div><div class="pf-stat-info"><div class="label">30天再入院率</div><div class="value" style="color:#DC2626">12.5%</div><div class="change up">↑ 1.6% 较上月</div></div></div>
+      </div>
+      <div class="pf-main">
+        <div>
+          <div class="pf-card" style="margin-bottom:20px">
+            <div class="pf-card-header"><div class="pf-card-title">随访计划列表</div><div style="font-size:12px;color:#6B7280">共 <strong>342</strong> 条</div></div>
+            <div class="pf-card-body no-pad" style="overflow-x:auto">
+              <table class="pf-table"><thead><tr><th style="width:30px"><input type="checkbox"></th><th>计划ID</th><th>来源</th><th>患者</th><th>转入时间</th><th>风险等级</th><th>随访频次</th><th>主要监测项</th><th>执行人</th><th>状态</th></tr></thead><tbody id="followup-tbody"></tbody></table>
+            </div>
+            <div style="padding:10px 18px;display:flex;justify-content:center;gap:4px;font-size:12px;border-top:1px solid #F3F4F6">
+              <button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer;color:#1565C0;font-weight:600">1</button>
+              <button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer">2</button>
+              <button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer">3</button>
+              <button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer">4</button>
+              <button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer">5</button>
+              <button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer">...</button>
+              <button style="padding:4px 10px;border:1px solid #E5E7EB;border-radius:4px;background:#fff;cursor:pointer">35</button>
+            </div>
+          </div>
+          <div class="pf-charts">
+            <div class="pf-chart-card"><div class="pf-chart-title">Kaplan-Meier 生存曲线</div><canvas id="chart-km" width="300" height="160" style="width:100%;height:160px"></canvas><div class="pf-chart-legend"><span><span class="dot" style="background:#16A34A"></span>低危(n=120)</span><span><span class="dot" style="background:#D97706"></span>中危(n=156)</span><span><span class="dot" style="background:#DC2626"></span>高危(n=66)</span></div><div style="font-size:11px;color:#9CA3AF;margin-top:4px">Log-rank P < 0.001</div></div>
+            <div class="pf-chart-card"><div class="pf-chart-title">ICU出院30天死亡率曲线</div><canvas id="chart-mortality" width="300" height="160" style="width:100%;height:160px"></canvas><div class="pf-chart-legend"><span><span class="dot" style="background:#DC2626"></span>高危18.7%</span><span><span class="dot" style="background:#D97706"></span>中危8.6%</span><span><span class="dot" style="background:#16A34A"></span>低危2.1%</span></div></div>
+            <div class="pf-chart-card"><div class="pf-chart-title">90天再入院/ICU曲线</div><canvas id="chart-readmit" width="300" height="160" style="width:100%;height:160px"></canvas><div class="pf-chart-legend"><span><span class="dot" style="background:#DC2626"></span>高危24.3%</span><span><span class="dot" style="background:#D97706"></span>中危12.1%</span><span><span class="dot" style="background:#16A34A"></span>低危4.2%</span></div></div>
+          </div>
+          <div class="pf-ai">
+            <div class="pf-ai-header">🤖 AI辅助判断 <span style="font-size:12px;font-weight:400;color:#6B7280">（基于当前数据的30天再入院概率）</span></div>
+            <div class="pf-ai-grid">
+              <div class="pf-gauge"><canvas id="gauge-canvas" width="120" height="80" style="width:120px;height:80px"></canvas><div style="font-size:22px;font-weight:700;color:#EA580C;margin-top:4px">17%</div><div style="font-size:11px;color:#D97706;font-weight:600">中等风险</div></div>
+              <div><div class="pf-factor-title">风险因素贡献度（Top 5）</div><div class="pf-factor-item"><span class="pf-factor-name">BNP 升高</span><span class="pf-factor-val">+ 28%</span></div><div class="pf-factor-item"><span class="pf-factor-name">既住心衰史</span><span class="pf-factor-val">+ 22%</span></div><div class="pf-factor-item"><span class="pf-factor-name">住院日延长（21天）</span><span class="pf-factor-val">+ 15%</span></div><div class="pf-factor-item"><span class="pf-factor-name">肾功能不全（CKD3期）</span><span class="pf-factor-val">+ 12%</span></div><div class="pf-factor-item"><span class="pf-factor-name">出ICU时体能评分低</span><span class="pf-factor-val">+ 9%</span></div></div>
+              <div><div class="pf-factor-title">建议随访重点关注</div><div class="pf-focus-tags"><div class="pf-focus-tag">心衰复发风险评估</div><div class="pf-focus-tag">呼吸困难症状监测</div><div class="pf-focus-tag">体重/水肿管理</div><div class="pf-focus-tag">肾功能监测</div><div class="pf-focus-tag">用药依从性</div><div class="pf-focus-tag">营养与体能康复</div></div></div>
+              <div><div class="pf-factor-title">AI 建议</div><div class="pf-ai-text">该患者30天再入院风险为"中等"，建议加强心衰及肾功能相关监测，关注体重变化与水肿情况，优化利尿与抗心衰治疗，1周内复诊。</div><div class="pf-ai-meta">模型版本：v2.3.1 · 生成时间：2024-05-24 11:02</div></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="pf-card" style="margin-bottom:16px">
+            <div class="pf-card-header"><div class="pf-card-title">患者详情（当前选中）</div><div style="font-size:12px;color:#6B7280">时间范围 <select style="padding:2px 8px;border:1px solid #E5E7EB;border-radius:4px;font-size:11px"><option>近 90 天</option><option>近 30 天</option></select></div></div>
+            <div class="pf-card-body">
+              <div class="pf-pd-header"><div class="pf-pd-avatar">👤</div><div><div class="pf-pd-name">李某某 <span class="pf-badge critical">高危</span></div><div class="pf-pd-meta">男 · 68岁 · 住院号：0001254872</div><div class="pf-pd-meta">出ICU时间：2024-05-21 10:30</div><div class="pf-pd-diag">诊断：脓毒症、急性呼吸窘迫综合征、急性肾损伤</div></div></div>
+              <div class="pf-section-title">入院至今轨迹</div>
+              <div class="pf-tl"><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">05-10</div><div class="pf-tl-text">入院：重症肺炎、呼吸衰竭</div></div><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">05-10</div><div class="pf-tl-text">ICU入室</div></div><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">05-10 ~ 05-21</div><div class="pf-tl-text">治疗中</div></div><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">05-21</div><div class="pf-tl-text">出ICU转出普通病房</div></div><div class="pf-tl-item"><div class="pf-tl-dot active"></div><div class="pf-tl-time">05-21 ~ 至今</div><div class="pf-tl-text" style="color:#2563EB;font-weight:600">随访中</div></div></div>
+              <div class="pf-section-title">ICU期间主要事件</div>
+              <div class="pf-tl"><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">05-10 10:20</div><div class="pf-tl-text">入院：重症肺炎、呼吸衰竭</div></div><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">05-11 14:30</div><div class="pf-tl-text">机械通气开始</div></div><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">05-13 09:15</div><div class="pf-tl-text">血液净化治疗</div></div><div class="pf-tl-item"><div class="pf-tl-dot warn"></div><div class="pf-tl-time">05-16 16:40</div><div class="pf-tl-text">感染控制好转</div></div></div>
+              <div class="pf-section-title">出ICU评估报告</div>
+              <div style="background:#F8FAFC;border-radius:8px;padding:12px;font-size:12px;line-height:1.6;margin-bottom:16px"><div style="margin-bottom:4px"><strong>评估时间：</strong>2024-05-21 09:45</div><div>评估结论：病情较前好转，但仍需密切随访心肺功能及肾功能。</div><div style="text-align:right;margin-top:8px"><a href="#" style="color:#1565C0;font-size:12px" onclick="event.preventDefault();showToast('下载报告')">📥 下载报告</a></div></div>
+              <div class="pf-section-title">随访提醒清单 <span style="font-size:11px;color:#1565C0;font-weight:400;cursor:pointer">智能提醒 · AI生成</span></div>
+              <div style="background:#FFF7ED;border:1px solid #FED7AA;border-radius:8px;padding:8px 12px;font-size:12px;color:#92400E;margin-bottom:8px;font-weight:600">⚠️ 本次重点关注：心衰复发 / 呼吸困难 / 水肿</div>
+              <div class="pf-reminder"><span>72小时随访（下次：2024-05-24 10:30）</span><span class="tag">等待触发</span></div>
+              <div class="pf-reminder"><span>监测：肾功能、凝血、感染指标、血糖、血压</span></div>
+              <div class="pf-reminder"><span>用药依从性评估</span><span class="tag">待评估</span></div>
+              <div class="pf-reminder"><span>体重及水肿情况评估</span><span class="tag">待评估</span></div>
+              <div class="pf-reminder"><span>心肺功能评估（症状+体征）</span><span class="tag">待评估</span></div>
+              <div style="text-align:right;margin-top:4px"><a href="#" style="color:#1565C0;font-size:12px" onclick="event.preventDefault();showToast('查看更多提醒')">查看更多提醒</a></div>
+              <div class="pf-section-title" style="margin-top:16px">患者随访记录（实际执行）</div>
+              <div class="pf-tl"><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">2024-05-24 10:35 (72h)</div><div class="pf-tl-text">随访执行人：王护士</div><div class="pf-tl-sub" style="color:#16A34A;font-weight:600">已完成</div></div><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">2024-05-27 10:40 (7天)</div><div class="pf-tl-text">随访执行人：王护士</div><div class="pf-tl-sub" style="color:#16A34A;font-weight:600">已完成</div></div><div class="pf-tl-item"><div class="pf-tl-dot done"></div><div class="pf-tl-time">2024-06-03 10:30 (14天)</div><div class="pf-tl-text">随访执行人：王护士</div><div class="pf-tl-sub" style="color:#16A34A;font-weight:600">已完成</div></div><div class="pf-tl-item"><div class="pf-tl-dot active"></div><div class="pf-tl-time">2024-06-10 10:30 (21天)</div><div class="pf-tl-text">随访执行人：王护士</div><div class="pf-tl-sub" style="color:#2563EB;font-weight:600">执行中</div></div><div class="pf-tl-item"><div class="pf-tl-dot"></div><div class="pf-tl-time">2024-06-24 10:30 (30天)</div><div class="pf-tl-text">计划中</div></div></div>
+              <div class="pf-section-title" style="margin-top:16px">异常检测 / 预警 <span class="link">查看更多</span></div>
+              <div class="pf-alert warn"><span>⚠️</span><span class="alert-text">2024-05-27 肌酐较前升高 27.6%</span><span class="alert-badge" style="background:#FFFBEB;color:#D97706">中风险</span></div>
+              <div class="pf-alert info"><span>ℹ️</span><span class="alert-text">2024-06-01 体重增加 1.8kg（3天内）</span><span class="alert-badge" style="background:#F0FDF4;color:#16A34A">低风险</span></div>
+              <div class="pf-alert warn"><span>⚠️</span><span class="alert-text">2024-06-03 BNP 升高</span><span class="alert-badge" style="background:#FFFBEB;color:#D97706">中风险</span></div>
+              <div class="pf-section-title" style="margin-top:16px">院后急救启动</div>
+              <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:12px;font-size:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><span style="font-size:18px">🚑</span><strong>累计启动：1 次</strong></div><div style="color:#6B7280">最近一次：2024-05-28（急性心衰）</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pf-bottom">
+        <button class="pf-btn primary" onclick="showToast('创建新随访计划')">+ 创建新随访</button>
+        <button class="pf-btn outline" onclick="showToast('发送随访提醒')">📤 发送随访提醒</button>
+        <button class="pf-btn outline" onclick="showToast('导出统计报告')">📥 导出统计报告</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="pf-toast" id="toast"></div>
+<script>
+var plans=[
+  {id:'FP20240521001',src:'出ICU',name:'李某某',g:'男',age:68,admit:'0001254872',time:'2024-05-21 10:30',risk:'high',freq:[0,1,1,1,1],mon:['肾功','凝血','感染指标','血糖','血压'],exec:'王护士',status:'running'},
+  {id:'FP20240521002',src:'转出普通病房',name:'张某某',g:'女',age:72,admit:'0001254128',time:'2024-05-21 09:20',risk:'medium',freq:[0,0,1,1,0],mon:['感染指标','血糖','血压'],exec:'李护士',status:'pending'},
+  {id:'FP20240520039',src:'出ICU',name:'王某某',g:'男',age:55,admit:'0001253981',time:'2024-05-20 16:45',risk:'high',freq:[1,0,1,1,1],mon:['肾功','凝血','感染指标','血糖','血压'],exec:'张护士',status:'running'},
+  {id:'FP20240519028',src:'high risk patients',name:'刘某某',g:'女',age:63,admit:'0001252763',time:'2024-05-19 11:15',risk:'medium',freq:[0,1,0,1,0],mon:['感染指标','血糖','血压'],exec:'赵护士',status:'pending'},
+  {id:'FP20240518015',src:'转出普通病房',name:'陈某某',g:'男',age:70,admit:'0001251674',time:'2024-05-18 15:30',risk:'low',freq:[0,0,0,1,1],mon:['血压'],exec:'周护士',status:'done'},
+  {id:'FP20240517007',src:'high risk patients',name:'吴某某',g:'男',age:60,admit:'0001250412',time:'2024-05-17 09:10',risk:'high',freq:[1,1,1,1,1],mon:['肾功','凝血','感染指标','血糖','血压'],exec:'王护士',status:'lost'}
+];
+var fL=['24h','72h','7天','30天','90天'],rC={high:'高危',medium:'中危',low:'低危'},sC={running:'执行中',pending:'待开始',done:'已完成',lost:'失访'},sCls={running:'running',pending:'pending',done:'done',lost:'lost'};
+function renderTable(){document.getElementById('followup-tbody').innerHTML=plans.map(function(p,i){var fh=fL.map(function(f,fi){return '<label><input type="checkbox" '+(p.freq[fi]?'checked':'')+' onchange="plans['+i+'].freq['+fi+']=this.checked?1:0;renderTable()"> '+f+'</label>';}).join('');var th=p.mon.map(function(m){return '<span class="pf-tag">'+m+'</span>';}).join('');return '<tr style="cursor:pointer"><td><input type="checkbox" onclick="event.stopPropagation()"></td><td style="font-family:monospace;font-weight:600;color:#1565C0">'+p.id+'</td><td style="font-size:11px">'+p.src+'</td><td><div class="pf-patient"><span class="pf-patient-name">'+p.name+'</span><span class="pf-patient-meta">'+p.g+' '+p.age+'岁</span><span class="pf-patient-admit">'+p.admit+'</span></div></td><td style="font-size:11px;white-space:nowrap">'+p.time+'</td><td><span class="pf-badge '+p.risk+'">'+rC[p.risk]+'</span></td><td><div class="pf-freq">'+fh+'</div></td><td><div class="pf-tags" style="max-width:180px">'+th+'</div></td><td style="font-size:12px">'+p.exec+'</td><td><span class="pf-status '+sCls[p.status]+'">'+sC[p.status]+'</span></td></tr>';}).join('');}
+function switchTab(el){document.querySelectorAll('.pf-tab').forEach(function(t){t.classList.remove('active')});el.classList.add('active');showToast('切换到: '+el.textContent.trim());}
+function showToast(msg){var t=document.getElementById('toast');t.textContent=msg;t.className='pf-toast success';t.style.display='block';setTimeout(function(){t.style.display='none'},2500);}
+function drawLine(cid,data,color,xL){var c=document.getElementById(cid);if(!c)return;var ctx=c.getContext('2d');var dpr=window.devicePixelRatio||1;var rect=c.getBoundingClientRect();c.width=rect.width*dpr;c.height=rect.height*dpr;ctx.scale(dpr,dpr);var w=rect.width,h=rect.height;var p={t:8,r:8,b:20,l:30};var cw=w-p.l-p.r,ch=h-p.t-p.b;var n=data.length;ctx.strokeStyle='#F3F4F6';ctx.lineWidth=1;for(var gy=0;gy<=4;gy++){var y=p.t+ch*gy/4;ctx.beginPath();ctx.moveTo(p.l,y);ctx.lineTo(w-p.r,y);ctx.stroke();}ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();data.forEach(function(v,i){var x=p.l+(i/(n-1))*cw;var y=p.t+ch-(v/100)*ch;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});ctx.stroke();var lx=p.l+cw,ly=p.t+ch-(data[n-1]/100)*ch;ctx.beginPath();ctx.arc(lx,ly,3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.fillStyle='#9CA3AF';ctx.font='9px sans-serif';ctx.textAlign='center';xL.forEach(function(l,i){ctx.fillText(l,p.l+(i/(xL.length-1))*cw,h-4);});ctx.textAlign='right';for(var gy=0;gy<=4;gy++){var y=p.t+ch*gy/4;ctx.fillText((100-25*gy)+'%',p.l-4,y+3);}}
+function renderCharts(){var xL=['0','10','20','30','60','90'];drawLine('chart-km',[100,92,85,78,68,62],'#16A34A',xL);drawLine('chart-km',[100,88,75,62,48,42],'#D97706',xL);drawLine('chart-km',[100,82,65,50,35,28],'#DC2626',xL);var mX=['0','5','10','15','20','25','30'];drawLine('chart-mortality',[0,12,28,44,60,68,75],'#DC2626',mX);drawLine('chart-mortality',[0,6,12,20,26,31,34],'#D97706',mX);drawLine('chart-mortality',[0,1.2,3.2,4.8,6.4,7.6,8.4],'#16A34A',mX);drawLine('chart-readmit',[0,13,27,40,57,70,81],'#DC2626',xL);drawLine('chart-readmit',[0,6.7,13,20,28,35,40],'#D97706',xL);drawLine('chart-readmit',[0,1.7,4,6.7,9.3,11.7,14],'#16A34A',xL);}
+function renderGauge(){var c=document.getElementById('gauge-canvas');if(!c)return;var ctx=c.getContext('2d');var dpr=window.devicePixelRatio||1;c.width=120*dpr;c.height=80*dpr;ctx.scale(dpr,dpr);var cx=60,cy=65,r=50;ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,2*Math.PI);ctx.lineWidth=14;ctx.strokeStyle='#F3F4F6';ctx.stroke();var segs=[[30,'#16A34A'],[60,'#D97706'],[100,'#DC2626']];var prev=0;segs.forEach(function(s){ctx.beginPath();ctx.arc(cx,cy,r,Math.PI+(prev/100)*Math.PI,Math.PI+(s[0]/100)*Math.PI);ctx.lineWidth=14;ctx.globalAlpha=0.2;ctx.strokeStyle=s[1];ctx.stroke();ctx.globalAlpha=1;prev=s[0];});ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,Math.PI+(17/100)*Math.PI);ctx.lineWidth=14;ctx.strokeStyle='#EA580C';ctx.lineCap='round';ctx.stroke();}
+document.addEventListener('DOMContentLoaded',function(){renderTable();setTimeout(function(){renderCharts();renderGauge()},100);window.addEventListener('resize',function(){setTimeout(renderCharts,200)});});
+</script>
+</body>
+</html>

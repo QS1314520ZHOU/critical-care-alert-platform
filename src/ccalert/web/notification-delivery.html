@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>通知送达与升级管理 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔔</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.nd-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:16px;}
+.nd-tab{padding:10px 20px;border:none;background:none;cursor:pointer;font-size:14px;color:var(--cc-text-secondary);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;font-weight:500;}
+.nd-tab:hover{color:var(--cc-primary);}
+.nd-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);font-weight:600;}
+.nd-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:16px;}
+.nd-stat{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:12px 14px;display:flex;align-items:center;gap:10px;}
+.nd-stat .icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;}
+.nd-stat .icon.blue{background:var(--cc-info-bg);color:var(--cc-info);}
+.nd-stat .icon.green{background:var(--cc-low-bg);color:var(--cc-low);}
+.nd-stat .icon.purple{background:#F5F3FF;color:#7C3AED;}
+.nd-stat .icon.orange{background:var(--cc-warning-bg);color:var(--cc-warning);}
+.nd-stat .icon.red{background:var(--cc-danger-bg);color:var(--cc-danger);}
+.nd-stat .info .label{font-size:11px;color:var(--cc-text-secondary);}
+.nd-stat .info .value{font-size:20px;font-weight:700;font-family:var(--cc-font-mono);}
+.nd-two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+@media(max-width:1024px){.nd-two-col{grid-template-columns:1fr;}.nd-stats{grid-template-columns:repeat(3,1fr);}}
+.nd-main-grid{display:grid;grid-template-columns:3fr 2fr;gap:16px;}
+@media(max-width:1200px){.nd-main-grid{grid-template-columns:1fr;}}
+.notif-flow-item{display:grid;grid-template-columns:80px 80px 60px 70px 1fr 80px 60px 60px;gap:6px;padding:8px 10px;border-bottom:1px solid var(--cc-border-light);font-size:12px;align-items:center;}
+.notif-flow-item:hover{background:var(--cc-bg-hover);}
+.notif-flow-header{background:var(--cc-bg);font-weight:600;color:var(--cc-text-secondary);font-size:11px;}
+.detail-timeline{padding:12px 16px;}
+.tl-item{display:flex;gap:10px;padding:6px 0;font-size:12px;position:relative;}
+.tl-item::before{content:'';position:absolute;left:11px;top:22px;bottom:-6px;width:1px;background:var(--cc-border);}
+.tl-item:last-child::before{display:none;}
+.tl-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0;z-index:1;}
+.tl-dot.created{background:var(--cc-info-bg);color:var(--cc-info);}
+.tl-dot.push{background:#F5F3FF;color:#7C3AED;}
+.tl-dot.delivered{background:var(--cc-low-bg);color:var(--cc-low);}
+.tl-dot.read{background:var(--cc-warning-bg);color:var(--cc-warning);}
+.tl-dot.ack{background:var(--cc-low-bg);color:var(--cc-low);}
+.tl-dot.escalate{background:var(--cc-danger-bg);color:var(--cc-danger);}
+.tl-time{font-family:var(--cc-font-mono);min-width:80px;color:var(--cc-text-secondary);font-size:11px;}
+.tl-content{flex:1;}
+.tl-content .tl-title{font-weight:600;}
+.tl-content .tl-desc{color:var(--cc-text-secondary);font-size:11px;}
+.tl-status{font-size:10px;font-weight:600;min-width:40px;text-align:right;}
+.tl-status.ok{color:var(--cc-success);}
+.tl-status.fail{color:var(--cc-danger);}
+.escalation-table{width:100%;border-collapse:collapse;font-size:12px;}
+.escalation-table th{padding:6px 8px;background:var(--cc-bg);text-align:center;font-weight:600;color:var(--cc-text-secondary);font-size:11px;}
+.escalation-table td{padding:6px 8px;text-align:center;border-top:1px solid var(--cc-border);}
+.escalation-table .level{font-weight:700;min-width:60px;}
+.escalation-flow{display:flex;align-items:center;gap:4px;padding:12px;overflow-x:auto;}
+.esc-node{padding:6px 10px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;text-align:center;}
+.esc-arrow{color:var(--cc-text-secondary);font-size:14px;}
+.fallback-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--cc-border-light);font-size:12px;}
+.fallback-row .priority{font-weight:700;color:var(--cc-info);min-width:20px;}
+.fallback-row .channel{flex:1;}
+.fallback-row .toggle{width:36px;height:20px;border-radius:10px;background:var(--cc-success);position:relative;cursor:pointer;}
+.fallback-row .toggle::after{content:'';position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:white;}
+.warning-banner{background:var(--cc-danger-bg);border-top:2px solid var(--cc-danger);padding:10px 24px;text-align:center;font-size:12px;font-weight:700;color:var(--cc-danger);margin-top:16px;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">通知中心</span></a>
+      <a href="/notification-delivery" class="cc-nav-item active"><span class="nav-icon">📨</span><span class="nav-label">通知送达管理</span></a>
+      <a href="/contact-scheduling" class="cc-nav-item"><span class="nav-icon">📞</span><span class="nav-label">通讯录排班</span></a>
+      <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">监控大屏</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">通知送达与升级管理</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张护士</div><div class="user-role">ICU病区</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="nd-tabs">
+        <button class="nd-tab active" onclick="switchTab(this)">实时通知流</button>
+        <button class="nd-tab" onclick="switchTab(this)">送达追踪</button>
+        <button class="nd-tab" onclick="switchTab(this)">升级策略</button>
+        <button class="nd-tab" onclick="switchTab(this)">通道配置</button>
+      </div>
+      <div class="nd-stats">
+        <div class="nd-stat"><div class="icon blue">📤</div><div class="info"><div class="label">本日通知发出</div><div class="value info">247</div></div></div>
+        <div class="nd-stat"><div class="icon green">✅</div><div class="info"><div class="label">已送达</div><div class="value" style="color:var(--cc-success);">244 <span style="font-size:11px;">(98.8%)</span></div></div></div>
+        <div class="nd-stat"><div class="icon purple">👁️</div><div class="info"><div class="label">已读</div><div class="value" style="color:#7C3AED;">218</div></div></div>
+        <div class="nd-stat"><div class="icon orange">📋</div><div class="info"><div class="label">待签收</div><div class="value" style="color:var(--cc-warning);">23</div></div></div>
+        <div class="nd-stat"><div class="icon red">🔄</div><div class="info"><div class="label">失败重试中</div><div class="value" style="color:var(--cc-danger);">3</div></div></div>
+        <div class="nd-stat"><div class="icon" style="background:#FEF3C7;color:#D97706;">⬆️</div><div class="info"><div class="label">已超时升级</div><div class="value" style="color:#D97706;">8</div></div></div>
+      </div>
+      <div class="nd-main-grid">
+        <div>
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>实时通知流</h3><div style="display:flex;gap:8px;align-items:center;"><span class="cc-badge info" style="animation:pulse 1.5s infinite;">实时</span><select style="padding:4px 8px;border:1px solid var(--cc-border);border-radius:4px;font-size:12px;"><option>全部严重度</option><option>红色-紧急</option><option>橙色-高危</option></select></div></div>
+            <div id="notif-flow"></div>
+          </div>
+          <!-- Escalation Config -->
+          <div class="cc-card" style="margin-top:16px;">
+            <div class="cc-card-header"><h3>升级策略配置（红橙红告警升级规则）</h3></div>
+            <div style="padding:12px;">
+              <table class="escalation-table">
+                <thead><tr><th>事件严重度\响应时长</th><th>≤ 60秒</th><th>61~120秒</th><th>121~180秒</th><th>181~300秒</th><th>> 300秒</th></tr></thead>
+                <tbody>
+                  <tr><td class="level" style="color:var(--cc-danger);">🔴 红色（紧急）</td><td>一级接收人</td><td>二线医生</td><td>护士长</td><td>科主任</td><td>RRT团队</td></tr>
+                  <tr><td class="level" style="color:var(--cc-warning);">🟠 橙色（高危）</td><td>一级接收人</td><td>护士长</td><td>科主任</td><td>RRT团队</td><td>医务部</td></tr>
+                  <tr><td class="level" style="color:#EAB308;">🟡 黄色（中危）</td><td>一级接收人</td><td>护士长</td><td>科主任</td><td>—</td><td>医务部（可选）</td></tr>
+                  <tr><td class="level" style="color:var(--cc-info);">🔵 蓝色（低危）</td><td>一级接收人</td><td>—</td><td>护士长（可选）</td><td>—</td><td>—</td></tr>
+                </tbody>
+              </table>
+              <div style="margin-top:12px;font-size:12px;font-weight:600;">升级路径说明（示例：红色告警）</div>
+              <div class="escalation-flow">
+                <div class="esc-node" style="background:var(--cc-danger-bg);color:var(--cc-danger);">一级接收人<br><span style="font-size:9px;font-weight:400;">（主治/住院医师）</span></div><span class="esc-arrow">→</span>
+                <div class="esc-node" style="background:var(--cc-warning-bg);color:var(--cc-warning);">二线医生<br><span style="font-size:9px;font-weight:400;">（值班医生）</span></div><span class="esc-arrow">→</span>
+                <div class="esc-node" style="background:#F5F3FF;color:#7C3AED;">护士长</div><span class="esc-arrow">→</span>
+                <div class="esc-node" style="background:var(--cc-info-bg);color:var(--cc-info);">科主任</div><span class="esc-arrow">→</span>
+                <div class="esc-node" style="background:var(--cc-low-bg);color:var(--cc-low);">RRT团队</div><span class="esc-arrow">→</span>
+                <div class="esc-node" style="background:var(--cc-danger-bg);color:var(--cc-danger);">医务部</div>
+              </div>
+              <div style="text-align:center;font-size:11px;color:var(--cc-text-secondary);margin-top:4px;">未在响应时限内签收/确认 → 自动按路径升级</div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <!-- Detail Timeline -->
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>单条通知详情（送达追踪）</h3><div style="font-size:12px;color:var(--cc-text-secondary);">患者: 张XX · 床位: ICU05-03 · 事件: 生命体征恶化 · 严重度: <span class="cc-badge critical">红色-紧急</span></div></div>
+            <div class="detail-timeline" id="detail-timeline"></div>
+          </div>
+          <!-- Fallback Config -->
+          <div class="cc-card" style="margin-top:16px;">
+            <div class="cc-card-header"><h3>通知通道 Fallback 优先级配置</h3></div>
+            <div style="padding:12px;" id="fallback-list"></div>
+          </div>
+        </div>
+      </div>
+      <div class="warning-banner">⚠️ 红橙告警不得永久沉默 不得通过简单关闭弹窗视为已处理 &nbsp;&nbsp;请遵循告警管理规范，确保每条红橙告警均得到有效响应、确认或升级处理，保障患者安全！</div>
+    </div>
+  </div>
+</div>
+<script>
+const notifFlow=[
+  {time:'14:32\n32秒前',patient:'张XX\nICU05-03',event:'生命体征恶化',severity:'红色-紧急',channels:['PC端弹窗','微信推送','SMS','手机App'],receivers:'李医生（主治医师）\n王护士（责任护士）+1人',status:'已送达 → 已读 → 已签收',delivery:'1.11s',read:'5.22s'},
+  {time:'14:28\n4分钟前',patient:'张XX\nICU05-03',event:'生命体征恶化',severity:'红色-紧急',channels:['PC端弹窗','微信推送','SMS','手机App'],receivers:'刘医生（值班医生）\n赵护士（责任护士）',status:'已送达 → 已读 → 已签收',delivery:'0.98s',read:'3.45s'},
+  {time:'14:24\n8分钟前',patient:'张XX\nICU05-03',event:'生命体征恶化',severity:'红色-紧急',channels:['PC端弹窗','微信推送','SMS','手机App'],receivers:'陈医生（主治医师）\n孙护士（责任护士）+2人',status:'已送达 → 已读 → 超时未签收 → 已升级',delivery:'—',read:'—',escalated:true},
+  {time:'14:20\n12分钟前',patient:'张XX\nICU05-03',event:'生命体征恶化',severity:'红色-紧急',channels:['PC端弹窗','微信推送','SMS','手机App'],receivers:'黄医生（值班医生）\n周护士（责任护士）',status:'已送达 → 超时响应 → 已升级',delivery:'—',read:'—',escalated:true},
+  {time:'14:16\n16分钟前',patient:'张XX\nICU05-03',event:'生命体征恶化',severity:'红色-紧急',channels:['PC端弹窗','微信推送','SMS','手机App'],receivers:'吴医生（主治医师）\n邓护士（责任护士）+2人',status:'已送达 → 已读 → 已签收',delivery:'1.02s',read:'4.12s'}
+];
+const nfEl=document.getElementById('notif-flow');
+nfEl.innerHTML=`<div class="notif-flow-item notif-flow-header"><span>时间</span><span>患者/床位</span><span>事件</span><span>严重度</span><span>通知通道</span><span>接收人</span><span>状态</span><span>送达时长</span><span>阅读时长</span></div>`+
+notifFlow.map(n=>{
+  const chStr=n.channels.map(c=>`<span style="display:inline-block;padding:1px 4px;border-radius:3px;font-size:9px;background:var(--cc-info-bg);color:var(--cc-info);margin:1px;">${c} ✓</span>`).join('');
+  const statusCls=n.escalated?'style="color:var(--cc-danger);font-weight:600;"':'style="color:var(--cc-success);"';
+  return `<div class="notif-flow-item"><span style="font-family:var(--cc-font-mono);font-size:11px;">${n.time.replace('\n','<br>')}</span><span style="font-size:11px;">${n.patient.replace('\n','<br>')}</span><span>${n.event}</span><span class="cc-badge critical" style="font-size:9px;">${n.severity}</span><span>${chStr}</span><span style="font-size:11px;">${n.receivers.replace('\n','<br>')}</span><span ${statusCls}>${n.status}</span><span style="font-family:var(--cc-font-mono);font-size:11px;">${n.delivery}</span><span style="font-family:var(--cc-font-mono);font-size:11px;">${n.read}</span></div>`;
+}).join('');
+
+// Detail timeline
+const tlData=[
+  {time:'14:32:00.123',type:'created',icon:'📝',title:'创建',desc:'系统创建告警通知',status:'',statusCls:'',source:'来源: 监护仪 ICU05-03'},
+  {time:'14:32:00.456',type:'push',icon:'📤',title:'推送',desc:'通知推送到消息中间件',status:'',statusCls:'',source:'推送ID: msg_20240517_143200456'},
+  {time:'14:32:01.234',type:'delivered',icon:'💬',title:'微信送达',desc:'微信服务号送达成功（李医生）',status:'成功',statusCls:'ok',source:'微信ID: wx_lee_dr'},
+  {time:'14:32:01.356',type:'delivered',icon:'💻',title:'PC端送达',desc:'PC端弹窗送达（李医生）',status:'成功',statusCls:'ok',source:'终端: ICU-Station-07'},
+  {time:'14:32:01.678',type:'delivered',icon:'📱',title:'App送达',desc:'手机App推送送达（李医生）',status:'成功',statusCls:'ok',source:'设备: iPhone 14 Pro'},
+  {time:'14:32:02.345',type:'delivered',icon:'📨',title:'SMS送达',desc:'短信送达（李医生）',status:'成功',statusCls:'ok',source:'手机号: 138****5678'},
+  {time:'14:32:05.678',type:'read',icon:'👁️',title:'已读',desc:'李医生已查看通知',status:'4.444s',statusCls:'ok',source:'阅读时长: 4.444s'},
+  {time:'14:32:30.456',type:'ack',icon:'✅',title:'已签收',desc:'李医生已签收确认',status:'29.333s',statusCls:'ok',source:'签收时长: 29.333s'},
+  {time:'14:35:00.000',type:'escalate',icon:'⚠️',title:'未签收',desc:'未在响应时限内签收（120秒）',status:'触发升级策略: R1-120s',statusCls:'fail',source:''},
+  {time:'14:35:00.123',type:'escalate',icon:'⬆️',title:'自动升级',desc:'自动升级触发',status:'升级规则: 红色-120s → 二线医生',statusCls:'fail',source:''},
+  {time:'14:35:00.789',type:'push',icon:'📤',title:'推送至二线医生',desc:'推送至二线医生张医生（微信+App+SMS）',status:'成功',statusCls:'ok',source:'接收人: 张医生（值班医生）'},
+  {time:'14:35:05.234',type:'read',icon:'👁️',title:'已读',desc:'张医生已查看通知',status:'4.445s',statusCls:'ok',source:'阅读时长: 4.445s'},
+  {time:'14:35:30.456',type:'ack',icon:'📋',title:'待签收',desc:'张医生待签收确认中...',status:'已等待: 30.222s',statusCls:'',source:''}
+];
+const tlEl=document.getElementById('detail-timeline');
+tlEl.innerHTML=tlData.map(t=>`<div class="tl-item"><div class="tl-dot ${t.type}">${t.icon}</div><span class="tl-time">${t.time}</span><div class="tl-content"><div class="tl-title">${t.title}</div><div class="tl-desc">${t.desc}</div>${t.source?`<div style="font-size:10px;color:var(--cc-text-secondary);">${t.source}</div>`:''}</div><span class="tl-status ${t.statusCls}">${t.status}</span></div>`).join('');
+
+// Fallback
+const fallbacks=[
+  {p:1,channel:'💻 PC端弹窗',enabled:true,retry:'重试3次（间隔2秒）',timeout:'5s'},
+  {p:2,channel:'💬 微信推送',enabled:true,retry:'重试3次（间隔3秒）',timeout:'8s'},
+  {p:3,channel:'📱 手机App推送',enabled:true,retry:'重试3次（间隔5秒）',timeout:'10s'},
+  {p:4,channel:'📨 SMS短信',enabled:true,retry:'重试2次（间隔10秒）',timeout:'15s'}
+];
+const fbEl=document.getElementById('fallback-list');
+fbEl.innerHTML=fallbacks.map(f=>`<div class="fallback-row"><span class="priority">${f.p}</span><span class="channel">${f.channel}</span><div class="toggle" style="background:${f.enabled?'var(--cc-success)':'var(--cc-border)'};"></div><span style="font-size:11px;color:var(--cc-text-secondary);min-width:120px;">${f.retry}</span><span style="font-size:11px;color:var(--cc-text-secondary);">${f.timeout}</span></div>`).join('');
+
+function switchTab(el){document.querySelectorAll('.nd-tab').forEach(t=>t.classList.remove('active'));el.classList.add('active');}
+/* Toast notification */
+function showToast(msg,type){
+  var existing=document.querySelector('.cc-toast');
+  if(existing)existing.remove();
+  var t=document.createElement('div');
+  t.className='cc-toast';
+  t.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity .3s;';
+  if(type==='success'){t.style.background='#F0FDF4';t.style.color='#16A34A';t.style.border='1px solid #BBF7D0';}
+  else if(type==='error'){t.style.background='#FEF2F2';t.style.color='#DC2626';t.style.border='1px solid #FECACA';}
+  else{t.style.background='#EFF6FF';t.style.color='#2563EB';t.style.border='1px solid #BFDBFE';}
+  t.textContent=msg;
+  document.body.appendChild(t);
+  setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},300);},2500);
+}
+/* Confirmation modal */
+function showModal(title,body,confirmText,onConfirm){
+  var overlay=document.createElement('div');
+  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:9998;';
+  var modal=document.createElement('div');
+  modal.style.cssText='background:white;border-radius:12px;padding:24px;max-width:420px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.2);';
+  modal.innerHTML='<h3 style="font-size:18px;font-weight:700;margin-bottom:12px;">'+title+'</h3><p style="font-size:14px;color:#6B7280;line-height:1.6;margin-bottom:20px;">'+body+'</p><div style="display:flex;gap:8px;justify-content:flex-end;"><button class="nd-modal-cancel cc-btn cc-btn-outline">取消</button><button class="nd-modal-confirm cc-btn cc-btn-primary">'+confirmText+'</button></div>';
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click',function(e){if(e.target===overlay)overlay.remove();});
+  modal.querySelector('.nd-modal-cancel').addEventListener('click',function(){overlay.remove();});
+  modal.querySelector('.nd-modal-confirm').addEventListener('click',function(){overlay.remove();if(onConfirm)onConfirm();});
+}
+</script>
+</body>
+</html>
+

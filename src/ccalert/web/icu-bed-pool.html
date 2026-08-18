@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ICU床位池 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛏️</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-breadcrumb{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--cc-text-secondary);margin-bottom:16px;}
+.cc-breadcrumb a{color:var(--cc-text-secondary);text-decoration:none;}
+.cc-breadcrumb a:hover{color:var(--cc-primary);}
+.cc-breadcrumb .sep{color:var(--cc-text-muted);}
+.filter-group{margin-bottom:16px;}
+.filter-group-label{font-size:13px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:4px;}
+.filter-select{width:100%;padding:8px 10px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;font-family:var(--cc-font);background:white;}
+.time-tabs{display:flex;gap:4px;margin-bottom:8px;}
+.time-tab{padding:5px 12px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;cursor:pointer;background:white;transition:all 0.15s;}
+.time-tab.active{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.time-tab:hover:not(.active){background:var(--cc-bg);}
+.date-range{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--cc-text-secondary);}
+.date-range input{flex:1;padding:6px 8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;}
+.isolation-checks{display:flex;flex-direction:column;gap:6px;}
+.isolation-check{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;}
+.isolation-check input{width:auto;}
+.filter-actions{display:flex;gap:8px;margin-top:16px;}
+.stat-row{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;}
+.stat-card{flex:1;min-width:130px;background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:14px 16px;display:flex;align-items:center;gap:12px;}
+.stat-card .stat-icon{width:44px;height:44px;border-radius:var(--cc-radius-md);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;}
+.stat-card .stat-info .stat-label{font-size:12px;color:var(--cc-text-secondary);margin-bottom:2px;}
+.stat-card .stat-info .stat-value{font-size:26px;font-weight:800;line-height:1.1;}
+.stat-card .stat-info .stat-value .unit{font-size:13px;font-weight:500;margin-left:2px;}
+.stat-card .stat-info .stat-change{font-size:11px;margin-top:2px;}
+.stat-change.up{color:var(--cc-success);}
+.stat-change.down{color:var(--cc-danger);}
+.alert-banner{background:var(--cc-danger-bg);border:1px solid var(--cc-danger-border);border-radius:var(--cc-radius-md);padding:10px 16px;margin-bottom:16px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--cc-danger);}
+.alert-banner a{color:var(--cc-primary);font-weight:600;margin-left:auto;}
+.bed-pool-section{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px 20px;margin-bottom:16px;}
+.bed-pool-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.bed-pool-header h3{font-size:15px;font-weight:700;}
+.bed-legend{display:flex;gap:16px;font-size:12px;color:var(--cc-text-secondary);}
+.bed-legend span{display:flex;align-items:center;gap:5px;}
+.bed-legend .dot{width:10px;height:10px;border-radius:3px;}
+.bed-row{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
+.bed-row-label{width:36px;font-size:13px;font-weight:600;color:var(--cc-text-secondary);text-align:center;flex-shrink:0;}
+.bed-cells{display:flex;gap:8px;flex:1;}
+.bed-cell{width:120px;height:56px;border:2px solid var(--cc-border);border-radius:var(--cc-radius-md);display:flex;align-items:center;gap:8px;padding:0 10px;cursor:pointer;transition:all 0.2s;position:relative;}
+.bed-cell:hover{transform:translateY(-2px);box-shadow:var(--cc-shadow-md);}
+.bed-cell .bed-num{font-size:22px;font-weight:800;flex-shrink:0;}
+.bed-cell .bed-status{font-size:11px;font-weight:500;}
+.bed-cell .bed-icon{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:16px;}
+.bed-cell.empty{background:#F0FDF4;border-color:#BBF7D0;color:#16A34A;}
+.bed-cell.occupied{background:#EEF2FF;border-color:#C7D2FE;color:#4F46E5;}
+.bed-cell.reserved{background:#FFFBEB;border-color:#FDE68A;color:#D97706;}
+.bed-cell.isolation{background:#FEF2F2;border-color:#FECACA;color:#DC2626;}
+.bed-cell.selected{outline:2px solid var(--cc-primary);outline-offset:2px;}
+.trend-section{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px 20px;margin-bottom:16px;}
+.trend-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.trend-header h3{font-size:15px;font-weight:700;display:flex;align-items:center;gap:6px;}
+.trend-legend{display:flex;gap:16px;font-size:12px;color:var(--cc-text-secondary);}
+.trend-legend span{display:flex;align-items:center;gap:5px;}
+.trend-legend .line-in{width:20px;height:3px;background:var(--cc-primary);border-radius:2px;}
+.trend-legend .line-out{width:20px;height:3px;background:var(--cc-success);border-radius:2px;}
+.trend-tabs{display:flex;gap:4px;}
+.trend-tab{padding:5px 14px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;cursor:pointer;background:white;transition:all 0.15s;}
+.trend-tab.active{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.chart-area{position:relative;height:200px;border:1px solid var(--cc-border-light);border-radius:var(--cc-radius-md);overflow:hidden;padding:20px 10px 30px 40px;}
+.chart-area canvas{width:100%!important;height:100%!important;}
+.transfer-queue-section{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px 20px;}
+.transfer-queue-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.transfer-queue-header h3{font-size:15px;font-weight:700;}
+.refresh-btn{font-size:12px;color:var(--cc-primary);cursor:pointer;display:flex;align-items:center;gap:4px;}
+.queue-table{width:100%;border-collapse:collapse;font-size:13px;}
+.queue-table th{background:var(--cc-bg);padding:8px 10px;text-align:left;font-weight:600;color:var(--cc-text-secondary);font-size:12px;}
+.queue-table td{padding:8px 10px;border-top:1px solid var(--cc-border-light);}
+.queue-table tr:hover{background:var(--cc-bg-hover);}
+.rank-badge{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;font-size:12px;font-weight:700;color:white;}
+.rank-badge.top1{background:#DC2626;}
+.rank-badge.top2{background:#EA580C;}
+.rank-badge.top3{background:#D97706;}
+.rank-badge.normal{background:var(--cc-text-muted);}
+.patient-name{font-weight:600;}
+.patient-detail{font-size:11px;color:var(--cc-text-secondary);}
+.score-val{font-weight:800;font-size:15px;color:var(--cc-danger);}
+.queue-footer{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:var(--cc-text-secondary);}
+.queue-footer a{color:var(--cc-primary);font-weight:600;}
+.action-bar{display:flex;justify-content:center;gap:16px;margin-top:20px;margin-bottom:30px;}
+.btn-bed-adjust{display:flex;align-items:center;gap:8px;padding:12px 32px;border-radius:var(--cc-radius-md);font-size:15px;font-weight:600;cursor:pointer;border:none;background:var(--cc-primary);color:white;}
+.btn-bed-adjust:hover{background:var(--cc-primary-hover);box-shadow:0 4px 12px rgba(21,101,192,0.3);}
+.btn-export{display:flex;align-items:center;gap:8px;padding:12px 32px;border-radius:var(--cc-radius-md);font-size:15px;font-weight:600;cursor:pointer;border:1px solid var(--cc-border);background:var(--cc-bg);color:var(--cc-text);}
+.btn-export:hover{background:var(--cc-bg-hover);}
+.cc-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:var(--cc-z-modal);display:none;align-items:center;justify-content:center;}
+.cc-modal-overlay.show{display:flex;}
+.cc-modal{background:white;border-radius:var(--cc-radius-lg);box-shadow:0 20px 60px rgba(0,0,0,0.2);width:480px;max-width:90vw;}
+.cc-modal-header{padding:16px 20px;border-bottom:1px solid var(--cc-border);display:flex;align-items:center;justify-content:space-between;}
+.cc-modal-header h3{font-size:16px;font-weight:700;}
+.cc-modal-close{font-size:18px;cursor:pointer;color:var(--cc-text-muted);background:none;border:none;}
+.cc-modal-body{padding:20px;font-size:14px;}
+.cc-modal-footer{padding:12px 20px;border-top:1px solid var(--cc-border);display:flex;justify-content:flex-end;gap:8px;}
+.cc-toast{position:fixed;top:20px;right:20px;z-index:var(--cc-z-toast);padding:12px 20px;border-radius:var(--cc-radius-md);font-size:13px;font-weight:600;color:white;box-shadow:var(--cc-shadow-lg);transform:translateX(120%);transition:transform 0.3s ease;display:flex;align-items:center;gap:8px;}
+.cc-toast.show{transform:translateX(0);}
+.cc-toast.success{background:#16A34A;}
+.cc-toast.error{background:#DC2626;}
+.cc-toast.info{background:#2563EB;}
+.cc-btn{padding:8px 16px;border-radius:var(--cc-radius-md);font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--cc-border);transition:all 0.15s;font-family:var(--cc-font);}
+.cc-btn-primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.cc-btn-primary:hover{background:var(--cc-primary-hover);}
+.cc-btn-outline{background:white;color:var(--cc-text);}
+.cc-btn-outline:hover{background:var(--cc-bg);}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症医疗协同平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <a href="/icu-transfer" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">转入ICU协同</span></a>
+      <a href="/tele-icu" class="cc-nav-item"><span class="nav-icon">🌐</span><span class="nav-label">Tele-ICU协同</span></a>
+      <a href="/icu-bed-pool" class="cc-nav-item active"><span class="nav-icon">🛏️</span><span class="nav-label">ICU床位池</span></a>
+      <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">会诊管理</span></a>
+      <a href="/nursing-record" class="cc-nav-item"><span class="nav-icon">📝</span><span class="nav-label">护理记录</span></a>
+      <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">数据看板</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">ICU床位池</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">8</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">ICU调度员</div><div class="user-role">资源调度</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="cc-breadcrumb">
+        <a href="/">🏠</a><span class="sep">›</span>
+        <a href="#">资源调度</a><span class="sep">›</span>
+        <span>ICU床位池</span>
+      </div>
+      <div style="display:grid;grid-template-columns:200px 1fr;gap:20px;">
+        <div>
+          <div style="background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px;position:sticky;top:80px;">
+            <div class="filter-group">
+              <div class="filter-group-label">📋 病区选择</div>
+              <select class="filter-select" id="ward-select">
+                <option value="all">全部病区</option>
+                <option value="icu-1">ICU一区</option>
+                <option value="icu-2">ICU二区</option>
+                <option value="nicu">NICU</option>
+                <option value="sicu">SICU</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <div class="filter-group-label">📅 时间筛选</div>
+              <div class="time-tabs" id="time-tabs">
+                <div class="time-tab active" data-value="today">今天</div>
+                <div class="time-tab" data-value="3days">近3天</div>
+                <div class="time-tab" data-value="7days">近7天</div>
+                <div class="time-tab" data-value="custom">自定义</div>
+              </div>
+              <div class="date-range">
+                <input type="date" id="date-start" value="2025-05-26">
+                <span>～</span>
+                <input type="date" id="date-end" value="2025-05-26">
+              </div>
+            </div>
+            <div class="filter-group">
+              <div class="filter-group-label">☣️ 隔离等级</div>
+              <div class="isolation-checks">
+                <label class="isolation-check"><input type="checkbox" checked> 全部</label>
+                <label class="isolation-check"><input type="checkbox"> <span style="background:#FEF2F2;color:#DC2626;padding:2px 8px;border-radius:4px;font-size:11px;">一级隔离</span></label>
+                <label class="isolation-check"><input type="checkbox"> <span style="background:#FFFBEB;color:#D97706;padding:2px 8px;border-radius:4px;font-size:11px;">二级隔离</span></label>
+                <label class="isolation-check"><input type="checkbox"> <span style="background:#FEF2F2;color:#DC2626;padding:2px 8px;border-radius:4px;font-size:11px;">三级隔离</span></label>
+              </div>
+            </div>
+            <div class="filter-actions">
+              <button class="cc-btn cc-btn-primary" style="flex:1;" id="btn-reset">🔄 重置</button>
+              <button class="cc-btn cc-btn-outline" style="flex:1;" id="btn-query">🔍 查询</button>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="stat-row" id="stat-row"></div>
+          <div class="alert-banner">
+            ⚠️ <span><b>资源不足警示：</b>当前可用床位不足，建议关注高风险转入申请并合理调度资源！</span>
+            <a href="#" id="alert-detail-link">详情 ›</a>
+          </div>
+          <div class="bed-pool-section">
+            <div class="bed-pool-header">
+              <h3>ICU床位池（共<span id="bed-total">24</span>张）</h3>
+              <div class="bed-legend">
+                <span><span class="dot" style="background:#16A34A;"></span>空闲</span>
+                <span><span class="dot" style="background:#4F46E5;"></span>占用</span>
+                <span><span class="dot" style="background:#D97706;"></span>预留</span>
+                <span><span class="dot" style="background:#DC2626;"></span>隔离</span>
+              </div>
+            </div>
+            <div id="bed-grid"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 340px;gap:16px;">
+            <div class="trend-section">
+              <div class="trend-header">
+                <h3>转入转出趋势（张） <span style="font-size:14px;color:var(--cc-text-muted);cursor:pointer;">ℹ️</span></h3>
+                <div style="display:flex;align-items:center;gap:16px;">
+                  <div class="trend-legend">
+                    <span><span class="line-in"></span>转入</span>
+                    <span><span class="line-out"></span>转出</span>
+                  </div>
+                  <div class="trend-tabs" id="trend-tabs">
+                    <div class="trend-tab active" data-value="24h">近24小时</div>
+                    <div class="trend-tab" data-value="3d">近3天</div>
+                    <div class="trend-tab" data-value="7d">近7天</div>
+                  </div>
+                </div>
+              </div>
+              <div class="chart-area">
+                <canvas id="trend-chart"></canvas>
+              </div>
+            </div>
+            <div class="transfer-queue-section">
+              <div class="transfer-queue-header">
+                <h3>待转入申请队列</h3>
+                <span class="refresh-btn" id="refresh-queue">🔄 刷新</span>
+              </div>
+              <table class="queue-table">
+                <thead><tr><th style="width:36px;text-align:center;">排序</th><th>患者信息</th><th>来源</th><th>申请时间</th><th>加权评分 ↓</th></tr></thead>
+                <tbody id="queue-tbody"></tbody>
+              </table>
+              <div class="queue-footer">
+                <span>共 <b id="queue-count">18</b> 条</span>
+                <a href="#" id="view-all-queue">查看全部 ›</a>
+              </div>
+            </div>
+          </div>
+          <div class="action-bar">
+            <button class="btn-bed-adjust" id="btn-bed-adjust">🛏️ 床位调整</button>
+            <button class="btn-export" id="btn-export">📥 导出日报</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="cc-modal-overlay" id="bed-adjust-modal">
+  <div class="cc-modal">
+    <div class="cc-modal-header"><h3>🛏️ 床位调整</h3><button class="cc-modal-close" onclick="closeModal('bed-adjust-modal')">✕</button></div>
+    <div class="cc-modal-body">
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;">选择床位：</label><span id="modal-bed-num" style="color:var(--cc-primary);font-weight:700;margin-left:4px;">--</span></div>
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">调整为状态：</label>
+        <select id="modal-bed-status" class="filter-select">
+          <option value="empty">空闲</option>
+          <option value="occupied">占用</option>
+          <option value="reserved">预留</option>
+          <option value="isolation">隔离占用</option>
+        </select>
+      </div>
+      <div><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">备注：</label>
+        <textarea id="modal-bed-note" style="width:100%;min-height:60px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:8px;font-size:13px;font-family:var(--cc-font);resize:vertical;"></textarea>
+      </div>
+    </div>
+    <div class="cc-modal-footer">
+      <button class="cc-btn cc-btn-outline" onclick="closeModal('bed-adjust-modal')">取消</button>
+      <button class="cc-btn cc-btn-primary" id="btn-confirm-adjust">确认调整</button>
+    </div>
+  </div>
+</div>
+<div class="cc-modal-overlay" id="export-modal">
+  <div class="cc-modal">
+    <div class="cc-modal-header"><h3>📥 导出日报</h3><button class="cc-modal-close" onclick="closeModal('export-modal')">✕</button></div>
+    <div class="cc-modal-body">
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">导出日期：</label>
+        <input type="date" id="export-date" value="2025-05-26" style="width:100%;padding:8px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;">
+      </div>
+      <div style="margin-bottom:12px;"><label style="font-weight:600;font-size:13px;display:block;margin-bottom:4px;">导出格式：</label>
+        <select class="filter-select" id="export-format">
+          <option value="pdf">PDF</option>
+          <option value="excel">Excel</option>
+        </select>
+      </div>
+      <div style="padding:10px;background:var(--cc-info-bg);border:1px solid var(--cc-info-border);border-radius:var(--cc-radius-md);font-size:12px;color:var(--cc-info);">ℹ️ 日报将包含床位状态汇总、转入转出记录、资源不足记录等内容。</div>
+    </div>
+    <div class="cc-modal-footer">
+      <button class="cc-btn cc-btn-outline" onclick="closeModal('export-modal')">取消</button>
+      <button class="cc-btn cc-btn-primary" id="btn-confirm-export">确认导出</button>
+    </div>
+  </div>
+</div>
+<div class="cc-toast" id="toast"></div>
+<script>
+const bedData=[
+{num:'01',status:'empty',label:'空闲',icon:'🛏️'},{num:'ZL',status:'occupied',label:'占用',icon:'👤'},{num:'03',status:'occupied',label:'占用',icon:'👤'},{num:'04',status:'empty',label:'空闲',icon:'🛏️'},{num:'05',status:'reserved',label:'预留',icon:'📅'},{num:'15',status:'occupied',label:'占用',icon:'👤'},
+{num:'CQ',status:'occupied',label:'占用',icon:'👤'},{num:'06',status:'occupied',label:'占用',icon:'👤'},{num:'09',status:'empty',label:'空闲',icon:'🛏️'},{num:'ZY',status:'occupied',label:'占用',icon:'👤'},{num:'11',status:'isolation',label:'隔离占用',icon:'☣️'},{num:'Y7',status:'occupied',label:'占用',icon:'👤'},
+{num:'13',status:'occupied',label:'占用',icon:'👤'},{num:'14',status:'empty',label:'空闲',icon:'🛏️'},{num:'16',status:'reserved',label:'预留',icon:'📅'},{num:'2V',status:'occupied',label:'占用',icon:'👤'},{num:'18',status:'isolation',label:'隔离占用',icon:'☣️'},
+{num:'19',status:'occupied',label:'占用',icon:'👤'},{num:'20',status:'empty',label:'空闲',icon:'🛏️'},{num:'X2',status:'occupied',label:'占用',icon:'👤'},{num:'C2',status:'occupied',label:'占用',icon:'👤'},{num:'23',status:'empty',label:'空闲',icon:'🛏️'},{num:'e4',status:'occupied',label:'占用',icon:'👤'}
+];
+const queueData=[
+{rank:1,name:'张*强',gender:'男',age:62,diagnosis:'重症肺炎',source:'急诊',time:'05-26 10:25',score:92.5},
+{rank:2,name:'李*娜',gender:'女',age:70,diagnosis:'脑出血术后',source:'神经外科',time:'05-26 10:18',score:88.0},
+{rank:3,name:'王*军',gender:'男',age:58,diagnosis:'重症胰腺炎',source:'消化内科',time:'05-26 09:58',score:81.5},
+{rank:4,name:'刘*明',gender:'男',age:45,diagnosis:'脓毒症',source:'急诊',time:'05-26 09:45',score:76.0},
+{rank:5,name:'陈*红',gender:'女',age:67,diagnosis:'心衰',source:'心内科',time:'05-26 09:30',score:72.0},
+{rank:6,name:'赵*伟',gender:'男',age:71,diagnosis:'COPD急性加重',source:'呼吸内科',time:'05-26 09:10',score:68.5},
+{rank:7,name:'孙*芳',gender:'女',age:59,diagnosis:'多发伤',source:'急诊',time:'05-26 08:55',score:65.0},
+{rank:8,name:'周*国',gender:'男',age:64,diagnosis:'重症肝炎',source:'感染科',time:'05-26 08:40',score:62.0}
+];
+const trendData={labels:['04:00','06:00','08:00','12:00','16:00','20:00','00:00'],in:[2,4,6,9,8,7,5],out:[2,2,3,5,4,3,2]};
+function renderStats(){
+var stats=[
+{icon:'🛏️',iconBg:'#EEF2FF',iconColor:'#4F46E5',label:'床位总数',value:24,unit:'张'},
+{icon:'✅',iconBg:'#F0FDF4',iconColor:'#16A34A',label:'空闲',value:6,unit:'张',change:'+1',dir:'up'},
+{icon:'🔴',iconBg:'#FEF2F2',iconColor:'#DC2626',label:'占用',value:14,unit:'张'},
+{icon:'📅',iconBg:'#FFFBEB',iconColor:'#D97706',label:'预留',value:2,unit:'张'},
+{icon:'☣️',iconBg:'#FEF2F2',iconColor:'#DC2626',label:'隔离占用',value:2,unit:'张'},
+{icon:'📊',iconBg:'#EFF6FF',iconColor:'#2563EB',label:'平均周转',value:'4.2',unit:'天'},
+{icon:'⚠️',iconBg:'#FFF7ED',iconColor:'#EA580C',label:'资源不足记录',value:3,unit:'次',change:'+1',dir:'up'}
+];
+document.getElementById('stat-row').innerHTML=stats.map(function(s){
+return '<div class="stat-card"><div class="stat-icon" style="background:'+s.iconBg+';color:'+s.iconColor+';">'+s.icon+'</div><div class="stat-info"><div class="stat-label">'+s.label+'</div><div class="stat-value" style="color:'+s.iconColor+';">'+s.value+'<span class="unit">'+s.unit+'</span></div>'+(s.change?'<div class="stat-change '+s.dir+'">较昨日 '+s.change+'</div>':'')+'</div></div>';
+}).join('');
+}
+function renderBedGrid(){
+var rows=[[],[],[],[]];
+bedData.forEach(function(b,i){rows[Math.floor(i/6)].push(b);});
+document.getElementById('bed-grid').innerHTML=rows.map(function(row,ri){
+return '<div class="bed-row"><div class="bed-row-label">'+(ri+1)+'排</div><div class="bed-cells">'+row.map(function(b){
+return '<div class="bed-cell '+b.status+'" data-num="'+b.num+'" data-status="'+b.status+'" onclick="selectBed(this)"><span class="bed-num">'+b.num+'</span><span class="bed-status">'+b.label+'</span><span class="bed-icon">'+b.icon+'</span></div>';
+}).join('')+'</div></div>';
+}).join('');
+document.getElementById('bed-total').textContent=bedData.length;
+}
+function renderQueue(){
+document.getElementById('queue-tbody').innerHTML=queueData.map(function(q){
+var cls=q.rank<=3?'top'+q.rank:'normal';
+return '<tr><td style="text-align:center;"><span class="rank-badge '+cls+'">'+q.rank+'</span></td><td><div class="patient-name">'+q.name+'</div><div class="patient-detail">'+q.gender+'/'+q.age+'岁 · '+q.diagnosis+'</div></td><td>'+q.source+'</td><td style="font-family:var(--cc-font-mono);font-size:12px;">'+q.time+'</td><td><span class="score-val">'+q.score.toFixed(1)+'</span></td></tr>';
+}).join('');
+}
+function renderTrendChart(){
+var canvas=document.getElementById('trend-chart');
+if(!canvas)return;
+var ctx=canvas.getContext('2d');
+var rect=canvas.parentElement.getBoundingClientRect();
+canvas.width=rect.width-50;canvas.height=rect.height-50;
+var w=canvas.width,h=canvas.height,data=trendData,maxVal=15;
+ctx.clearRect(0,0,w,h);
+ctx.strokeStyle='#E5E7EB';ctx.lineWidth=0.5;
+for(var i=0;i<=3;i++){var y=(h/3)*i;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+function drawLine(values,color){
+var step=w/(values.length-1);
+ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.setLineDash([]);
+values.forEach(function(v,i){var x=i*step,y=h-(v/maxVal)*h;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
+ctx.stroke();
+values.forEach(function(v,i){
+var x=i*step,y=h-(v/maxVal)*h;
+ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();
+ctx.fillStyle=color;ctx.font='11px sans-serif';ctx.textAlign='center';ctx.fillText(v,x,y-10);
+});
+}
+drawLine(data.in,'#1565C0');
+drawLine(data.out,'#16A34A');
+ctx.fillStyle='#9CA3AF';ctx.font='10px sans-serif';ctx.textAlign='center';
+var step=w/(data.labels.length-1);
+data.labels.forEach(function(l,i){ctx.fillText(l,i*step,h+16);});
+}
+var selectedBed=null;
+function selectBed(el){
+document.querySelectorAll('.bed-cell').forEach(function(c){c.classList.remove('selected');});
+el.classList.add('selected');selectedBed=el;
+document.getElementById('modal-bed-num').textContent=el.dataset.num;
+document.getElementById('modal-bed-status').value=el.dataset.status;
+openModal('bed-adjust-modal');
+}
+document.getElementById('time-tabs').addEventListener('click',function(e){
+var tab=e.target.closest('.time-tab');if(!tab)return;
+this.querySelectorAll('.time-tab').forEach(function(t){t.classList.remove('active');});
+tab.classList.add('active');
+});
+document.getElementById('trend-tabs').addEventListener('click',function(e){
+var tab=e.target.closest('.trend-tab');if(!tab)return;
+this.querySelectorAll('.trend-tab').forEach(function(t){t.classList.remove('active');});
+tab.classList.add('active');showToast('趋势数据已更新','info');
+});
+document.getElementById('refresh-queue').addEventListener('click',function(){showToast('队列已刷新','success');});
+document.getElementById('btn-confirm-adjust').addEventListener('click',function(){
+if(!selectedBed)return;
+var newStatus=document.getElementById('modal-bed-status').value;
+var labels={empty:'空闲',occupied:'占用',reserved:'预留',isolation:'隔离占用'};
+var icons={empty:'🛏️',occupied:'👤',reserved:'📅',isolation:'☣️'};
+selectedBed.className='bed-cell '+newStatus;
+selectedBed.dataset.status=newStatus;
+var sEl=selectedBed.querySelector('.bed-status');if(sEl)sEl.textContent=labels[newStatus]||newStatus;
+var iEl=selectedBed.querySelector('.bed-icon');if(iEl)iEl.textContent=icons[newStatus]||'🛏️';
+closeModal('bed-adjust-modal');
+showToast('床位 '+selectedBed.dataset.num+' 已调整为'+labels[newStatus],'success');
+});
+document.getElementById('btn-reset').addEventListener('click',function(){
+document.getElementById('ward-select').value='all';
+document.getElementById('date-start').value='2025-05-26';
+document.getElementById('date-end').value='2025-05-26';
+document.getElementById('time-tabs').querySelectorAll('.time-tab').forEach(function(t,i){t.classList.toggle('active',i===0);});
+showToast('筛选条件已重置','info');
+});
+document.getElementById('btn-query').addEventListener('click',function(){showToast('查询条件已更新','success');});
+document.getElementById('btn-export').addEventListener('click',function(){openModal('export-modal');});
+document.getElementById('btn-confirm-export').addEventListener('click',function(){closeModal('export-modal');showToast('日报导出任务已启动，请稍候…','success');});
+document.getElementById('view-all-queue').addEventListener('click',function(e){e.preventDefault();showToast('查看全部转入申请队列','info');});
+document.getElementById('alert-detail-link').addEventListener('click',function(e){e.preventDefault();showToast('查看资源不足详情','info');});
+function openModal(id){document.getElementById(id).classList.add('show');}
+function closeModal(id){document.getElementById(id).classList.remove('show');}
+document.querySelectorAll('.cc-modal-overlay').forEach(function(overlay){
+overlay.addEventListener('click',function(e){if(e.target===this)this.classList.remove('show');});
+});
+function showToast(msg,type){
+var t=document.getElementById('toast');
+var icons={success:'✅',error:'❌',info:'ℹ️'};
+t.className='cc-toast '+(type||'info');
+t.innerHTML=(icons[type]||'ℹ️')+' '+msg;
+t.classList.add('show');
+clearTimeout(t._timer);
+t._timer=setTimeout(function(){t.classList.remove('show');},3000);
+}
+document.querySelectorAll('.isolation-checks input').forEach(function(cb){
+cb.addEventListener('change',function(){
+var checks=document.querySelectorAll('.isolation-checks input');
+if(this===checks[0]){checks.forEach(function(c){c.checked=cb.checked;});}
+else{checks[0].checked=Array.from(checks).slice(1).every(function(c){return c.checked;});}
+});
+});
+renderStats();renderBedGrid();renderQueue();
+setTimeout(renderTrendChart,100);
+window.addEventListener('resize',function(){setTimeout(renderTrendChart,200);});
+</script>
+</body>
+</html>

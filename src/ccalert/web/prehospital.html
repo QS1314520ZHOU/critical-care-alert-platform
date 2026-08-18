@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>院前急救无缝衔接 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚑</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.pep-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:16px;}
+.pep-tab{padding:10px 16px;border:none;background:none;cursor:pointer;font-size:13px;color:var(--cc-text-secondary);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;font-weight:500;display:flex;align-items:center;gap:6px;}
+.pep-tab:hover{color:var(--cc-primary);}
+.pep-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);font-weight:600;}
+.pep-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+.pep-stat{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:14px;display:flex;align-items:center;gap:12px;}
+.pep-stat .icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;}
+.pep-stat .icon.blue{background:var(--cc-info-bg);color:var(--cc-info);}
+.pep-stat .icon.green{background:var(--cc-low-bg);color:var(--cc-low);}
+.pep-stat .icon.orange{background:var(--cc-warning-bg);color:var(--cc-warning);}
+.pep-stat .icon.red{background:var(--cc-danger-bg);color:var(--cc-danger);}
+.pep-stat .val{font-size:24px;font-weight:700;font-family:var(--cc-font-mono);}
+.pep-stat .lbl{font-size:11px;color:var(--cc-text-secondary);}
+.pep-main{display:grid;grid-template-columns:280px 1fr 300px;gap:16px;}
+@media(max-width:1200px){.pep-main{grid-template-columns:1fr;}.pep-stats{grid-template-columns:repeat(2,1fr);}}
+.amb-card{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px;}
+.amb-card h3{font-size:14px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.amb-detail{display:flex;flex-direction:column;gap:6px;font-size:12px;}
+.amb-detail .row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--cc-border-light);}
+.amb-detail .row:last-child{border:none;}
+.amb-detail .row .label{color:var(--cc-text-secondary);}
+.amb-detail .row .value{font-weight:600;}
+.amb-detail .row .value.eta{color:var(--cc-danger);font-family:var(--cc-font-mono);font-size:16px;}
+.staff-item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:12px;}
+.staff-item .avatar{width:28px;height:28px;border-radius:50%;background:var(--cc-info-bg);color:var(--cc-info);display:flex;align-items:center;justify-content:center;font-size:12px;}
+.equip-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+.equip-tag{padding:4px 8px;border-radius:4px;font-size:11px;background:var(--cc-bg);border:1px solid var(--cc-border);display:flex;align-items:center;gap:4px;}
+.map-area{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);overflow:hidden;position:relative;min-height:400px;}
+.map-placeholder{width:100%;height:100%;background:linear-gradient(135deg,#E8F4FD,#D1ECF9,#B3DEF5);display:flex;align-items:center;justify-content:center;position:relative;}
+.map-hospital{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;background:var(--cc-primary);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;color:white;z-index:2;box-shadow:0 0 20px rgba(21,101,192,0.4);}
+.map-amb{position:absolute;padding:6px 10px;background:white;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.15);font-size:10px;font-weight:600;cursor:pointer;z-index:3;white-space:nowrap;}
+.map-amb .amb-eta{color:var(--cc-danger);font-family:var(--cc-font-mono);}
+.map-amb::after{content:'';position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);width:8px;height:8px;background:white;transform:translateX(-50%) rotate(45deg);}
+.map-legend{position:absolute;bottom:8px;left:8px;background:rgba(255,255,255,0.9);padding:8px 12px;border-radius:6px;font-size:10px;display:flex;gap:12px;}
+.map-legend span{display:flex;align-items:center;gap:4px;}
+.map-legend .dot{width:8px;height:8px;border-radius:50%;}
+.patient-card{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px;margin-bottom:12px;}
+.patient-card h3{font-size:14px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.patient-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:12px;}
+.patient-info-grid .pi-label{color:var(--cc-text-secondary);}
+.patient-info-grid .pi-value{font-weight:600;}
+.alert-card{background:var(--cc-danger-bg);border:1px solid var(--cc-critical-border);border-radius:var(--cc-radius-lg);padding:12px;margin-bottom:12px;}
+.alert-card h4{font-size:13px;font-weight:700;color:var(--cc-danger);margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+.alert-card ul{margin:0;padding-left:16px;font-size:12px;line-height:1.8;}
+.checklist{margin-bottom:12px;}
+.checklist h4{font-size:13px;font-weight:700;margin-bottom:6px;}
+.check-item{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;}
+.check-item .check{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;}
+.check-item .check.done{background:var(--cc-low-bg);color:var(--cc-low);}
+.check-item .check.pending{background:var(--cc-border-light);color:var(--cc-text-secondary);}
+.timeline{margin-bottom:12px;}
+.timeline h4{font-size:13px;font-weight:700;margin-bottom:8px;}
+.tl-flow{display:flex;align-items:center;gap:0;overflow-x:auto;padding:8px 0;}
+.tl-step{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:70px;}
+.tl-step .dot{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;}
+.tl-step .dot.done{background:var(--cc-low-bg);color:var(--cc-low);border:2px solid var(--cc-low);}
+.tl-step .dot.active{background:var(--cc-info-bg);color:var(--cc-info);border:2px solid var(--cc-info);animation:pulse 1.5s infinite;}
+.tl-step .dot.pending{background:var(--cc-bg);color:var(--cc-text-secondary);border:2px solid var(--cc-border);}
+.tl-step .time{font-size:10px;font-family:var(--cc-font-mono);color:var(--cc-text-secondary);}
+.tl-step .label{font-size:10px;font-weight:600;}
+.tl-connector{width:30px;height:2px;background:var(--cc-border);margin-bottom:16px;}
+.tl-connector.done{background:var(--cc-low);}
+.quick-ops{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;}
+.quick-op{text-align:center;padding:12px;border:2px solid var(--cc-border);border-radius:var(--cc-radius-lg);cursor:pointer;transition:all 0.2s;}
+.quick-op:hover{border-color:var(--cc-primary);background:var(--cc-info-bg);}
+.quick-op .qo-icon{font-size:24px;margin-bottom:4px;}
+.quick-op .qo-label{font-size:12px;font-weight:600;}
+.quick-op .qo-btn{margin-top:6px;padding:6px 12px;border-radius:6px;border:none;font-size:11px;font-weight:600;cursor:pointer;}
+.quick-op .qo-btn.danger{background:var(--cc-danger);color:white;}
+.quick-op .qo-btn.primary{background:var(--cc-primary);color:white;}
+.pep-bottom{display:flex;gap:12px;margin-top:16px;}
+.pep-bottom button{flex:1;padding:14px;border-radius:var(--cc-radius-lg);border:2px solid var(--cc-border);background:var(--cc-bg-card);font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all 0.2s;}
+.pep-bottom button:hover{border-color:var(--cc-primary);background:var(--cc-info-bg);}
+.pep-bottom button.primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.pep-bottom button.primary:hover{background:var(--cc-primary-dark);}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.5;}}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症急救平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/prehospital" class="cc-nav-item active"><span class="nav-icon">🚑</span><span class="nav-label">院前急救</span></a>
+      <a href="/icu-transfer" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">转入ICU</span></a>
+      <a href="/icu-bed-pool" class="cc-nav-item"><span class="nav-icon">🛏️</span><span class="nav-label">ICU床位池</span></a>
+      <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">会诊管理</span></a>
+      <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">监控大屏</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">🚑 院前急救无缝衔接</h1></div>
+      <div class="cc-header-right">
+        <span style="font-size:12px;color:var(--cc-text-secondary);" id="header-time">2025-05-22 11:52:03</span>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="pep-tabs">
+        <button class="pep-tab active" onclick="switchTab(this,0)">🚑 在途救护车</button>
+        <button class="pep-tab" onclick="switchTab(this,1)">🔔 院前预警</button>
+        <button class="pep-tab" onclick="switchTab(this,2)">📋 转运签收</button>
+        <button class="pep-tab" onclick="switchTab(this,3)">⚡ 一键启动RRT</button>
+      </div>
+      <div class="pep-stats">
+        <div class="pep-stat"><div class="icon blue">🚑</div><div><div class="lbl">在途救护车</div><div class="val info" id="stat-amb">5辆</div></div></div>
+        <div class="pep-stat"><div class="icon green">👤</div><div><div class="lbl">转运中患者</div><div class="val" style="color:var(--cc-success);" id="stat-pat">5人</div></div></div>
+        <div class="pep-stat"><div class="icon orange">⏱️</div><div><div class="lbl">预计5分钟内到达</div><div class="val" style="color:var(--cc-warning);" id="stat-eta">3人</div></div></div>
+        <div class="pep-stat"><div class="icon red">🚨</div><div><div class="lbl">院前预警已发出</div><div class="val" style="color:var(--cc-danger);" id="stat-alert">2例</div></div></div>
+      </div>
+      <div class="pep-main">
+        <!-- Left: Ambulance Detail -->
+        <div>
+          <div class="amb-card" style="margin-bottom:12px;">
+            <h3>🚑 当前选中救护车</h3>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><span style="font-size:20px;">🚑</span><div><div style="font-weight:700;font-size:14px;">京A-120-006</div><span class="cc-badge info">监护型</span></div></div>
+            <div class="amb-detail" id="amb-detail">
+              <div class="row"><span class="label">类型</span><span class="value">监护型</span></div>
+              <div class="row"><span class="label">距医院</span><span class="value">8.2 公里</span></div>
+              <div class="row"><span class="label">ETA</span><span class="value eta">14 分钟</span></div>
+            </div>
+          </div>
+          <div class="amb-card" style="margin-bottom:12px;">
+            <h3>👥 车上人员</h3>
+            <div class="staff-item"><div class="avatar">👨‍⚕️</div><div><div style="font-weight:600;">张医生</div><div style="font-size:11px;color:var(--cc-text-secondary);">医生</div></div></div>
+            <div class="staff-item"><div class="avatar">👩‍⚕️</div><div><div style="font-weight:600;">李护士</div><div style="font-size:11px;color:var(--cc-text-secondary);">护士</div></div></div>
+            <div class="staff-item"><div class="avatar">🧑‍✈️</div><div><div style="font-weight:600;">王司机</div><div style="font-size:11px;color:var(--cc-text-secondary);">司机</div></div></div>
+          </div>
+          <div class="amb-card">
+            <h3>🩺 车上设备</h3>
+            <div class="equip-tags">
+              <span class="equip-tag">📊 监护仪</span>
+              <span class="equip-tag">🫁 呼吸机</span>
+              <span class="equip-tag">⚡ AED</span>
+            </div>
+            <div style="margin-top:8px;font-size:10px;color:var(--cc-text-secondary);">数据更新: 11:52:03</div>
+          </div>
+        </div>
+
+        <!-- Center: Map -->
+        <div class="map-area">
+          <div class="map-placeholder">
+            <div class="map-hospital">🏥</div>
+            <div class="map-amb" data-amb="120-002" style="top:20%;left:30%;">京A-120-002<br><span style="font-size:9px;color:var(--cc-text-secondary);">普通型 | ETA <span class="eta-countdown" data-eta="1080">18</span>分钟</span></div>
+            <div class="map-amb" data-amb="120-004" style="top:25%;left:65%;">京A-120-004<br><span class="amb-eta">监护型 | ETA <span class="eta-countdown" data-eta="660">11</span>分钟</span></div>
+            <div class="map-amb" data-amb="120-003" style="top:45%;left:20%;">京A-120-003<br><span style="font-size:9px;color:var(--cc-text-secondary);">负压型 | ETA <span class="eta-countdown" data-eta="1320">22</span>分钟</span></div>
+            <div class="map-amb" style="top:55%;right:15%;">京A-120-006<br><span class="amb-eta">监护型 | ETA 14分钟</span></div>
+            <div class="map-amb" data-amb="120-005" style="bottom:25%;left:40%;">京A-120-005<br><span style="font-size:9px;color:var(--cc-text-secondary);">普通型 | ETA <span class="eta-countdown" data-eta="1440">24</span>分钟</span></div>
+            <div class="map-legend">
+              <span><span class="dot" style="background:var(--cc-danger);"></span>监护型</span>
+              <span><span class="dot" style="background:var(--cc-info);"></span>普通型</span>
+              <span><span class="dot" style="background:var(--cc-success);"></span>负压型</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Patient Info -->
+        <div>
+          <div class="patient-card">
+            <h3>👤 当前救护车运送患者信息</h3>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><div style="width:40px;height:40px;border-radius:50%;background:var(--cc-info-bg);color:var(--cc-info);display:flex;align-items:center;justify-content:center;font-size:16px;">👤</div><div><div style="font-weight:700;font-size:16px;">张XX</div><div style="font-size:12px;">男 45岁</div></div></div>
+            <div style="font-size:13px;margin-bottom:4px;"><b>主诉:</b> 胸痛1小时</div>
+          </div>
+          <div class="alert-card">
+            <h4>🔔 院前预警信息</h4>
+            <ul>
+              <li>12导联心电图: <b style="color:var(--cc-danger);">STEMI前壁</b></li>
+              <li>SpO₂ 94% on 4L O₂</li>
+              <li>已建立静脉通路</li>
+              <li>已用 <b style="color:var(--cc-danger);">阿司匹林300mg + 氯吡格雷300mg</b></li>
+            </ul>
+          </div>
+          <div class="checklist">
+            <h4>📋 转运准备清单</h4>
+            <div class="check-item" onclick="toggleCheck(this)"><span class="check done">✓</span> 电梯待命</div>
+            <div class="check-item" onclick="toggleCheck(this)"><span class="check done">✓</span> 急诊床位已分配</div>
+            <div class="check-item" onclick="toggleCheck(this)"><span class="check done">✓</span> 初步诊断已同步</div>
+            <div class="check-item" onclick="toggleCheck(this)"><span class="check done">✓</span> 院前记录已同步</div>
+            <div class="check-item" onclick="toggleCheck(this)"><span class="check done">✓</span> 影像已上传</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom: Timeline + Quick Ops -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;">
+        <div class="amb-card">
+          <h3>⏱️ 院前预警时间轴</h3>
+          <div class="tl-flow">
+            <div class="tl-step"><div class="dot done">🚑</div><div class="time">11:35</div><div class="label">上车</div></div>
+            <div class="tl-connector done"></div>
+            <div class="tl-step"><div class="dot done">💓</div><div class="time">11:42</div><div class="label">ECG上传</div></div>
+            <div class="tl-connector done"></div>
+            <div class="tl-step"><div class="dot done">🚨</div><div class="time">11:50</div><div class="label">预警启动</div></div>
+            <div class="tl-connector done"></div>
+            <div class="tl-step"><div class="dot active">👨‍⚕️</div><div class="time">11:51</div><div class="label">急诊团队待命</div></div>
+          </div>
+        </div>
+        <div class="amb-card">
+          <h3>⚡ 快速操作</h3>
+          <div class="quick-ops">
+            <div class="quick-op"><div class="qo-icon">🚨</div><div class="qo-label">一键启动RRT</div><button class="qo-btn danger" onclick="startRRT()">立即启动</button></div>
+            <div class="quick-op"><div class="qo-icon">🏥</div><div class="qo-label">通知导管室</div><button class="qo-btn primary" onclick="notifyCathLab()">立即通知</button></div>
+            <div class="quick-op"><div class="qo-icon">🛗</div><div class="qo-label">通知电梯待命</div><button class="qo-btn primary" onclick="notifyElevator()">立即通知</button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pep-bottom">
+        <button id="btn-confirm-transfer" onclick="confirmTransfer()">📋 转运签收确认</button>
+        <button class="primary" id="btn-start-reception" onclick="startReception()">🏥 启动院内接收流程</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast-container" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;align-items:center;gap:8px;"></div><script>
+// ====================================================================
+// Toast
+// ====================================================================
+function showToast(msg, type) {
+  var c = document.getElementById('toast-container');
+  var t = document.createElement('div');
+  t.style.cssText = 'padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity 0.3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; t.style.border = '1px solid #BBF7D0'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; t.style.border = '1px solid #FECACA'; }
+  else { t.style.background = '#EFF6FF'; t.style.color = '#2563EB'; t.style.border = '1px solid #BFDBFE'; }
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+
+// ====================================================================
+// Modal
+// ====================================================================
+function showModal(title, body, confirmText, onConfirm) {
+  var overlay = document.createElement('div');
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;z-index:9998;';
+  var modal = document.createElement('div');
+  modal.style.cssText = 'background:white;border-radius:12px;padding:24px;max-width:420px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,0.2);';
+  modal.innerHTML = '<h3 style="font-size:18px;font-weight:700;margin-bottom:12px;">' + title + '</h3>' +
+    '<p style="font-size:14px;color:#6B7280;line-height:1.6;margin-bottom:20px;">' + body + '</p>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+    '<button class="modal-cancel" style="padding:8px 16px;border-radius:8px;border:1px solid #D1D5DB;background:white;cursor:pointer;font-size:14px;">取消</button>' +
+    '<button class="modal-confirm" style="padding:8px 16px;border-radius:8px;border:none;background:#1565C0;color:white;cursor:pointer;font-size:14px;font-weight:600;">' + confirmText + '</button>' +
+    '</div>';
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
+  modal.querySelector('.modal-cancel').addEventListener('click', function() { overlay.remove(); });
+  modal.querySelector('.modal-confirm').addEventListener('click', function() { overlay.remove(); if (onConfirm) onConfirm(); });
+}
+
+// ====================================================================
+// Tab switching
+// ====================================================================
+function switchTab(el, idx) {
+  document.querySelectorAll('.pep-tab').forEach(function(t) { t.classList.remove('active'); });
+  el.classList.add('active');
+  var tabNames = ['在途救护车', '院前预警', '转运签收', '一键启动RRT'];
+  showToast('已切换到: ' + tabNames[idx], 'info');
+}
+
+// ====================================================================
+// ETA Countdown
+// ====================================================================
+function tickETAs() {
+  document.querySelectorAll('.eta-countdown').forEach(function(el) {
+    var secs = parseInt(el.getAttribute('data-eta'));
+    if (secs > 0) {
+      secs--;
+      el.setAttribute('data-eta', secs);
+      el.textContent = Math.ceil(secs / 60);
+    }
+    // Update color: <5 min = red, <10 min = orange
+    var min = Math.ceil(secs / 60);
+    if (min <= 5) { el.style.color = 'var(--cc-danger)'; el.style.fontWeight = '700'; }
+    else if (min <= 10) { el.style.color = 'var(--cc-warning)'; }
+  });
+}
+setInterval(tickETAs, 1000);
+
+// ====================================================================
+// Checklist toggle
+// ====================================================================
+function toggleCheck(el) {
+  var check = el.querySelector('.check');
+  if (check.classList.contains('done')) {
+    check.classList.remove('done');
+    check.classList.add('pending');
+    check.textContent = '○';
+    showToast('已取消: ' + el.textContent.trim().replace('○', '').trim(), 'info');
+  } else {
+    check.classList.remove('pending');
+    check.classList.add('done');
+    check.textContent = '✓';
+    showToast('已完成: ' + el.textContent.trim().replace('✓', '').trim(), 'success');
+  }
+}
+
+// ====================================================================
+// Quick operations
+// ====================================================================
+function startRRT() {
+  showModal('⚠️ 确认启动RRT',
+    '确定要一键启动 Rapid Response Team（快速反应团队）吗？<br><br>此操作将通知ICU值班团队、麻醉科、呼吸治疗师立即响应。',
+    '确认启动',
+    function() {
+      showToast('🚨 RRT已启动，正在通知团队成员...', 'success');
+      // Add a timeline step
+      var flow = document.querySelector('.tl-flow');
+      if (flow) {
+        var connector = document.createElement('div');
+        connector.className = 'tl-connector done';
+        var step = document.createElement('div');
+        step.className = 'tl-step';
+        step.innerHTML = '<div class="dot done" style="background:var(--cc-danger-bg);color:var(--cc-danger);border:2px solid var(--cc-danger);">🚨</div><div class="time" style="color:var(--cc-danger);font-weight:600;">现在</div><div class="label" style="color:var(--cc-danger);font-weight:600;">RRT启动</div>';
+        flow.appendChild(connector);
+        flow.appendChild(step);
+      }
+    }
+  );
+}
+
+function notifyCathLab() {
+  showModal('🏥 通知导管室',
+    '确定要通知导管室做好接诊准备吗？<br><br>患者: 张XX · 主诉: 胸痛1小时 · 12导联心电图: STEMI前壁',
+    '确认通知',
+    function() {
+      showToast('🏥 导管室已收到通知，团队正在准备', 'success');
+    }
+  );
+}
+
+function notifyElevator() {
+  showModal('🛗 通知电梯待命',
+    '确定要通知电梯待命，为危重患者转运做好准备吗？',
+    '确认通知',
+    function() {
+      showToast('🛗 电梯已收到通知，正在待命', 'success');
+    }
+  );
+}
+
+function confirmTransfer() {
+  var checkItems = document.querySelectorAll('.check-item .check.done');
+  var total = document.querySelectorAll('.check-item').length;
+  if (checkItems.length < total) {
+    showModal('⚠️ 转运签收确认',
+      '转运准备清单中还有 <b>' + (total - checkItems.length) + '</b> 项未完成。<br><br>是否仍然确认签收？',
+      '确认签收',
+      function() {
+        showToast('✅ 转运已签收确认', 'success');
+      }
+    );
+  } else {
+    showModal('📋 转运签收确认',
+      '所有转运准备项目已完成。<br><br>患者: 张XX · 45岁 · 主诉: 胸痛1小时<br>目的地: 急诊科CCU<br>预计到达: 14分钟',
+      '确认签收',
+      function() {
+        showToast('✅ 转运已签收，院内团队已准备就绪', 'success');
+        // Mark timeline as complete
+        var lastDot = document.querySelector('.tl-step .dot.active');
+        if (lastDot) {
+          lastDot.classList.remove('active');
+          lastDot.classList.add('done');
+          lastDot.style.animation = 'none';
+        }
+      }
+    );
+  }
+}
+
+function startReception() {
+  showModal('🏥 启动院内接收流程',
+      '确定要启动院内接收流程吗？<br><br>此操作将：<br>• 分配急诊床位<br>• 通知急诊团队<br>• 准备急救设备<br>• 创建院内接收记录',
+    '确认启动',
+    function() {
+      showToast('🏥 院内接收流程已启动', 'success');
+    }
+  );
+}
+
+// ====================================================================
+// Header clock
+// ====================================================================
+function updateClock() {
+  var now = new Date();
+  var y = now.getFullYear();
+  var m = String(now.getMonth() + 1).padStart(2, '0');
+  var d = String(now.getDate()).padStart(2, '0');
+  var h = String(now.getHours()).padStart(2, '0');
+  var mi = String(now.getMinutes()).padStart(2, '0');
+  var s = String(now.getSeconds()).padStart(2, '0');
+  var el = document.getElementById('header-time');
+  if (el) el.textContent = y + '-' + m + '-' + d + ' ' + h + ':' + mi + ':' + s;
+}
+setInterval(updateClock, 1000);
+updateClock();
+</script>
+</body>
+</html>
+

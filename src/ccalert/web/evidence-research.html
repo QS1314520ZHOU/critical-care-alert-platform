@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>循证资料检索 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.top-tabs{display:flex;gap:0;background:var(--cc-primary);border-radius:var(--cc-radius-md);overflow:hidden;margin-bottom:20px;}
+.top-tabs .tab-btn{padding:10px 24px;color:rgba(255,255,255,0.8);font-size:14px;font-weight:600;cursor:pointer;transition:all 0.2s;border:none;background:none;font-family:var(--cc-font);}
+.top-tabs .tab-btn.active{background:var(--cc-primary-dark);color:white;}
+.top-tabs .tab-btn:hover:not(.active){background:rgba(255,255,255,0.1);color:white;}
+.pico-panel{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px;margin-bottom:16px;}
+.pico-panel h4{font-size:13px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.pico-item{display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;font-size:13px;line-height:1.5;}
+.pico-letter{width:22px;height:22px;border-radius:50%;background:var(--cc-primary);color:white;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;}
+.search-bar{display:flex;gap:8px;margin-bottom:12px;}
+.search-bar input{flex:1;padding:10px 16px;border:2px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:14px;font-family:var(--cc-font);transition:border-color 0.2s;}
+.search-bar input:focus{outline:none;border-color:var(--cc-primary);}
+.search-bar .btn-search{padding:10px 28px;background:var(--cc-primary);color:white;border:none;border-radius:var(--cc-radius-md);font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;font-family:var(--cc-font);}
+.search-bar .btn-search:hover{background:var(--cc-primary-hover);}
+.search-examples{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap;}
+.search-examples span{font-size:12px;color:var(--cc-text-secondary);}
+.search-examples .tag{padding:4px 12px;background:var(--cc-info-bg);border:1px solid var(--cc-info-border);border-radius:var(--cc-radius-full);font-size:12px;color:var(--cc-info);cursor:pointer;}
+.search-examples .tag:hover{background:var(--cc-primary-light);border-color:var(--cc-primary);}
+.filter-row{display:flex;gap:16px;align-items:center;margin-bottom:16px;flex-wrap:wrap;}
+.filter-group{display:flex;align-items:center;gap:8px;font-size:12px;}
+.filter-group label{font-weight:600;color:var(--cc-text-secondary);}
+.filter-group input[type=checkbox]{width:auto;}
+.filter-group select{padding:6px 10px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;font-family:var(--cc-font);}
+.clear-btn{font-size:12px;color:var(--cc-primary);cursor:pointer;display:flex;align-items:center;gap:4px;}
+.more-filter{font-size:12px;color:var(--cc-primary);cursor:pointer;display:flex;align-items:center;gap:4px;margin-left:auto;}
+.two-col{display:grid;grid-template-columns:1fr 420px;gap:16px;}
+@media(max-width:1200px){.two-col{grid-template-columns:1fr;}}
+.result-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.result-header h3{font-size:15px;font-weight:700;}
+.result-header .sort{font-size:12px;color:var(--cc-text-secondary);display:flex;align-items:center;gap:4px;}
+.article-card{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px;margin-bottom:10px;display:flex;gap:14px;cursor:pointer;transition:all 0.2s;}
+.article-card:hover{border-color:var(--cc-primary);box-shadow:var(--cc-shadow-sm);}
+.article-card.selected{border-color:var(--cc-primary);background:var(--cc-primary-light);}
+.article-card .check{flex-shrink:0;padding-top:2px;}
+.article-card .check input{width:auto;}
+.article-card .journal-img{width:60px;height:72px;background:var(--cc-bg);border:1px solid var(--cc-border);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:8px;color:var(--cc-text-muted);flex-shrink:0;overflow:hidden;text-align:center;padding:4px;line-height:1.1;}
+.article-card .article-info{flex:1;min-width:0;}
+.article-card .article-type{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;margin-bottom:4px;}
+.article-card .article-type.rct{background:#EEF2FF;color:#4F46E5;}
+.article-card .article-type.meta{background:#F0FDF4;color:#16A34A;}
+.article-card .article-type.guidelines{background:#FFF7ED;color:#EA580C;}
+.article-card .article-title{font-size:14px;font-weight:700;line-height:1.4;margin-bottom:4px;}
+.article-card .article-authors{font-size:12px;color:var(--cc-text-secondary);margin-bottom:2px;}
+.article-card .article-source{font-size:11px;color:var(--cc-text-muted);}
+.article-card .article-tags{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;}
+.article-card .article-actions{display:flex;gap:8px;margin-top:6px;}
+.article-card .ai-btn{padding:4px 10px;border:1px solid var(--cc-primary);color:var(--cc-primary);border-radius:var(--cc-radius-md);font-size:11px;cursor:pointer;background:white;display:flex;align-items:center;gap:4px;}
+.article-card .ai-btn:hover{background:var(--cc-primary-light);}
+.pagination{display:flex;align-items:center;gap:6px;margin-top:16px;justify-content:center;}
+.pagination .page-btn{width:32px;height:32px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);display:flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer;background:white;}
+.pagination .page-btn.active{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.pagination .page-btn:hover:not(.active){background:var(--cc-bg);}
+.detail-panel{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);overflow:hidden;position:sticky;top:80px;}
+.detail-header{padding:16px;border-bottom:1px solid var(--cc-border);display:flex;align-items:flex-start;justify-content:space-between;}
+.detail-header h3{font-size:14px;font-weight:700;line-height:1.4;}
+.detail-header .close-btn{font-size:18px;cursor:pointer;color:var(--cc-text-muted);background:none;border:none;flex-shrink:0;}
+.detail-meta{padding:12px 16px;font-size:12px;color:var(--cc-text-secondary);border-bottom:1px solid var(--cc-border-light);}
+.detail-actions{display:flex;gap:8px;padding:8px 16px;border-bottom:1px solid var(--cc-border-light);}
+.detail-actions button{padding:5px 12px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;cursor:pointer;background:white;display:flex;align-items:center;gap:4px;}
+.detail-actions button:hover{background:var(--cc-bg);}
+.detail-section{padding:16px;border-bottom:1px solid var(--cc-border-light);}
+.detail-section h4{font-size:13px;font-weight:700;margin-bottom:8px;}
+.detail-section p{font-size:13px;line-height:1.8;color:var(--cc-text);}
+.ai-summary{padding:16px;background:var(--cc-primary-light);border-left:3px solid var(--cc-primary);}
+.ai-summary h4{font-size:13px;font-weight:700;margin-bottom:8px;color:var(--cc-primary);}
+.ai-summary .ai-item{margin-bottom:8px;}
+.ai-summary .ai-label{font-size:12px;font-weight:600;color:var(--cc-text);margin-bottom:2px;}
+.ai-summary .ai-text{font-size:12px;color:var(--cc-text-secondary);line-height:1.6;}
+.ai-footer{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;font-size:11px;color:var(--cc-text-muted);border-top:1px solid var(--cc-border-light);}
+.citation-section{background:var(--cc-bg-card);border:1px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px;margin-top:16px;}
+.citation-section h3{font-size:14px;font-weight:700;margin-bottom:12px;}
+.citation-format{display:flex;gap:8px;margin-bottom:10px;}
+.citation-format select{padding:6px 10px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;}
+.citation-content{background:var(--cc-bg);border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:12px;font-size:12px;line-height:1.6;font-family:var(--cc-font-mono);}
+.citation-actions{display:flex;gap:8px;margin-top:10px;justify-content:flex-end;}
+.cc-toast{position:fixed;top:20px;right:20px;z-index:var(--cc-z-toast);padding:12px 20px;border-radius:var(--cc-radius-md);font-size:13px;font-weight:600;color:white;box-shadow:var(--cc-shadow-lg);transform:translateX(120%);transition:transform 0.3s ease;display:flex;align-items:center;gap:8px;}
+.cc-toast.show{transform:translateX(0);}
+.cc-toast.success{background:#16A34A;}
+.cc-toast.info{background:#2563EB;}
+.cc-btn{padding:8px 16px;border-radius:var(--cc-radius-md);font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--cc-border);font-family:var(--cc-font);}
+.cc-btn-primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.cc-btn-outline{background:white;color:var(--cc-text);}
+.cc-btn-outline:hover{background:var(--cc-bg);}
+.footer-bar{background:var(--cc-primary-dark);color:white;padding:10px 20px;text-align:center;font-size:11px;margin-top:20px;display:flex;justify-content:space-between;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症医疗协同平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/evidence-research" class="cc-nav-item active"><span class="nav-icon">📚</span><span class="nav-label">循证资料检索</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <a href="/icu-transfer" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">转入ICU协同</span></a>
+      <a href="/icu-bed-pool" class="cc-nav-item"><span class="nav-icon">🛏️</span><span class="nav-label">ICU床位池</span></a>
+      <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">会诊管理</span></a>
+      <a href="/nursing-record" class="cc-nav-item"><span class="nav-icon">📝</span><span class="nav-label">护理记录</span></a>
+      <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">数据看板</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">循证资料检索</h1></div>
+      <div class="cc-header-right">
+        <span style="font-size:12px;color:var(--cc-text-secondary);cursor:pointer;">❓ 使用指南</span>
+        <div class="cc-header-bell">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">重症医学科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <!-- Top Tabs -->
+      <div class="top-tabs" id="top-tabs">
+        <button class="tab-btn active" data-tab="search">数据库检索</button>
+        <button class="tab-btn" data-tab="favorites">我的收藏</button>
+        <button class="tab-btn" data-tab="citations">引用草稿</button>
+        <button class="tab-btn" data-tab="ai">AI摘要</button>
+      </div>
+
+      <!-- PICO Panel -->
+      <div class="pico-panel">
+        <h4>📋 PICO 问题 <span style="font-size:11px;color:var(--cc-text-muted);cursor:pointer;">ℹ️</span></h4>
+        <div class="pico-item"><span class="pico-letter">P</span><div><b>成人重症患者</b>（ARDS）</div></div>
+        <div class="pico-item"><span class="pico-letter">I</span><div><b>俯卧位通气</b></div></div>
+        <div class="pico-item"><span class="pico-letter">C</span><div><b>俯卧位通气</b>（常规治疗）</div></div>
+        <div class="pico-item"><span class="pico-letter">O</span><div><b>28天全因死亡率</b></div></div>
+      </div>
+
+      <!-- Search Bar -->
+      <div class="search-bar">
+        <input type="text" id="search-input" placeholder="输入关键词、主题词、作者或期刊名称…" value="prone position ARDS">
+        <button class="btn-search" id="btn-search">🔍 检索</button>
+      </div>
+      <div class="search-examples">
+        <span>检索示例：</span>
+        <span class="tag" onclick="setSearch('prone position')">prone position</span>
+        <span class="tag" onclick="setSearch('ARDS')">ARDS</span>
+        <span class="tag" onclick="setSearch('mechanical ventilation')">mechanical ventilation</span>
+        <span class="tag" onclick="setSearch('mortality')">mortality</span>
+        <span class="clear-btn" id="btn-clear" style="margin-left:auto;">🔄 清除条件</span>
+      </div>
+
+      <!-- Filters -->
+      <div class="filter-row">
+        <div class="filter-group">
+          <label>检索年限</label>
+          <span style="font-size:11px;color:var(--cc-text-muted);">近年</span>
+          <input type="range" min="2000" max="2024" value="2015" id="year-slider" style="width:120px;">
+          <span id="year-display" style="font-size:12px;font-weight:600;">2024</span>
+        </div>
+        <div class="filter-group">
+          <label>研究类型</label>
+          <label style="font-weight:400;display:flex;align-items:center;gap:4px;"><input type="checkbox" checked> RCT</label>
+          <label style="font-weight:400;display:flex;align-items:center;gap:4px;"><input type="checkbox" checked> Meta-analysis</label>
+          <label style="font-weight:400;display:flex;align-items:center;gap:4px;"><input type="checkbox" checked> Guidelines</label>
+          <label style="font-weight:400;display:flex;align-items:center;gap:4px;"><input type="checkbox"> Observational</label>
+        </div>
+        <div class="filter-group">
+          <label>证据级别</label>
+          <select id="evidence-level"><option>全部 (A/B/C/D)</option><option>A级</option><option>B级</option><option>C级</option><option>D级</option></select>
+        </div>
+        <span class="more-filter">🔍 更多筛选条件</span>
+      </div>
+
+      <!-- Results -->
+      <div class="result-header">
+        <h3>检索结果 <span style="font-size:13px;font-weight:400;color:var(--cc-text-secondary);">1,256 篇</span></h3>
+        <span class="sort">排序：相关性 ▾</span>
+      </div>
+
+      <div class="two-col">
+        <div>
+          <div id="article-list"></div>
+          <div class="pagination" id="pagination"></div>
+
+          <!-- Citation Draft -->
+          <div class="citation-section">
+            <h3>引用草稿（已选择 1 篇文献）</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div>
+                <div style="font-size:12px;color:var(--cc-text-secondary);margin-bottom:4px;">引用格式</div>
+                <select id="citation-format" style="width:100%;padding:6px 10px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;">
+                  <option>Vancouver</option>
+                  <option>APA 7th</option>
+                  <option>AMA 11th</option>
+                </select>
+              </div>
+              <div>
+                <div style="font-size:12px;color:var(--cc-text-secondary);margin-bottom:4px;">引用内容（自动生成）</div>
+                <div class="citation-content" id="citation-text">1. Guérin C, Reignier J, Richard JC, et al. Prone positioning in severe acute respiratory distress syndrome. N Engl J Med. 2013;368(23):2159-2168. doi: 10.1056/NEJMoa1214103.</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;">
+              <div>
+                <div style="font-size:12px;color:var(--cc-text-secondary);margin-bottom:4px;">引用至现存文件</div>
+                <select style="width:100%;padding:6px 10px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:12px;"><option>选择文件...</option><option>ARDS诊疗方案.docx</option><option>ICU循证手册.pdf</option></select>
+              </div>
+              <div style="display:flex;align-items:flex-end;gap:8px;">
+                <button class="cc-btn cc-btn-outline" id="btn-insert-cite">插入引用</button>
+                <button class="cc-btn cc-btn-outline" id="btn-copy-cite">📋 复制引用</button>
+                <button class="cc-btn cc-btn-primary" id="btn-export-cite">📥 导出引用</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detail Panel -->
+        <div class="detail-panel" id="detail-panel">
+          <div class="detail-header">
+            <div>
+              <span style="display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;background:#EEF2FF;color:#4F46E5;margin-bottom:4px;">证据级别 A</span>
+            </div>
+            <button class="close-btn" id="close-detail">✕</button>
+          </div>
+          <div class="detail-meta">
+            <div style="font-weight:700;font-size:14px;line-height:1.4;margin-bottom:4px;">Prone positioning in severe acute respiratory distress syndrome</div>
+            <div style="font-size:12px;color:var(--cc-text-secondary);">Guérin C, Reignier J, Richard JC, et al.</div>
+            <div style="font-size:11px;color:var(--cc-text-muted);margin-top:2px;">N Engl J Med. 2013;368(23):2159-2168. doi: 10.1056/NEJMoa1214103.</div>
+          </div>
+          <div class="detail-actions">
+            <button id="btn-fulltext">📄 全文链接</button>
+            <button id="btn-fav">⭐ 收藏</button>
+            <button id="btn-export-detail">📥 导出</button>
+            <button id="btn-cite-detail">💲 引用</button>
+          </div>
+
+          <!-- Abstract -->
+          <div class="detail-section">
+            <h4>摘要（原文）</h4>
+            <p><b>背景：</b>俯卧位通气可能改善重症急性呼吸窘迫综合征（ARDS）患者的氧合并降低死亡率。</p>
+            <p><b>方法：</b>我们在25个国家的237个ICU中纳入了有严重ARDS且PaO₂/FiO₂比值<150 mmHg的患者，随机分配至俯卧位组（至少16 h/天）或仰卧位组。</p>
+            <p><b>结果：</b>俯卧位组28天全因死亡率为16.0%，仰卧位组为32.8%（相对风险，0.49；95%CI，0.36-0.66; P<0.001）。俯卧位组90天全因死亡率亦较低（23.6% vs. 40.7%; P<0.001）。</p>
+            <p><b>结论：</b>在严重ARDS患者中，俯卧位通气显著降低28天和90天全因死亡率。</p>
+          </div>
+
+          <!-- AI Summary -->
+          <div class="ai-summary">
+            <h4>🤖 AI 摘要（智能生成）</h4>
+            <div class="ai-item"><div class="ai-label">研究问题</div><div class="ai-text">俯卧位通气能否降低严重ARDS患者的死亡率？</div></div>
+            <div class="ai-item"><div class="ai-label">研究设计</div><div class="ai-text">多中心、随机对照试验</div></div>
+            <div class="ai-item"><div class="ai-label">主要结论</div><div class="ai-text">俯卧位通气可显著降低28天（RR 0.49）和90天全因死亡率。</div></div>
+            <div class="ai-item"><div class="ai-label">临床意义</div><div class="ai-text">俯卧位通气应作为严重ARDS患者的常规治疗策略。</div></div>
+          </div>
+          <div class="ai-footer">
+            <span>AI生成时间：2024-05-24 10:30</span>
+            <span>👍 有帮助 👎 反馈</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bar">
+        <span>AI 摘要仅供参考，请务必阅读并核对原文内容，以确保信息的准确性和临床决策的安全性。</span>
+        <span>数据更新至：2024-05-24</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="cc-toast" id="toast"></div>
+<script>
+var articles=[
+  {type:'RCT',typeCls:'rct',title:'Prone positioning in severe acute respiratory distress syndrome',authors:'Guérin C, Reignier J, Richard JC, et al.',source:'N Engl J Med. 2013;368(23):2159-2168.',evidence:'A',quality:'高质量证据',if:'IF: 176.079',checked:true},
+  {type:'Meta-analysis',typeCls:'meta',title:'Prone position for acute respiratory distress syndrome: a systematic review and meta-analysis',authors:'Lee JM, Bae W, Lee JH, et al.',source:'Lancet. 2014;383(9918):564-574.',evidence:'A',quality:'高质量证据',if:'IF: 168.9'},
+  {type:'Guidelines',typeCls:'guidelines',title:'Surviving Sepsis Campaign: International Guidelines for Management of Sepsis and Septic Shock 2021',authors:'Evans L, Rhodes A, Alhazzani W, et al.',source:'Intensive Care Med. 2021;47(11):1181-1247.',evidence:'B',quality:'指南',if:'IF: 26.066'}
+];
+
+function renderArticles(){
+  document.getElementById('article-list').innerHTML=articles.map(function(a,i){
+    var journalText=a.type==='RCT'?'THE NEW ENGLAND JOURNAL OF MEDICINE':a.type==='Meta-analysis'?'THE LANCET':'Intensive Care Med';
+    return '<div class="article-card '+(a.checked?'selected':'')+'" onclick="selectArticle('+i+')"><div class="check"><input type="checkbox" '+(a.checked?'checked':'')+' onclick="event.stopPropagation();selectArticle('+i+')"></div><div class="journal-img">'+journalText+'</div><div class="article-info"><span class="article-type '+a.typeCls+'">'+a.type+'</span><div class="article-title">'+a.title+'</div><div class="article-authors">'+a.authors+'</div><div class="article-source">'+a.source+'</div><div class="article-tags"><span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;background:#EEF2FF;color:#4F46E5;">证据级别 '+a.evidence+'</span>'+(a.quality?'<span style="font-size:10px;color:var(--cc-text-secondary);">'+a.quality+'</span>':'')+(a.if?'<span style="font-size:10px;color:var(--cc-text-secondary);">'+a.if+'</span>':'')+'</div><div class="article-actions"><button class="ai-btn" onclick="event.stopPropagation();showToast('AI摘要生成中…','info')">🤖 AI 摘要</button></div></div></div>';
+  }).join('');
+}
+
+function renderPagination(){
+  var pages=[1,2,3,4,5,'...','126'];
+  document.getElementById('pagination').innerHTML=pages.map(function(p){
+    var cls=p===1?'active':'';
+    return '<div class="page-btn '+cls+'" onclick="showToast('跳转到第 '+p+' 页','info')">'+p+'</div>';
+  }).join('<div class="page-btn" style="border:none;width:auto;">›</div>');
+}
+
+function selectArticle(idx){
+  articles.forEach(function(a,i){a.checked=(i===idx);});
+  renderArticles();
+  showToast('已选择文献: '+articles[idx].title.substring(0,40)+'…','info');
+}
+
+function setSearch(text){document.getElementById('search-input').value=text;}
+document.getElementById('btn-search').addEventListener('click',function(){showToast('检索中，请稍候…','info');});
+document.getElementById('btn-clear').addEventListener('click',function(){document.getElementById('search-input').value='';showToast('已清除搜索条件','info');});
+document.getElementById('year-slider').addEventListener('input',function(){document.getElementById('year-display').textContent=this.value;});
+document.getElementById('top-tabs').addEventListener('click',function(e){var btn=e.target.closest('.tab-btn');if(!btn)return;this.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active');});btn.classList.add('active');showToast('切换到 '+btn.textContent,'info');});
+document.getElementById('close-detail').addEventListener('click',function(){document.getElementById('detail-panel').style.display='none';});
+document.getElementById('btn-fulltext').addEventListener('click',function(){showToast('打开全文链接','info');});
+document.getElementById('btn-fav').addEventListener('click',function(){showToast('已收藏到我的收藏','success');});
+document.getElementById('btn-export-detail').addEventListener('click',function(){showToast('文献已导出','success');});
+document.getElementById('btn-cite-detail').addEventListener('click',function(){showToast('已添加到引用草稿','success');});
+document.getElementById('btn-insert-cite').addEventListener('click',function(){showToast('引用已插入文件','success');});
+document.getElementById('btn-copy-cite').addEventListener('click',function(){showToast('引用已复制到剪贴板','success');});
+document.getElementById('btn-export-cite').addEventListener('click',function(){showToast('引用已导出','success');});
+function showToast(msg,type){var t=document.getElementById('toast');var icons={success:'✅',info:'ℹ️'};t.className='cc-toast '+(type||'info');t.innerHTML=(icons[type]||'ℹ️')+' '+msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(function(){t.classList.remove('show');},3000);}
+renderArticles();renderPagination();
+</script>
+</body></html>

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP - 护理评估与记录</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.cc-main{flex:1;display:flex;flex-direction:column;background:#F3F4F6}
+.cc-content{flex:1;padding:20px 24px;overflow-y:auto}
+.nr-grid{display:grid;grid-template-columns:1fr 320px;gap:20px}
+@media(max-width:1200px){.nr-grid{grid-template-columns:1fr}}
+
+/* Patient header */
+.nr-pbar{display:flex;align-items:center;gap:16px;background:#fff;border-radius:12px;padding:16px 24px;box-shadow:0 2px 12px rgba(0,0,0,.06);margin-bottom:20px;flex-wrap:wrap}
+.nr-pbar .bed{background:#EFF6FF;color:#1565C0;padding:6px 14px;border-radius:8px;font-weight:600;font-size:14px}
+.nr-pbar .nm{font-size:18px;font-weight:700;color:#111827}
+.nr-pbar .mt{font-size:13px;color:#6B7280}
+.nr-pbar .nurse{background:#F0FDF4;color:#16A34A;padding:6px 14px;border-radius:8px;font-size:13px;font-weight:500}
+.nr-allergy{display:flex;gap:6px;flex-wrap:wrap}
+.nr-allergy span{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;background:#FEE2E2;color:#DC2626;border:1px solid #FCA5A5}
+
+/* Section cards */
+.nr-card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);margin-bottom:20px;overflow:hidden}
+.nr-ch{padding:14px 20px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between}
+.nr-ct{font-size:15px;font-weight:600;color:#111827;display:flex;align-items:center;gap:8px}
+.nr-cb{padding:20px}
+
+/* Assessment grid */
+.nr-aeg{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:1100px){.nr-aeg{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.nr-aeg{grid-template-columns:1fr}}
+.nr-ae{border:2px solid #E5E7EB;border-radius:10px;padding:16px;cursor:pointer;transition:all .2s;position:relative}
+.nr-ae:hover{border-color:#1565C0;transform:translateY(-1px)}
+.nr-ae.done{border-color:#16A34A;background:#F0FDF4}
+.nr-ae.pending{border-color:#F59E0B;background:#FFFBEB}
+.nr-ae .ae-icon{font-size:24px;margin-bottom:8px}
+.nr-ae .ae-name{font-size:14px;font-weight:600;color:#111827}
+.nr-ae .ae-score{font-size:20px;font-weight:700;margin-top:6px}
+.nr-ae .ae-score.low{color:#16A34A}.nr-ae .ae-score.med{color:#D97706}.nr-ae .ae-score.high{color:#DC2626}
+.nr-ae .ae-status{font-size:11px;margin-top:4px;padding:2px 8px;border-radius:4px;display:inline-block}
+.nr-ae .ae-status.done{background:#DCFCE7;color:#16A34A}
+.nr-ae .ae-status.pending{background:#FEF3C7;color:#92400E}
+.nr-ae .ae-status.todo{background:#F3F4F6;color:#6B7280}
+
+/* Vital signs table */
+.nr-vt{width:100%;border-collapse:collapse;font-size:13px}
+.nr-vt th{padding:8px 10px;text-align:left;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB;font-size:12px}
+.nr-vt td{padding:8px 10px;border-bottom:1px solid #F3F4F6}
+.nr-vt .alert-val{color:#DC2626;font-weight:600}
+.nr-vt .normal-val{color:#16A34A}
+
+/* I&O record */
+.nr-io-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:800px){.nr-io-grid{grid-template-columns:1fr}}
+.nr-io-panel{padding:14px 16px;border:1px solid #E5E7EB;border-radius:10px;background:#F9FAFB}
+.nr-io-panel .io-title{font-size:13px;font-weight:600;color:#1565C0;margin-bottom:10px}
+.nr-io-item{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #F3F4F6;font-size:13px}
+.nr-io-item:last-child{border-bottom:none}
+.nr-io-item .io-n{color:#374151}.nr-io-item .io-v{font-weight:600}
+.nr-io-item .io-v.in{color:#2563EB}.nr-io-item .io-v.out{color:#DC2626}
+
+/* GCS display */
+.nr-gcs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.nr-gcs-item{padding:12px;border:1px solid #E5E7EB;border-radius:8px;text-align:center}
+.nr-gcs-item .gcs-label{font-size:12px;color:#6B7280;margin-bottom:4px}
+.nr-gcs-item .gcs-val{font-size:24px;font-weight:700;color:#111827}
+.nr-gcs-item .gcs-sub{font-size:11px;color:#9CA3AF;margin-top:2px}
+
+/* Nursing measures */
+.nr-measure-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:1000px){.nr-measure-grid{grid-template-columns:repeat(2,1fr)}}
+.nr-measure{padding:14px 16px;border:1px solid #E5E7EB;border-radius:10px;background:#F9FAFB}
+.nr-measure .m-title{font-size:13px;font-weight:600;color:#1565C0;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.nr-measure .m-item{font-size:12px;color:#374151;padding:3px 0;display:flex;align-items:center;gap:6px}
+.nr-measure .m-check{color:#16A34A;font-weight:700}
+
+/* I&O chart */
+.nr-io-chart{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);padding:20px;margin-bottom:20px}
+.nr-io-chart .chart-title{font-size:15px;font-weight:600;color:#111827;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.nr-chart-bars{display:flex;align-items:flex-end;gap:8px;height:140px;padding:0 4px;border-bottom:1px solid #E5E7EB;margin-bottom:8px}
+.nr-chart-bar-group{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;height:100%;justify-content:flex-end}
+.nr-chart-bar{width:100%;border-radius:3px 3px 0 0;min-height:2px;transition:height .3s}
+.nr-chart-bar.in{background:#93C5FD}.nr-chart-bar.out{background:#F87171}.nr-chart-bar.net{background:#86EFAC}
+.nr-chart-labels{display:flex;gap:8px;padding:0 4px}
+.nr-chart-labels span{flex:1;text-align:center;font-size:11px;color:#6B7280}
+.nr-chart-legend{display:flex;gap:20px;margin-top:12px;justify-content:center}
+.nr-chart-legend span{display:flex;align-items:center;gap:6px;font-size:12px;color:#6B7280}
+.nr-chart-legend .dot{width:10px;height:10px;border-radius:2px}
+
+/* Right sidebar panels */
+.nr-side-card{background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);overflow:hidden;margin-bottom:16px}
+.nr-side-ch{padding:12px 16px;border-bottom:1px solid #E5E7EB;font-size:14px;font-weight:600;color:#111827;display:flex;align-items:center;gap:8px}
+.nr-side-cb{padding:14px 16px}
+.nr-ai-tip{background:linear-gradient(135deg,#EFF6FF,#F0F9FF);border:1px solid #BFDBFE;border-radius:8px;padding:12px;margin-bottom:10px}
+.nr-ai-tip .at-icon{font-size:16px;margin-bottom:4px}
+.nr-ai-tip .at-text{font-size:12px;color:#1E40AF;line-height:1.6}
+.nr-ai-tip .at-text strong{color:#1E40AF}
+.nr-template-item{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #E5E7EB;border-radius:8px;margin-bottom:6px;cursor:pointer;transition:all .15s;font-size:13px}
+.nr-template-item:hover{background:#F0F4F8;border-color:#1565C0}
+.nr-template-item .tpl-name{font-weight:500;color:#374151}
+.nr-template-item .tpl-btn{font-size:11px;color:#1565C0;background:#EFF6FF;padding:3px 10px;border-radius:4px}
+.nr-anomaly{display:flex;gap:10px;padding:10px 12px;border-radius:8px;margin-bottom:8px;font-size:12px;line-height:1.5}
+.nr-anomaly.warn{background:#FEF3C7;color:#92400E;border:1px solid #FDE68A}
+.nr-anomaly.danger{background:#FEE2E2;color:#991B1B;border:1px solid #FECACA}
+.nr-anomaly .a-icon{font-size:16px;flex-shrink:0;margin-top:1px}
+
+/* Bottom buttons */
+.nr-bar{display:flex;justify-content:flex-end;gap:12px;padding:20px 0}
+.nr-btn{padding:10px 24px;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;border:none;transition:all .2s;display:inline-flex;align-items:center;gap:6px}
+.nr-btn-p{background:#1565C0;color:#fff}.nr-btn-p:hover{background:#0D47A1}
+.nr-btn-g{background:#16A34A;color:#fff}.nr-btn-g:hover{background:#15803D}
+.nr-btn-o{background:#fff;color:#374151;border:1px solid #D1D5DB}.nr-btn-o:hover{background:#F3F4F6}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+  <nav class="cc-sidebar-nav">
+    <div class="cc-nav-group-label">临床业务</div>
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+    <a href="/patient-monitor" class="cc-nav-item active"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+    <a href="/consultation-apply" class="cc-nav-item"><span class="nav-icon">📞</span><span class="nav-label">会诊管理</span></a>
+    <div class="cc-nav-group-label">风险监测</div>
+    <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">⚠️</span><span class="nav-label">危重预警</span></a>
+    <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">数据看板</span></a>
+    <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📚</span><span class="nav-label">知识库</span></a>
+    <div class="cc-nav-group-label">系统管理</div>
+    <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+  </nav>
+</aside>
+<div class="cc-main">
+  <header class="cc-header">
+    <div class="cc-header-left"><h1 class="cc-header-title">护理评估与记录</h1></div>
+    <div class="cc-header-right">
+      <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索患者..."></div>
+      <div class="cc-header-bell" title="通知">🔔<span class="bell-count">8</span></div>
+      <div class="cc-header-user"><div class="user-info"><div class="user-name">张护士</div><div class="user-role">ICU 重症医学科</div></div></div>
+    </div>
+  </header>
+  <div class="cc-content">
+    <!-- Patient Header -->
+    <div class="nr-pbar">
+      <div style="width:44px;height:44px;border-radius:50%;background:#DBEAFE;display:flex;align-items:center;justify-content:center;font-size:20px">👨</div>
+      <div><div class="nm">王XX</div><div class="mt">男 · 68岁 · 住院号: 2024-05-0318</div></div>
+      <span class="bed">🛏️ ICU-05-03</span>
+      <span class="nurse">👩‍⚕️ 责任护士: 张护士</span>
+      <div class="nr-allergy">
+        <span>⚠️ 青霉素过敏</span>
+        <span>⚠️ 磺胺过敏</span>
+      </div>
+      <div style="flex:1"></div>
+      <span style="font-size:13px;color:#6B7280">记录时间: 2024-08-13 14:30</span>
+    </div>
+
+    <div class="nr-grid">
+      <!-- Left: Main Content -->
+      <div>
+        <!-- Section 1: Assessments -->
+        <div class="nr-card">
+          <div class="nr-ch"><div class="nr-ct">📊 护理评估</div><div style="font-size:12px;color:#1565C0;cursor:pointer">查看全部 →</div></div>
+          <div class="nr-cb"><div class="nr-aeg" id="assessGrid"></div></div>
+        </div>
+
+        <!-- Section 2: Nursing Observation -->
+        <div class="nr-card">
+          <div class="nr-ch"><div class="nr-ct">🔍 护理观察</div><div style="font-size:12px;color:#6B7280">最近记录: 14:00</div></div>
+          <div class="nr-cb">
+            <h4 style="font-size:14px;font-weight:600;color:#374151;margin-bottom:12px">🫀 生命体征记录</h4>
+            <table class="nr-vt">
+              <thead><tr><th>时间</th><th>心率</th><th>血压</th><th>SpO₂</th><th>呼吸</th><th>体温</th><th>记录人</th></tr></thead>
+              <tbody id="vtBody"></tbody>
+            </table>
+            <div style="margin-top:20px">
+              <h4 style="font-size:14px;font-weight:600;color:#374151;margin-bottom:12px">💧 出入量记录</h4>
+              <div class="nr-io-grid" id="ioRecords"></div>
+            </div>
+            <div style="margin-top:20px">
+              <h4 style="font-size:14px;font-weight:600;color:#374151;margin-bottom:12px">🔬 引流量监测</h4>
+              <table class="nr-vt">
+                <thead><tr><th>时间</th><th>引流类型</th><th>量(ml)</th><th>颜色/性状</th><th>备注</th></tr></thead>
+                <tbody>
+                  <tr><td>14:00</td><td>胸腔引流</td><td>120</td><td>淡血性</td><td>持续低负压吸引</td></tr>
+                  <tr><td>12:00</td><td>腹腔引流</td><td>80</td><td>淡黄色</td><td>引流管通畅</td></tr>
+                  <tr><td>10:00</td><td>导尿管</td><td>200</td><td>深黄色</td><td>尿量偏少，注意监测</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="margin-top:20px">
+              <h4 style="font-size:14px;font-weight:600;color:#374151;margin-bottom:12px">🧠 神经系统观察 (GCS)</h4>
+              <div class="nr-gcs" id="gcsDisplay"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: Nursing Measures -->
+        <div class="nr-card">
+          <div class="nr-ch"><div class="nr-ct">💊 护理措施</div><div style="font-size:12px;color:#1565C0;cursor:pointer">编辑措施</div></div>
+          <div class="nr-cb"><div class="nr-measure-grid" id="measureGrid"></div></div>
+        </div>
+      </div>
+
+      <!-- Right: AI sidebar -->
+      <div>
+        <!-- AI Tips -->
+        <div class="nr-side-card">
+          <div class="nr-side-ch">🤖 智能提示</div>
+          <div class="nr-side-cb" id="aiTips"></div>
+        </div>
+
+        <!-- Common Templates -->
+        <div class="nr-side-card">
+          <div class="nr-side-ch">📋 常用模板</div>
+          <div class="nr-side-cb" id="templates"></div>
+        </div>
+
+        <!-- Data Anomaly Alerts -->
+        <div class="nr-side-card">
+          <div class="nr-side-ch">⚠️ 数据异常提示</div>
+          <div class="nr-side-cb" id="anomalies"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- I&O Rolling Chart -->
+    <div class="nr-io-chart">
+      <div class="chart-title">📊 24小时出入量滚动汇总</div>
+      <div class="nr-chart-bars" id="ioChart"></div>
+      <div class="nr-chart-labels" id="ioLabels"></div>
+      <div class="nr-chart-legend">
+        <span><div class="dot" style="background:#93C5FD"></div>入量</span>
+        <span><div class="dot" style="background:#F87171"></div>出量</span>
+        <span><div class="dot" style="background:#86EFAC"></div>净平衡</span>
+      </div>
+    </div>
+
+    <div class="nr-bar">
+      <button class="nr-btn nr-btn-o" onclick="window.print()">🖨️ 打印</button>
+      <button class="nr-btn nr-btn-o" onclick="history.back()">返回</button>
+      <button class="nr-btn nr-btn-g">💾 保存</button>
+      <button class="nr-btn nr-btn-p">📤 提交记录</button>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+var assessments=[
+  {icon:'📋',name:'入院评估',score:'82',level:'med',status:'done',time:'08-11 08:00'},
+  {icon:'🚶',name:'ADL评估',score:'35',level:'high',status:'done',time:'08-12 08:00'},
+  {icon:'⚠️',name:'跌倒风险',score:'45',level:'high',status:'done',time:'08-13 08:00'},
+  {icon:'🛏️',name:'Braden压疮',score:'12',level:'high',status:'done',time:'08-13 08:00'},
+  {icon:'😣',name:'NRS疼痛',score:'6',level:'med',status:'done',time:'08-13 10:00'},
+  {icon:'🍽️',name:'NRS-2002营养',score:'5',level:'med',status:'pending',time:'待评估'},
+  {icon:'🧠',name:'心理评估',score:'-',level:'low',status:'todo',time:'未开始'},
+  {icon:'📊',name:'Barthel指数',score:'30',level:'high',status:'done',time:'08-12 08:00'}
+];
+function renderAssessments(){
+  document.getElementById('assessGrid').innerHTML=assessments.map(function(a){
+    var sc=a.level==='high'?'high':a.level==='med'?'med':'low';
+    return '<div class="nr-ae '+a.status+'"><div class="ae-icon">'+a.icon+'</div><div class="ae-name">'+a.name+'</div><div class="ae-score '+sc+'">'+a.score+'</div><div class="ae-status '+a.status+'">'+(a.status==='done'?'已完成':a.status==='pending'?'待评估':'未开始')+'</div><div style="font-size:11px;color:#9CA3AF;margin-top:4px">'+a.time+'</div></div>';
+  }).join('');
+}
+var vitals=[
+  {time:'14:00',hr:128,bp:'86/54',spo2:88,rr:28,temp:38.6,nurse:'张护士'},
+  {time:'12:00',hr:122,bp:'88/56',spo2:89,rr:26,temp:38.4,nurse:'张护士'},
+  {time:'10:00',hr:118,bp:'90/58',spo2:90,rr:25,temp:38.2,nurse:'李护士'},
+  {time:'08:00',hr:112,bp:'92/60',spo2:91,rr:24,temp:38.0,nurse:'李护士'}
+];
+function renderVitals(){
+  document.getElementById('vtBody').innerHTML=vitals.map(function(v){
+    var hrC=v.hr>120?'alert-val':'';
+    var spo2C=v.spo2<90?'alert-val':'normal-val';
+    var tempC=v.temp>38?'alert-val':'';
+    return '<tr><td>'+v.time+'</td><td class="'+hrC+'">'+v.hr+' bpm</td><td>'+v.bp+' mmHg</td><td class="'+spo2C+'">'+v.spo2+'%</td><td>'+v.rr+'</td><td class="'+tempC+'">'+v.temp+'°C</td><td>'+v.nurse+'</td></tr>';
+  }).join('');
+}
+function renderIO(){
+  document.getElementById('ioRecords').innerHTML=
+    '<div class="nr-io-panel"><div class="io-title">💧 入量明细</div>'+
+    '<div class="nr-io-item"><span class="io-n">液体入量</span><span class="io-v in">2850 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">— 静脉输液</span><span class="io-v in">1850 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">— 肠内营养</span><span class="io-v in">600 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">— 口服摄入</span><span class="io-v in">400 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">药物入量</span><span class="io-v in">1200 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n" style="font-weight:600">入量合计</span><span class="io-v in" style="font-weight:700;font-size:15px">4050 ml</span></div>'+
+    '</div>'+
+    '<div class="nr-io-panel"><div class="io-title">💧 出量明细</div>'+
+    '<div class="nr-io-item"><span class="io-n">尿量</span><span class="io-v out">680 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">— 尿量(24h)</span><span class="io-v out">680 ml (偏少)</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">引流量</span><span class="io-v out">420 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">— 胸腔引流</span><span class="io-v out">280 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">— 腹腔引流</span><span class="io-v out">140 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">CRRT超滤</span><span class="io-v out">3200 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n">其他失液</span><span class="io-v out">150 ml</span></div>'+
+    '<div class="nr-io-item"><span class="io-n" style="font-weight:600">出量合计</span><span class="io-v out" style="font-weight:700;font-size:15px">4450 ml</span></div>'+
+    '</div>';
+}
+function renderGCS(){
+  document.getElementById('gcsDisplay').innerHTML=
+    '<div class="nr-gcs-item"><div class="gcs-label">睁眼反应 (E)</div><div class="gcs-val">3</div><div class="gcs-sub">刺痛睁眼</div></div>'+
+    '<div class="nr-gcs-item"><div class="gcs-label">语言反应 (V)</div><div class="gcs-val">3</div><div class="gcs-sub">含糊不清</div></div>'+
+    '<div class="nr-gcs-item"><div class="gcs-label">运动反应 (M)</div><div class="gcs-val">4</div><div class="gcs-sub">屈曲反应</div></div>'+
+    '<div class="nr-gcs-item" style="grid-column:span 3;background:#F9FAFB"><div class="gcs-label">GCS 总分</div><div class="gcs-val" style="color:#DC2626">10 / 15</div><div class="gcs-sub">较昨日下降2分，需关注意识变化</div></div>';
+}
+var measures=[
+  {icon:'🛏️',title:'体位与皮肤',items:['半卧位30°','减压敷料已更换','皮肤完整性评估: Braden 12分','骨隆突处无压红']},
+  {icon:'🦷',title:'口腔护理',items:['口腔护理 Q4H','口腔黏膜完整','已清洁假牙','无口腔感染征象']},
+  {icon:'🔄',title:'翻身拍背',items:['Q2H翻身','左侧卧位','背部叩击','引流管妥善固定']},
+  {icon:'🍽️',title:'营养护理',items:['鼻饲管在位通畅','肠内营养 30ml/h','残余量 <200ml','营养师会诊已执行']},
+  {icon:'🫁',title:'呼吸道管理',items:['气管插管固定良好','口腔分泌物吸引','呼吸机参数已核对','湿化器正常运行']},
+  {icon:'🔒',title:'安全护理',items:['床栏已升高','约束带评估 Q1H','腕带信息核对','跌倒风险标识已挂']}
+];
+function renderMeasures(){
+  document.getElementById('measureGrid').innerHTML=measures.map(function(m){
+    return '<div class="nr-measure"><div class="m-title">'+m.icon+' '+m.title+'</div>'+m.items.map(function(i){return '<div class="m-item"><span class="m-check">✓</span>'+i+'</div>';}).join('')+'</div>';
+  }).join('');
+}
+var tips=[
+  {icon:'🔴',text:'<strong>出血风险提醒:</strong> 患者PLT 86×10⁹/L偏低，执行有创操作前需确认血小板水平。'},
+  {icon:'🟡',text:'<strong>压疮风险:</strong> Braden评分12分（高危），建议增加翻身频次至Q1H，使用气垫床。'},
+  {icon:'🔵',text:'<strong>营养支持:</strong> NRS-2002评分5分，建议启动营养师会诊，调整肠内营养方案。'}
+];
+function renderTips(){
+  document.getElementById('aiTips').innerHTML=tips.map(function(t){
+    return '<div class="nr-ai-tip"><div class="at-icon">'+t.icon+'</div><div class="at-text">'+t.text+'</div></div>';
+  }).join('');
+}
+var tplData=[
+  {name:'交班报告模板'},{name:'术后护理记录'},{name:'危重患者观察'},{name:'引流管护理'},{name:'呼吸机护理'},{name:'CRRT护理记录'}
+];
+function renderTemplates(){
+  document.getElementById('templates').innerHTML=tplData.map(function(t){
+    return '<div class="nr-template-item"><span class="tpl-name">'+t.name+'</span><span class="tpl-btn">使用</span></div>';
+  }).join('');
+}
+var anomalyData=[
+  {type:'danger',icon:'🔴',text:'心率持续>120bpm，已超过3小时，建议通知医生评估。'},
+  {type:'warn',icon:'🟡',text:'24h尿量仅680ml，低于目标(>0.5ml/kg/h)，CRRT超滤量充足。'},
+  {type:'warn',icon:'🟡',text:'血氧饱和度持续<90%，建议检查呼吸机管路及参数设置。'}
+];
+function renderAnomalies(){
+  document.getElementById('anomalies').innerHTML=anomalyData.map(function(a){
+    return '<div class="nr-anomaly '+a.type+'"><div class="a-icon">'+a.icon+'</div><div>'+a.text+'</div></div>';
+  }).join('');
+}
+var ioHours=['00','02','04','06','08','10','12','14','16','18','20','22'];
+var ioIn=[120,80,60,100,200,350,280,400,0,0,0,0];
+var ioOut=[100,90,70,120,180,300,320,380,0,0,0,0];
+function renderIOChart(){
+  var mx=Math.max.apply(null,ioIn.concat(ioOut));
+  var c=document.getElementById('ioChart');
+  c.innerHTML=ioHours.map(function(h,i){
+    var ih=mx>0?Math.max(2,(ioIn[i]/mx)*130):2;
+    var oh=mx>0?Math.max(2,(ioOut[i]/mx)*130):2;
+    return '<div class="nr-chart-bar-group"><div class="nr-chart-bar in" style="height:'+ih+'px" title="入:'+ioIn[i]+'ml"></div><div class="nr-chart-bar out" style="height:'+oh+'px" title="出:'+ioOut[i]+'ml"></div></div>';
+  }).join('');
+  document.getElementById('ioLabels').innerHTML=ioHours.map(function(h){return '<span>'+h+':00</span>';}).join('');
+}
+document.addEventListener('DOMContentLoaded',function(){renderAssessments();renderVitals();renderIO();renderGCS();renderMeasures();renderTips();renderTemplates();renderAnomalies();renderIOChart();});
+</script>
+</body>
+</html>

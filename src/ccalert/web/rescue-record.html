@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>抢救记录与时间轴 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚨</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.rescue-header{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:14px 20px;margin-bottom:16px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;}
+.rescue-header .item{display:flex;flex-direction:column;gap:2px;}
+.rescue-header .item .label{font-size:11px;color:var(--cc-text-secondary);}
+.rescue-header .item .value{font-size:14px;font-weight:700;}
+.rescue-header .item .value.big{font-size:20px;}
+.rescue-banner{background:var(--cc-danger-bg);border:2px solid var(--cc-danger);border-radius:var(--cc-radius-lg);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+.rescue-banner .rb-left{display:flex;align-items:center;gap:12px;}
+.rescue-banner .rb-title{font-size:18px;font-weight:700;color:var(--cc-danger);display:flex;align-items:center;gap:8px;}
+.rescue-banner .rb-time{font-family:var(--cc-font-mono);font-size:14px;color:var(--cc-danger);padding:4px 12px;background:white;border-radius:6px;font-weight:600;}
+.rescue-banner .rb-status{font-size:14px;font-weight:700;color:var(--cc-danger);}
+.rescue-two-col{display:grid;grid-template-columns:2fr 1fr;gap:16px;}
+@media(max-width:1024px){.rescue-two-col{grid-template-columns:1fr;}}
+.timeline-table{width:100%;border-collapse:collapse;font-size:13px;}
+.timeline-table th{padding:8px 10px;text-align:left;background:var(--cc-bg);color:var(--cc-text-secondary);font-weight:600;font-size:12px;border-bottom:1px solid var(--cc-border);}
+.timeline-table td{padding:8px 10px;border-bottom:1px solid var(--cc-border-light);vertical-align:middle;}
+.timeline-table tr:hover{background:var(--cc-bg-hover);}
+.tl-icon{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;}
+.tl-icon.event{background:var(--cc-info-bg);color:var(--cc-info);}
+.tl-icon.action{background:var(--cc-low-bg);color:var(--cc-low);}
+.tl-icon.assessment{background:#F5F3FF;color:#7C3AED;}
+.tl-icon.critical{background:var(--cc-danger-bg);color:var(--cc-danger);}
+.tl-icon.decision{background:var(--cc-warning-bg);color:var(--cc-warning);}
+.tl-icon.drug{background:#ECFDF5;color:#059669;}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;}
+.tag.decision{background:#F5F3FF;color:#7C3AED;}
+.tag.action{background:var(--cc-low-bg);color:var(--cc-low);}
+.tag.assessment{background:var(--cc-info-bg);color:var(--cc-info);}
+.tag.drug{background:#ECFDF5;color:#059669;}
+.tag.critical{background:var(--cc-danger-bg);color:var(--cc-danger);}
+.vital-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;}
+@media(max-width:768px){.vital-grid{grid-template-columns:repeat(4,1fr);}}
+.vital-item{text-align:center;padding:8px;background:var(--cc-bg);border-radius:var(--cc-radius-md);}
+.vital-item .vi-label{font-size:10px;color:var(--cc-text-secondary);}
+.vital-item .vi-value{font-size:16px;font-weight:700;font-family:var(--cc-font-mono);margin:2px 0;}
+.vital-item .vi-value.danger{color:var(--cc-danger);}
+.vital-item .vi-value.warning{color:var(--cc-warning);}
+.vital-item .vi-value.success{color:var(--cc-success);}
+.vital-item .vi-unit{font-size:9px;color:var(--cc-text-secondary);}
+.acls-card{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px;margin-bottom:12px;}
+.acls-card h3{font-size:14px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.acls-timer{text-align:center;padding:16px;background:var(--cc-bg);border-radius:var(--cc-radius-lg);}
+.acls-timer .timer-value{font-size:48px;font-weight:800;font-family:var(--cc-font-mono);color:var(--cc-danger);}
+.acls-timer .timer-label{font-size:12px;color:var(--cc-text-secondary);margin-top:4px;}
+.acls-info{display:flex;gap:16px;margin-top:8px;font-size:12px;}
+.acls-info span{color:var(--cc-text-secondary);}
+.acls-info b{color:var(--cc-text);}
+.drug-table{width:100%;border-collapse:collapse;font-size:12px;}
+.drug-table th{padding:6px 8px;text-align:left;background:var(--cc-bg);color:var(--cc-text-secondary);font-weight:600;}
+.drug-table td{padding:6px 8px;border-top:1px solid var(--cc-border-light);}
+.drug-table .used{color:var(--cc-success);font-weight:600;}
+.drug-table .unused{color:var(--cc-text-secondary);}
+.team-grid{display:flex;gap:12px;flex-wrap:wrap;}
+.team-member{text-align:center;min-width:80px;}
+.team-member .tm-avatar{width:40px;height:40px;border-radius:50%;background:var(--cc-info-bg);color:var(--cc-info);display:flex;align-items:center;justify-content:center;font-size:16px;margin:0 auto 4px;}
+.team-member .tm-name{font-size:12px;font-weight:600;}
+.team-member .tm-role{font-size:10px;color:var(--cc-text-secondary);}
+.team-member .tm-status{font-size:10px;color:var(--cc-success);margin-top:2px;}
+.cpr-card{text-align:center;padding:12px;background:var(--cc-bg);border-radius:var(--cc-radius-md);margin-bottom:8px;}
+.cpr-card .cpr-value{font-size:32px;font-weight:800;font-family:var(--cc-font-mono);color:var(--cc-info);}
+.rescue-actions{display:flex;gap:8px;justify-content:center;margin-top:16px;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症医学平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/rescue-record" class="cc-nav-item active"><span class="nav-icon">🚨</span><span class="nav-label">抢救事件</span></a>
+      <a href="/rescue-record" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">抢救记录</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+      <a href="/device-mgmt" class="cc-nav-item"><span class="nav-icon">🔧</span><span class="nav-label">设备管理</span></a>
+      <a href="/emergency-cart" class="cc-nav-item"><span class="nav-icon">💊</span><span class="nav-label">药品管理</span></a>
+      <a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">统计分析</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统设置</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">抢救记录与时间轴 &nbsp;<span style="font-size:12px;font-weight:400;color:var(--cc-text-secondary);">🏠 抢救事件 / 患者王XX</span></h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">3</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">李医生</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="rescue-header">
+        <div class="item"><span class="label">🛏️ 床位</span><span class="value big">ICU-05-03</span></div>
+        <div class="item"><span class="label">👤 患者</span><span class="value">王XX</span></div>
+        <div class="item"><span class="label">📅 年龄</span><span class="value">68岁</span></div>
+        <div class="item"><span class="label">👨‍⚕️ 主管医生</span><span class="value">李医生</span></div>
+        <div class="item"><span class="label">🕐 抢救开始时间</span><span class="value big" style="color:var(--cc-danger);">14:32:00</span></div>
+      </div>
+
+      <div class="rescue-banner">
+        <div class="rb-left">
+          <div class="rb-title">💓 抢救进行中</div>
+          <span class="rb-time">已持续 23分45秒</span>
+        </div>
+        <div class="rb-status">ACLS已启动</div>
+      </div>
+
+      <div class="rescue-two-col">
+        <div>
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>⏱️ 抢救时间轴</h3></div>
+            <div class="cc-table-container">
+              <table class="timeline-table">
+                <thead><tr><th style="width:80px;">时间（精确到秒）</th><th>事件/干预内容</th><th>操作人</th><th>关联药物/设备</th><th>类别</th></tr></thead>
+                <tbody id="rescue-timeline"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="cc-card" style="margin-top:16px;">
+            <div class="cc-card-header"><h3>💓 患者当前状态（14:55:45）</h3></div>
+            <div style="padding:12px;">
+              <div class="vital-grid">
+                <div class="vital-item"><div class="vi-label">❤️ 心率</div><div class="vi-value danger">48</div><div class="vi-unit">次/分 ↓</div></div>
+                <div class="vital-item"><div class="vi-label">🩸 血压</div><div class="vi-value danger">82/54</div><div class="vi-unit">mmHg</div></div>
+                <div class="vital-item"><div class="vi-label">💨 SpO₂</div><div class="vi-value warning">92</div><div class="vi-unit">%</div></div>
+                <div class="vital-item"><div class="vi-label">🫁 呼吸频率</div><div class="vi-value">18</div><div class="vi-unit">次/分</div></div>
+                <div class="vital-item"><div class="vi-label">📈 EtCO₂</div><div class="vi-value">34</div><div class="vi-unit">mmHg</div></div>
+                <div class="vital-item"><div class="vi-label">🌡️ 体温</div><div class="vi-value">36.5</div><div class="vi-unit">°C</div></div>
+                <div class="vital-item"><div class="vi-label">🧠 意识状态</div><div class="vi-value danger">昏迷</div><div class="vi-unit">GCS 3</div></div>
+                <div class="vital-item"><div class="vi-label">💧 尿量（累计）</div><div class="vi-value">35</div><div class="vi-unit">ml</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="acls-card">
+            <h3>⏱️ ACLS计时器</h3>
+            <div class="acls-timer">
+              <div class="timer-value" id="acls-timer">23:45</div>
+              <div class="timer-label">分钟 : 秒</div>
+            </div>
+            <div class="acls-info">
+              <span>开始时间 <b>14:32:00</b></span>
+              <span>当前时间 <b>14:55:45</b></span>
+            </div>
+            <button style="width:100%;padding:8px;margin-top:8px;border:1px solid var(--cc-border);border-radius:6px;background:var(--cc-bg-card);cursor:pointer;font-size:12px;">🔄 重置计时器</button>
+          </div>
+
+          <div class="acls-card">
+            <h3>⚡ 除颤次数</h3>
+            <div style="text-align:center;font-size:32px;font-weight:800;color:var(--cc-info);font-family:var(--cc-font-mono);">2 <span style="font-size:14px;color:var(--cc-text-secondary);">次</span></div>
+            <div style="font-size:11px;color:var(--cc-text-secondary);text-align:center;">最后一次除颤 14:38:00 (200J)</div>
+          </div>
+
+          <div class="acls-card">
+            <h3>💉 药物使用记录</h3>
+            <table class="drug-table">
+              <thead><tr><th>药物名称</th><th>剂量</th><th>给药时间</th><th>给药途径</th><th>操作人</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td>肾上腺素</td><td>1 mg</td><td>14:36:00</td><td>IV</td><td>张护士</td><td class="used">✓ 已用药</td></tr>
+                <tr><td>阿托品</td><td>0.5 mg</td><td>—</td><td>—</td><td>—</td><td class="unused">未使用</td></tr>
+                <tr><td>胺碘酮</td><td>150 mg</td><td>—</td><td>—</td><td>—</td><td class="unused">未使用</td></tr>
+                <tr><td>多巴胺</td><td>—</td><td>—</td><td>—</td><td>—</td><td class="unused">未使用</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="acls-card">
+            <h3>⏱️ CPR持续时间</h3>
+            <div class="cpr-card"><div class="cpr-value">05:30</div><div style="font-size:11px;color:var(--cc-text-secondary);">开始时间: 14:34:30</div></div>
+          </div>
+
+          <div class="acls-card">
+            <h3>👥 抢救团队与自动考勤</h3>
+            <div class="team-grid">
+              <div class="team-member"><div class="tm-avatar">👨‍⚕️</div><div class="tm-name">李医生</div><div class="tm-role">主治医师</div><div class="tm-role">主抢救</div><div class="tm-status">● 在岗</div></div>
+              <div class="team-member"><div class="tm-avatar">👩‍⚕️</div><div class="tm-name">张护士</div><div class="tm-role">主管护师</div><div class="tm-role">抢救护士</div><div class="tm-status">● 在岗</div></div>
+              <div class="team-member"><div class="tm-avatar">👩‍⚕️</div><div class="tm-name">李护士</div><div class="tm-role">护师</div><div class="tm-role">抢救护士</div><div class="tm-status">● 在岗</div></div>
+              <div class="team-member"><div class="tm-avatar">👨‍⚕️</div><div class="tm-name">王医生</div><div class="tm-role">麻醉师</div><div class="tm-role">麻醉师</div><div class="tm-status">● 在岗</div></div>
+              <div class="team-member"><div class="tm-avatar">👨‍⚕️</div><div class="tm-name">陈主任</div><div class="tm-role">主任医师</div><div class="tm-role">上级医师</div><div class="tm-status">● 在岗</div></div>
+              <div class="team-member"><div class="tm-avatar">👩‍⚕️</div><div class="tm-name">刘护长</div><div class="tm-role">副主任护师</div><div class="tm-role">上级护长</div><div class="tm-status">● 在岗</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rescue-actions">
+        <button class="cc-btn cc-btn-primary" style="min-width:140px;">✅ 提交抢救记录</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:140px;">📊 生成时间轴报告</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:120px;">🖨️ 打印</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const timeline=[
+  {time:'14:32:00',icon:'⚡',iconCls:'event',content:'急救事件识别 <span class="tag decision">自动启动</span>',actor:'系统自动',actorRole:'系统',device:'—',tag:'重要决策',tagCls:'decision'},
+  {time:'14:32:15',icon:'👥',iconCls:'action',content:'抢救团队到达（4人）',actor:'李医生',actorRole:'主治医师',device:'—',tag:'抢救措施',tagCls:'action'},
+  {time:'14:33:00',icon:'📋',iconCls:'assessment',content:'首次评估 → <b style="color:var(--cc-danger);">VF/VT</b>',actor:'李医生',actorRole:'主治医师',device:'心电监护仪（GE Carescape）',tag:'检查结果',tagCls:'assessment'},
+  {time:'14:33:30',icon:'⚡',iconCls:'critical',content:'除颤准备 ✓',actor:'张护士',actorRole:'护士',device:'除颤仪（ZOLL X Series）',tag:'抢救措施',tagCls:'action'},
+  {time:'14:34:00',icon:'⚡',iconCls:'critical',content:'除颤200J 双相 ✓ <span style="color:var(--cc-success);">已执行</span>',actor:'李医生',actorRole:'主治医师',device:'除颤仪（ZOLL X Series）',tag:'抢救措施',tagCls:'action'},
+  {time:'14:34:30',icon:'💓',iconCls:'event',content:'CPR开始<br><span style="font-size:11px;color:var(--cc-text-secondary);">按压频率: 110次/分</span>',actor:'王医生',actorRole:'麻醉师',device:'—',tag:'抢救措施',tagCls:'action'},
+  {time:'14:36:00',icon:'💉',iconCls:'drug',content:'肾上腺素 1mg IV ✓ <span style="color:var(--cc-success);">已用药</span>',actor:'张护士',actorRole:'护士',device:'肾上腺素 1mg/1ml',tag:'药物干预',tagCls:'drug'},
+  {time:'14:38:00',icon:'⚡',iconCls:'critical',content:'第二次除颤 200J ✓ <span style="color:var(--cc-success);">已执行</span>',actor:'李医生',actorRole:'主治医师',device:'除颤仪（ZOLL X Series）',tag:'抢救措施',tagCls:'action'},
+  {time:'14:40:00',icon:'💓',iconCls:'event',content:'<b style="color:var(--cc-success);">ROSC恢复自主循环</b><br><span style="font-size:11px;">心率45次/分 血压75/50mmHg SpO₂ 92%</span>',actor:'李医生',actorRole:'麻醉医师',device:'心电监护仪（GE Carescape）',tag:'检查结果',tagCls:'assessment'},
+  {time:'14:42:00',icon:'🏥',iconCls:'decision',content:'转入ICU支持',actor:'李医生',actorRole:'主治医师',device:'呼吸机（Dräger Evita V800）',tag:'重要决策',tagCls:'decision'}
+];
+const tlEl=document.getElementById('rescue-timeline');
+timeline.forEach(t=>{
+  tlEl.innerHTML+=`<tr><td style="font-family:var(--cc-font-mono);font-size:12px;white-space:nowrap;"><div class="tl-icon ${t.iconCls}">${t.icon}</div>${t.time}</td><td>${t.content}</td><td><div style="font-weight:600;">${t.actor}</div><div style="font-size:11px;color:var(--cc-text-secondary);">${t.actorRole}</div></td><td style="font-size:12px;">${t.device}</td><td><span class="tag ${t.tagCls}">${t.tag}</span></td></tr>`;
+});
+</script>
+</body>
+</html>

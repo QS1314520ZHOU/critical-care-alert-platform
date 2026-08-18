@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>质量控制与改进分析 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📊</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+/* Page-specific */
+.qd-content{flex:1;padding:20px 24px;overflow-y:auto}
+.qd-page-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.qd-page-title h1{font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px}
+.qd-page-title h1 .help{font-size:16px;color:var(--cc-text-muted);cursor:pointer}
+.qd-date-range{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--cc-text-secondary)}
+.qd-date-range input{padding:6px 12px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);font-size:13px;font-family:var(--cc-font)}
+.qd-date-range span{color:var(--cc-text-muted)}
+
+/* Stats */
+.qd-stats{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:20px}
+.qd-stat{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px;display:flex;align-items:center;gap:14px}
+.qd-stat-icon{width:48px;height:48px;border-radius:var(--cc-radius-lg);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0}
+.qd-stat-icon.blue{background:var(--cc-info-bg);color:var(--cc-info)}
+.qd-stat-icon.green{background:var(--cc-low-bg);color:var(--cc-low)}
+.qd-stat-icon.orange{background:var(--cc-warning-bg);color:var(--cc-warning)}
+.qd-stat-icon.red{background:var(--cc-danger-bg);color:var(--cc-danger)}
+.qd-stat-icon.purple{background:#F5F3FF;color:#7C3AED}
+.qd-stat-icon.cyan{background:#ECFEFF;color:#0891B2}
+.qd-stat-info .label{font-size:12px;color:var(--cc-text-secondary);margin-bottom:2px}
+.qd-stat-info .value{font-size:26px;font-weight:800;line-height:1.2}
+.qd-stat-info .value.info{color:var(--cc-info)}.qd-stat-info .value.success{color:var(--cc-low)}
+.qd-stat-info .value.warning{color:var(--cc-warning)}.qd-stat-info .value.danger{color:var(--cc-danger)}
+.qd-stat-info .value.purple{color:#7C3AED}.qd-stat-info .value.cyan{color:#0891B2}
+.qd-stat-info .change{font-size:11px;margin-top:2px}
+.qd-stat-info .change.up{color:var(--cc-low)}.qd-stat-info .change.down{color:var(--cc-danger)}
+.qd-stat-info .target{font-size:11px;color:var(--cc-success);margin-top:2px}
+
+/* Panels grid */
+.qd-panels{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:20px}
+.qd-panel{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);overflow:hidden}
+.qd-panel-header{padding:14px 18px;border-bottom:1px solid var(--cc-border-light);display:flex;align-items:center;justify-content:space-between}
+.qd-panel-header h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px}
+.qd-panel-header h3 .num{background:var(--cc-primary);color:white;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.qd-panel-header .help{font-size:14px;color:var(--cc-text-muted);cursor:pointer}
+.qd-panel-body{padding:16px 18px}
+
+/* Bar chart */
+.qd-bar-group{display:flex;gap:16px;margin-bottom:12px}
+.qd-bar-section{flex:1}
+.qd-bar-section .title{font-size:11px;color:var(--cc-text-secondary);margin-bottom:6px;text-align:center}
+.qd-bar-section .avg{font-size:10px;color:var(--cc-primary);margin-top:4px;text-align:center}
+.qd-bar-chart{display:flex;align-items:flex-end;gap:3px;height:80px}
+.qd-bar-chart .bar{flex:1;border-radius:2px 2px 0 0;position:relative;min-height:2px;transition:height .3s}
+.qd-bar-chart .bar-label{position:absolute;bottom:-16px;left:50%;transform:translateX(-50%);font-size:8px;color:var(--cc-text-muted);white-space:nowrap}
+.qd-bar-legend{display:flex;gap:12px;font-size:11px;color:var(--cc-text-secondary);margin-bottom:10px}
+.qd-bar-legend span{display:flex;align-items:center;gap:4px}
+.qd-bar-legend .dot{width:10px;height:10px;border-radius:2px}
+
+/* Line chart area */
+.qd-line-chart{position:relative;height:160px;margin-bottom:8px}
+.qd-line-chart canvas{width:100%!important;height:100%!important}
+.qd-line-legend{display:flex;gap:12px;font-size:11px;color:var(--cc-text-secondary);justify-content:center}
+.qd-line-legend span{display:flex;align-items:center;gap:4px}
+.qd-line-legend .dot{width:8px;height:8px;border-radius:50%}
+
+/* Table */
+.qd-table{width:100%;border-collapse:collapse;font-size:12px}
+.qd-table th{padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:var(--cc-text-secondary);background:var(--cc-bg);border-bottom:1px solid var(--cc-border)}
+.qd-table td{padding:8px 10px;border-bottom:1px solid var(--cc-border-light)}
+.qd-table tr:hover{background:var(--cc-bg-hover)}
+.qd-table .rank{font-weight:700;color:var(--cc-primary);min-width:30px}
+.qd-table .high-val{color:var(--cc-danger);font-weight:600}
+
+/* Pie / Donut */
+.qd-pie-container{display:flex;align-items:center;gap:20px}
+.qd-pie-legend{flex:1}
+.qd-pie-legend-item{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px}
+.qd-pie-legend-item .dot{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.qd-pie-legend-item .pct{margin-left:auto;font-weight:600;font-family:var(--cc-font-mono)}
+.qd-pie-total{text-align:center;margin-top:8px;font-size:12px;color:var(--cc-text-secondary)}
+
+/* Bar horizontal */
+.qd-hbar{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--cc-border-light)}
+.qd-hbar:last-child{border-bottom:none}
+.qd-hbar .rank-num{font-size:12px;font-weight:700;min-width:20px}
+.qd-hbar .dept-name{font-size:12px;font-weight:600;min-width:80px}
+.qd-hbar .bar-track{flex:1;height:14px;background:var(--cc-bg);border-radius:7px;overflow:hidden}
+.qd-hbar .bar-fill{height:100%;border-radius:7px;transition:width .5s}
+.qd-hbar .bar-val{font-size:12px;font-weight:700;font-family:var(--cc-font-mono);min-width:50px;text-align:right}
+
+/* AI Suggestions */
+.qd-ai-section{background:linear-gradient(135deg,#EFF6FF,#F0F9FF);border:1px solid var(--cc-info-border);border-radius:var(--cc-radius-lg);padding:20px 24px}
+.qd-ai-header{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.qd-ai-header h3{font-size:16px;font-weight:700}
+.qd-ai-badge{background:linear-gradient(135deg,#2563EB,#7C3AED);color:white;padding:3px 10px;border-radius:var(--cc-radius-full);font-size:11px;font-weight:600;display:flex;align-items:center;gap:4px}
+.qd-ai-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.qd-ai-card{background:white;border-radius:var(--cc-radius-lg);padding:16px;border:1px solid var(--cc-border);display:flex;gap:12px}
+.qd-ai-num{width:32px;height:32px;border-radius:50%;background:var(--cc-info-bg);color:var(--cc-info);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;flex-shrink:0}
+.qd-ai-card .content{flex:1;font-size:12px;line-height:1.6;color:var(--cc-text)}
+.qd-ai-card .priority{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:var(--cc-radius-sm);font-size:10px;font-weight:600}
+.qd-ai-card .priority.high{background:var(--cc-danger-bg);color:var(--cc-danger)}
+.qd-ai-card .priority.mid{background:var(--cc-warning-bg);color:var(--cc-warning)}
+
+@media(max-width:1400px){.qd-stats{grid-template-columns:repeat(3,1fr)}.qd-panels{grid-template-columns:1fr 1fr}.qd-ai-cards{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1024px){.qd-panels{grid-template-columns:1fr}.qd-ai-cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">📊</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <a href="/quality-dashboard" class="cc-nav-item active"><span class="nav-icon">📊</span><span class="nav-label">质控总览</span></a>
+      <a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">⏱️</span><span class="nav-label">RRT质控</span></a>
+      <a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">规则质控</span></a>
+      <a href="/data-anomaly" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">数据质量</span></a>
+      <a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">⚠️</span><span class="nav-label">风险事件</span></a>
+      <a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">报表管理</span></a>
+      <a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">🔄</span><span class="nav-label">改进管理</span></a>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">质量控制与改进分析</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">3</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-dept">ICU管理员</div></div><div class="user-avatar">👨‍⚕️</div></div>
+      </div>
+    </header>
+    <div class="qd-content">
+      <!-- Title + Date -->
+      <div class="qd-page-title">
+        <h1>质量控制与改进分析 <span class="help" title="数据说明">ℹ️</span></h1>
+        <div class="qd-date-range">
+          <span>📅</span>
+          <input type="date" value="2025-05-01">
+          <span>~</span>
+          <input type="date" value="2025-05-31">
+        </div>
+      </div>
+
+      <!-- Stats Bar -->
+      <div class="qd-stats">
+        <div class="qd-stat"><div class="qd-stat-icon blue">🔔</div><div class="qd-stat-info"><div class="label">RRT启动总数</div><div class="value info">156 <span style="font-size:14px;">次</span></div><div class="change up">↑ 较上月 12.1%</div></div></div>
+        <div class="qd-stat"><div class="qd-stat-icon green">⏱️</div><div class="qd-stat-info"><div class="label">平均签收时间</div><div class="value success">2.8 <span style="font-size:14px;">分钟</span></div><div class="target">目标 ≤3min</div></div></div>
+        <div class="qd-stat"><div class="qd-stat-icon red">❤️</div><div class="qd-stat-info"><div class="label">抢救成功率</div><div class="value danger">87.3<span style="font-size:14px;">%</span></div><div class="change up">↑ 较上月 4.2%</div></div></div>
+        <div class="qd-stat"><div class="qd-stat-icon purple">🎯</div><div class="qd-stat-info"><div class="label">规则命中率</div><div class="value purple">92.5<span style="font-size:14px;">%</span></div><div class="change up">↑ 较上月 2.3%</div></div></div>
+        <div class="qd-stat"><div class="qd-stat-icon cyan">🏥</div><div class="qd-stat-info"><div class="label">转ICU及时率</div><div class="value cyan">94<span style="font-size:14px;">%</span></div><div class="change up">↑ 较上月 3.1%</div></div></div>
+        <div class="qd-stat"><div class="qd-stat-icon orange">📡</div><div class="qd-stat-info"><div class="label">异常告警准确率</div><div class="value warning">89<span style="font-size:14px;">%</span></div><div class="change up">↑ 较上月 1.6%</div></div></div>
+      </div>
+
+      <!-- 6 Panels -->
+      <div class="qd-panels">
+        <!-- 1. RRT响应时长分布 -->
+        <div class="qd-panel">
+          <div class="qd-panel-header"><h3><span class="num">1</span>RRT响应时长分布（分阶段）</h3><span class="help" title="说明">ℹ️</span></div>
+          <div class="qd-panel-body">
+            <div class="qd-bar-legend">
+              <span><span class="dot" style="background:#1565C0;"></span>签署(医嘱)</span>
+              <span><span class="dot" style="background:#42A5F5;"></span>到达患者床旁</span>
+              <span><span class="dot" style="background:#66BB6A;"></span>评估完成</span>
+              <span><span class="dot" style="background:#AB47BC;"></span>决策完成</span>
+              <span style="margin-left:auto;color:var(--cc-text-muted);">单位：分钟</span>
+            </div>
+            <div class="qd-bar-group">
+              <div class="qd-bar-section"><div class="title">签署→到达</div><div class="qd-bar-chart" id="rrt-chart-1"></div><div class="avg">平均 1.6 分钟</div></div>
+              <div class="qd-bar-section"><div class="title">到达→评估</div><div class="qd-bar-chart" id="rrt-chart-2"></div><div class="avg">平均 2.4 分钟</div></div>
+              <div class="qd-bar-section"><div class="title">评估→决策</div><div class="qd-bar-chart" id="rrt-chart-3"></div><div class="avg">平均 3.1 分钟</div></div>
+              <div class="qd-bar-section"><div class="title">决策完成</div><div class="qd-bar-chart" id="rrt-chart-4"></div><div class="avg">平均 1.8 分钟</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 各病区风险事件趋势 -->
+        <div class="qd-panel">
+          <div class="qd-panel-header"><h3><span class="num">2</span>各病区风险事件趋势（本月 vs 上月）</h3><span class="help" title="说明">ℹ️</span></div>
+          <div class="qd-panel-body">
+            <div class="qd-line-legend">
+              <span><span class="dot" style="background:#1565C0;"></span>用药事件</span>
+              <span><span class="dot" style="background:#42A5F5;"></span>管路事件</span>
+              <span><span class="dot" style="background:#66BB6A;"></span>设备事件</span>
+              <span><span class="dot" style="background:#FFA726;"></span>跌倒事件</span>
+              <span><span class="dot" style="background:#AB47BC;"></span>其他事件</span>
+              <span style="margin-left:auto;color:var(--cc-text-muted);">单位：次</span>
+            </div>
+            <canvas id="trend-chart" height="160"></canvas>
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--cc-text-muted);margin-top:4px;">
+              <span>05-01</span><span>05-06</span><span>05-11</span><span>05-16</span><span>05-21</span><span>05-26</span><span>05-31</span>
+            </div>
+            <div class="qd-line-legend" style="margin-top:6px;"><span><span class="dot" style="background:#1565C0;"></span>本月</span><span><span class="dot" style="background:#90CAF9;border:1px dashed #1565C0;"></span>上月</span></div>
+          </div>
+        </div>
+
+        <!-- 3. TOP10 高频规则命中率 -->
+        <div class="qd-panel">
+          <div class="qd-panel-header"><h3><span class="num">3</span>TOP10 高频规则命中率</h3><span class="help" title="说明">ℹ️</span></div>
+          <div class="qd-panel-body" style="padding:0;">
+            <table class="qd-table">
+              <thead><tr><th style="width:40px;">排名</th><th>规则名称</th><th style="width:60px;">触发次数</th><th style="width:60px;">高危占比</th><th style="width:50px;">误报率</th></tr></thead>
+              <tbody id="top10-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 4. 规则版本效果对比 -->
+        <div class="qd-panel">
+          <div class="qd-panel-header"><h3><span class="num">4</span>规则版本效果对比（抢救成功率变化）</h3><span class="help" title="说明">ℹ️</span></div>
+          <div class="qd-panel-body">
+            <div style="font-size:11px;color:var(--cc-text-muted);text-align:right;margin-bottom:4px;">单位：%&emsp;— 抢救成功率 (%)&emsp;- - 趋势线</div>
+            <canvas id="version-chart" height="140"></canvas>
+            <div id="version-labels" style="display:flex;justify-content:space-between;font-size:9px;color:var(--cc-text-muted);margin-top:4px;"></div>
+          </div>
+        </div>
+
+        <!-- 5. 数据质量问题统计 -->
+        <div class="qd-panel">
+          <div class="qd-panel-header"><h3><span class="num">5</span>数据质量问题统计（各类异常分布）</h3><span class="help" title="说明">ℹ️</span></div>
+          <div class="qd-panel-body">
+            <div class="qd-pie-container">
+              <canvas id="pie-chart" width="140" height="140"></canvas>
+              <div class="qd-pie-legend" id="pie-legend"></div>
+            </div>
+            <div class="qd-pie-total">合计：<b>3,699</b> 条</div>
+          </div>
+        </div>
+
+        <!-- 6. 各病区SLA达标率排序 -->
+        <div class="qd-panel">
+          <div class="qd-panel-header"><h3><span class="num">6</span>各病区SLA达标率排序</h3><span class="help" title="说明">ℹ️</span></div>
+          <div class="qd-panel-body" id="sla-body">
+            <div style="font-size:11px;color:var(--cc-text-muted);text-align:right;margin-bottom:6px;">单位：%&emsp;SLA达标率</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI Suggestions -->
+      <div class="qd-ai-section">
+        <div class="qd-ai-header">
+          <h3>月度质控改进建议</h3>
+          <div class="qd-ai-badge">🤖 AI生成</div>
+        </div>
+        <div class="qd-ai-cards">
+          <div class="qd-ai-card">
+            <div class="qd-ai-num">01</div>
+            <div class="content">平均签收时间2.8分钟，已接近目标（≤3min），建议加强夜间及高峰时段人员调度，进一步缩短响应时间。<div class="priority high">优先级：高</div></div>
+          </div>
+          <div class="qd-ai-card">
+            <div class="qd-ai-num">02</div>
+            <div class="content">误报率较高的规则（如尿量≤0.5mL/kg/h、K⁺≥6.0mmol/L），建议优化规则条件，结合更多临床特征减少误报。<div class="priority high">优先级：高</div></div>
+          </div>
+          <div class="qd-ai-card">
+            <div class="qd-ai-num">03</div>
+            <div class="content">数据质量问题以缺失值和异常值为主，建议加强数据采集端校验规则，提升关键字段完整性。<div class="priority mid">优先级：中</div></div>
+          </div>
+          <div class="qd-ai-card">
+            <div class="qd-ai-num">04</div>
+            <div class="content">普外科、骨科SLA达标率偏低，建议分析未达标案例，重点关注转ICU流程与评估环节的时效性。<div class="priority high">优先级：高</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// === RRT Bar Charts ===
+function renderRRTChart(id, data, color) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  var max = Math.max.apply(null, data.map(function(d) { return d.v; }));
+  el.innerHTML = data.map(function(d) {
+    var h = Math.max(4, (d.v / max) * 70);
+    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;">' +
+      '<div style="font-size:8px;color:var(--cc-text-muted);margin-bottom:2px;">' + d.v + '</div>' +
+      '<div style="width:100%;height:' + h + 'px;background:' + color + ';border-radius:2px 2px 0 0;"></div>' +
+      '<div style="font-size:8px;color:var(--cc-text-muted);margin-top:2px;">' + d.l + '</div></div>';
+  }).join('');
+}
+
+renderRRTChart('rrt-chart-1',
+  [{l:'0-1',v:22},{l:'1-3',v:12},{l:'3-5',v:4},{l:'5-10',v:1},{l:'>10',v:0}],
+  '#1565C0');
+renderRRTChart('rrt-chart-2',
+  [{l:'0-1',v:8},{l:'1-3',v:16},{l:'3-5',v:10},{l:'5-10',v:4},{l:'>10',v:1}],
+  '#42A5F5');
+renderRRTChart('rrt-chart-3',
+  [{l:'0-1',v:5},{l:'1-3',v:8},{l:'3-5',v:14},{l:'5-10',v:8},{l:'>10',v:3}],
+  '#66BB6A');
+renderRRTChart('rrt-chart-4',
+  [{l:'0-1',v:15},{l:'1-3',v:10},{l:'3-5',v:5},{l:'5-10',v:2},{l:'>10',v:0}],
+  '#AB47BC');
+
+// === Trend Line Chart (Canvas) ===
+(function() {
+  var canvas = document.getElementById('trend-chart');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var W = canvas.parentElement.clientWidth - 36;
+  canvas.width = W;
+  canvas.height = 160;
+  var h = 160, pad = 30;
+
+  // Data: current month
+  var series = [
+    {color:'#1565C0', data:[28,32,30,35,38,40,42,38,36,34,32,35,38,40,42,39,37,35,33,36,39,41,43,40,38,36,34,37,40,42]},
+    {color:'#42A5F5', data:[15,18,16,20,22,24,22,20,18,16,15,18,20,22,24,21,19,17,16,19,21,23,25,22,20,18,17,20,22,24]},
+    {color:'#66BB6A', data:[8,10,9,12,14,15,13,11,10,8,7,10,12,14,15,12,11,9,8,11,13,14,16,13,11,10,9,12,14,15]},
+    {color:'#FFA726', data:[5,6,5,7,8,9,8,7,6,5,4,6,7,8,9,7,6,5,4,6,7,8,9,7,6,5,4,6,7,8]},
+    {color:'#AB47BC', data:[3,4,3,5,6,7,6,5,4,3,2,4,5,6,7,5,4,3,2,4,5,6,7,5,4,3,2,4,5,6]}
+  ];
+
+  // Last month dashed
+  var lastMonth = [22,25,23,28,30,32,30,28,26,24,22,25,28,30,32,29,27,25,23,26,28,30,32,29,27,25,23,26,28,30];
+
+  var maxVal = 50;
+  var usable = W - pad * 2;
+
+  ctx.clearRect(0, 0, W, h);
+  // Grid
+  ctx.strokeStyle = '#F3F4F6';
+  ctx.lineWidth = 1;
+  for (var gy = 0; gy <= 5; gy++) {
+    var yy = pad + (h - pad * 2) * gy / 5;
+    ctx.beginPath(); ctx.moveTo(pad, yy); ctx.lineTo(W - 10, yy); ctx.stroke();
+  }
+
+  // Dashed last month
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = '#90CAF9';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  lastMonth.forEach(function(v, i) {
+    var x = pad + (usable * i / (lastMonth.length - 1));
+    var y = pad + (h - pad * 2) * (1 - v / maxVal);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Solid lines
+  series.forEach(function(s) {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    s.data.forEach(function(v, i) {
+      var x = pad + (usable * i / (s.data.length - 1));
+      var y = pad + (h - pad * 2) * (1 - v / maxVal);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  });
+
+  // Y-axis labels
+  ctx.fillStyle = '#9CA3AF';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'right';
+  for (var gy = 0; gy <= 5; gy++) {
+    var yy = pad + (h - pad * 2) * gy / 5;
+    ctx.fillText(Math.round(maxVal * (5 - gy) / 5), pad - 6, yy + 3);
+  }
+})();
+
+// === TOP10 Table ===
+(function() {
+  var rules = [
+    {name:'血氧饱和度<90%持续强触发', count:1256, high:'38.7%', falseR:'8.2%'},
+    {name:'心率≥130次/分持续强触发', count:1102, high:'36.5%', falseR:'9.1%'},
+    {name:'SBP≤90mmHg持续强触发', count:987, high:'42.3%', falseR:'7.6%'},
+    {name:'意识水平下降触发', count:876, high:'41.1%', falseR:'10.3%'},
+    {name:'呼吸频率≥30次/分持续强触发', count:764, high:'37.2%', falseR:'9.4%'},
+    {name:'乳酸≥4mmol/L强触发', count:632, high:'46.8%', falseR:'11.2%'},
+    {name:'尿量≤0.5mL/kg/h强触发', count:521, high:'35.1%', falseR:'12.6%'},
+    {name:'SpO₂≤85%持续强触发', count:476, high:'39.3%', falseR:'9.7%'},
+    {name:'K⁺≥6.0mmol/L强触发', count:412, high:'33.0%', falseR:'13.4%'},
+    {name:'HR≤40次/分强触发', count:389, high:'40.1%', falseR:'11.8%'}
+  ];
+  var tbody = document.getElementById('top10-body');
+  tbody.innerHTML = rules.map(function(r, i) {
+    var isHighHR = parseFloat(r.falseR) >= 11;
+    return '<tr><td class="rank">' + (i + 1) + '</td><td style="font-weight:500;">' + r.name + '</td>' +
+      '<td style="font-family:var(--cc-font-mono);">' + r.count.toLocaleString() + '</td>' +
+      '<td class="high-val">' + r.high + '</td>' +
+      '<td' + (isHighHR ? ' class="high-val"' : '') + '>' + r.falseR + '</td></tr>';
+  }).join('');
+})();
+
+// === Version Comparison Chart ===
+(function() {
+  var canvas = document.getElementById('version-chart');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var W = canvas.parentElement.clientWidth - 36;
+  canvas.width = W;
+  canvas.height = 140;
+  var h = 140, pad = 30;
+
+  var versions = ['v1.0','v1.1','v1.2','v1.3','v2.0','v2.1','v2.2'];
+  var labels = ['2024-11','2024-12','2025-01','2025-02','2025-03','2025-04','2025-05'];
+  var rates = [72.1, 74.8, 78.3, 81.2, 83.6, 85.4, 87.3];
+  var trend =  [72.0, 75.0, 78.0, 81.0, 84.0, 86.0, 88.0];
+
+  var usable = W - pad * 2;
+  var minY = 60, maxY = 100;
+
+  ctx.clearRect(0, 0, W, h);
+  // Grid
+  ctx.strokeStyle = '#F3F4F6';
+  ctx.lineWidth = 1;
+  for (var gy = 0; gy <= 4; gy++) {
+    var yy = pad + (h - pad * 2) * gy / 4;
+    ctx.beginPath(); ctx.moveTo(pad, yy); ctx.lineTo(W - 10, yy); ctx.stroke();
+  }
+
+  // Trend dashed
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = '#90CAF9';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  trend.forEach(function(v, i) {
+    var x = pad + usable * i / (trend.length - 1);
+    var y = pad + (h - pad * 2) * (1 - (v - minY) / (maxY - minY));
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Solid rate line
+  ctx.strokeStyle = '#1565C0';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  rates.forEach(function(v, i) {
+    var x = pad + usable * i / (rates.length - 1);
+    var y = pad + (h - pad * 2) * (1 - (v - minY) / (maxY - minY));
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Dots + values
+  rates.forEach(function(v, i) {
+    var x = pad + usable * i / (rates.length - 1);
+    var y = pad + (h - pad * 2) * (1 - (v - minY) / (maxY - minY));
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#1565C0'; ctx.fill();
+    ctx.fillStyle = '#1A2332'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(v + '%', x, y - 10);
+  });
+
+  // Y labels
+  ctx.fillStyle = '#9CA3AF'; ctx.font = '10px sans-serif'; ctx.textAlign = 'right';
+  for (var gy = 0; gy <= 4; gy++) {
+    var yy = pad + (h - pad * 2) * gy / 4;
+    ctx.fillText((maxY - (maxY - minY) * gy / 4).toFixed(0) + '%', pad - 6, yy + 3);
+  }
+
+  // X labels
+  var xlEl = document.getElementById('version-labels');
+  if (xlEl) {
+    xlEl.innerHTML = versions.map(function(v, i) {
+      return '<span style="text-align:center;flex:1;">' + v + '<br>' + labels[i] + '</span>';
+    }).join('');
+  }
+})();
+
+// === Pie Chart (Donut) ===
+(function() {
+  var canvas = document.getElementById('pie-chart');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  var cx = 70, cy = 70, r = 55, inner = 30;
+
+  var segments = [
+    {label:'缺失值', pct:34, count:1256, color:'#2563EB'},
+    {label:'异常值', pct:26, count:963, color:'#16A34A'},
+    {label:'逻辑冲突', pct:17, count:629, color:'#EA580C'},
+    {label:'重复数据', pct:12, count:444, color:'#7C3AED'},
+    {label:'格式错误', pct:7, count:259, color:'#D97706'},
+    {label:'其他', pct:4, count:148, color:'#9CA3AF'}
+  ];
+
+  var startAngle = -Math.PI / 2;
+  segments.forEach(function(s) {
+    var sweep = (s.pct / 100) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, startAngle, startAngle + sweep);
+    ctx.arc(cx, cy, inner, startAngle + sweep, startAngle, true);
+    ctx.closePath();
+    ctx.fillStyle = s.color;
+    ctx.fill();
+    startAngle += sweep;
+  });
+
+  // Legend
+  var legend = document.getElementById('pie-legend');
+  legend.innerHTML = segments.map(function(s) {
+    return '<div class="qd-pie-legend-item"><span class="dot" style="background:' + s.color + ';"></span><span>' + s.label + '</span><span class="pct">' + s.pct + '% (' + s.count.toLocaleString() + ')</span></div>';
+  }).join('');
+})();
+
+// === SLA Horizontal Bars ===
+(function() {
+  var data = [
+    {dept:'ICU', rate:98.2, color:'#16A34A'},
+    {dept:'神经外科', rate:95.3, color:'#16A34A'},
+    {dept:'心内科', rate:93.1, color:'#16A34A'},
+    {dept:'急诊科', rate:89.4, color:'#D97706'},
+    {dept:'呼吸内科', rate:82.7, color:'#EA580C'},
+    {dept:'普外科', rate:75.3, color:'#DC2626'},
+    {dept:'骨科', rate:68.9, color:'#DC2626'}
+  ];
+  var el = document.getElementById('sla-body');
+  el.innerHTML = '<div style="font-size:11px;color:var(--cc-text-muted);text-align:right;margin-bottom:6px;">单位：%\u2003SLA达标率</div>' +
+    data.map(function(d, i) {
+      return '<div class="qd-hbar"><span class="rank-num" style="color:' + (i < 3 ? 'var(--cc-primary)' : 'var(--cc-text-secondary)') + ';">' + (i + 1) + '</span>' +
+        '<span class="dept-name">' + d.dept + '</span>' +
+        '<div class="bar-track"><div class="bar-fill" style="width:' + d.rate + '%;background:' + d.color + ';"></div></div>' +
+        '<span class="bar-val" style="color:' + d.color + ';">' + d.rate + '%</span></div>';
+    }).join('');
+})();
+</script>
+</body>
+</html>
+

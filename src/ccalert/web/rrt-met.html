@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>快速反应团队 RRT/MET — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.rrt-banner{background:linear-gradient(135deg,#1E40AF,#2563EB);color:white;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;border-radius:var(--cc-radius-lg);margin-bottom:16px;}
+.rrt-banner h1{font-size:22px;font-weight:800;}
+.rrt-banner .status{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;}
+.rrt-banner .pulse{width:12px;height:12px;border-radius:50%;background:#22C55E;animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,0.5);}50%{box-shadow:0 0 0 10px rgba(34,197,94,0);}}
+.rrt-filters{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;}
+.rrt-filter-btn{padding:6px 14px;border-radius:var(--cc-radius-md);font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--cc-border);background:var(--cc-bg-card);transition:all 0.2s;}
+.rrt-filter-btn:hover{border-color:var(--cc-primary);}
+.rrt-filter-btn.active{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.rrt-filter-btn.red{background:#FEE2E2;color:#DC2626;border-color:#FECACA;}
+.rrt-filter-btn.orange{background:#FFF7ED;color:#EA580C;border-color:#FED7AA;}
+.rrt-filter-btn.yellow{background:#FEFCE8;color:#CA8A04;border-color:#FDE68A;}
+.rrt-two-col{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;margin-bottom:16px;}
+@media(max-width:1200px){.rrt-two-col{grid-template-columns:1fr;}}
+.rrt-stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;}
+.rrt-stat{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:14px 18px;text-align:center;}
+.rrt-stat .icon{font-size:24px;}
+.rrt-stat .val{font-size:26px;font-weight:800;font-family:var(--cc-font-mono);}
+.rrt-stat .label{font-size:12px;color:var(--cc-text-secondary);margin-top:2px;}
+.rrt-dept{margin-bottom:12px;}
+.rrt-dept-header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cc-bg);border-radius:var(--cc-radius-md) var(--cc-radius-md) 0 0;cursor:pointer;font-weight:700;font-size:13px;}
+.rrt-dept-header .badge{background:var(--cc-danger);color:white;font-size:10px;font-weight:700;padding:1px 6px;border-radius:10px;}
+.rrt-dept-header .arrow{margin-left:auto;transition:transform 0.2s;}
+.rrt-event{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--cc-border-light);font-size:12px;}
+.rrt-event:last-child{border-bottom:none;}
+.rrt-event .bed{font-weight:800;font-size:13px;color:var(--cc-danger);width:60px;}
+.rrt-event .patient{flex:1;}
+.rrt-event .patient .name{font-weight:700;font-size:13px;}
+.rrt-event .patient .meta{color:var(--cc-text-secondary);font-size:11px;}
+.rrt-event .elapsed{font-family:var(--cc-font-mono);font-weight:700;color:var(--cc-danger);white-space:nowrap;}
+.rrt-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;}
+.rrt-badge.critical{background:#FEE2E2;color:#DC2626;}
+.rrt-badge.high{background:#FFF7ED;color:#EA580C;}
+.rrt-badge.medium{background:#FEFCE8;color:#CA8A04;}
+.rrt-badge.urgent{background:#FEE2E2;color:#DC2626;}
+.rrt-badge.notified{background:#EFF6FF;color:#2563EB;}
+.rrt-badge.enroute{background:#FFF7ED;color:#EA580C;}
+.rrt-badge.accepted{background:#F0FDF4;color:#16A34A;}
+.rrt-action-btn{padding:4px 10px;border-radius:var(--cc-radius-md);font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--cc-border);background:white;transition:all 0.2s;white-space:nowrap;}
+.rrt-action-btn.primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary);}
+.rrt-action-btn:hover{opacity:0.8;}
+.rrt-task{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);margin-bottom:12px;overflow:hidden;}
+.rrt-task-header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--cc-border-light);}
+.rrt-task-header .bed-tag{background:var(--cc-danger);color:white;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;}
+.rrt-task-header .patient-info{flex:1;}
+.rrt-task-header .patient-name{font-weight:700;font-size:13px;}
+.rrt-task-header .patient-meta{font-size:11px;color:var(--cc-text-secondary);}
+.rrt-task-header .event-type{font-size:11px;color:var(--cc-text-secondary);}
+.rrt-task-header .eta{font-family:var(--cc-font-mono);font-size:13px;font-weight:700;white-space:nowrap;}
+.rrt-progress{display:flex;align-items:center;gap:0;padding:8px 16px;}
+.rrt-progress-step{flex:1;text-align:center;position:relative;}
+.rrt-progress-step::after{content:'';position:absolute;top:10px;left:50%;width:100%;height:2px;background:var(--cc-border);z-index:0;}
+.rrt-progress-step:last-child::after{display:none;}
+.rrt-progress-dot{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;position:relative;z-index:1;margin-bottom:4px;}
+.rrt-progress-dot.done{background:var(--cc-success);color:white;}
+.rrt-progress-dot.active{background:var(--cc-primary);color:white;animation:pulse 2s infinite;}
+.rrt-progress-dot.pending{background:var(--cc-border);color:var(--cc-text-secondary);}
+.rrt-progress-label{font-size:9px;color:var(--cc-text-secondary);display:block;}
+.rrt-progress-time{font-size:9px;color:var(--cc-text-secondary);font-family:var(--cc-font-mono);}
+.rrt-team{display:flex;gap:6px;padding:8px 16px 12px;flex-wrap:wrap;}
+.rrt-member{display:flex;align-items:center;gap:6px;padding:4px 8px;background:var(--cc-bg);border-radius:var(--cc-radius-md);font-size:11px;}
+.rrt-member .avatar{width:24px;height:24px;border-radius:50%;background:var(--cc-info-bg);color:var(--cc-info);display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0;}
+.rrt-member .name{font-weight:600;}
+.rrt-member .role{color:var(--cc-text-secondary);font-size:10px;}
+.rrt-bottom-bar{display:flex;gap:0;border-top:1px solid var(--cc-border);padding:12px 24px;background:var(--cc-bg-card);position:sticky;bottom:0;}
+.rrt-bottom-item{flex:1;text-align:center;padding:8px;cursor:pointer;font-size:12px;font-weight:600;color:var(--cc-text-secondary);border-radius:var(--cc-radius-md);transition:all 0.2s;}
+.rrt-bottom-item:hover{background:var(--cc-bg-hover);color:var(--cc-primary);}
+.rrt-bottom-item.active{color:var(--cc-primary);background:var(--cc-info-bg);}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">快速反应</div>
+      <a href="/rrt-met" class="cc-nav-item active"><span class="nav-icon">⚡</span><span class="nav-label">RRT运行</span></a>
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">监测大屏</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统设置</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">⚡ 快速反应团队 - 运行中</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张主任</div><div class="user-role">RRT组长</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="rrt-banner">
+        <div>
+          <h1>⚡ 快速反应团队 - 运行中</h1>
+          <div style="font-size:13px;opacity:0.8;margin-top:4px;">全院范围 · 实时监控 · 自动调度</div>
+        </div>
+        <div class="status"><div class="pulse"></div>RRT系统运行中 · 最后更新 <span id="last-update" style="font-family:var(--cc-font-mono);"></span></div>
+      </div>
+
+      <div class="rrt-filters">
+        <select class="cc-form-select" style="font-size:12px;padding:4px 8px;width:auto;"><option>全院范围</option><option>ICU</option><option>急诊科</option><option>普通病区</option></select>
+        <select class="cc-form-select" style="font-size:12px;padding:4px 8px;width:auto;"><option>全部病区</option></select>
+        <div class="rrt-filter-btn red" onclick="this.classList.toggle('active')">红-紧急</div>
+        <div class="rrt-filter-btn orange" onclick="this.classList.toggle('active')">橙-高危</div>
+        <div class="rrt-filter-btn yellow" onclick="this.classList.toggle('active')">黄-中等</div>
+      </div>
+
+      <div class="rrt-stat-row">
+        <div class="rrt-stat"><div class="icon">🔄</div><div class="val" style="color:var(--cc-primary);">4</div><div class="label">进行中任务数</div></div>
+        <div class="rrt-stat"><div class="icon">⏱️</div><div class="val" style="color:var(--cc-success);">3.2<span style="font-size:12px;font-weight:400;">分钟</span></div><div class="label">平均响应时间</div></div>
+        <div class="rrt-stat"><div class="icon">🎯</div><div class="val" style="color:var(--cc-info);">87<span style="font-size:12px;font-weight:400;">%</span></div><div class="label">抢救成功率</div></div>
+      </div>
+
+      <div class="rrt-two-col">
+        <div>
+          <div style="font-size:14px;font-weight:700;margin-bottom:10px;">🏥 全院实时事件列表 <span style="font-size:11px;font-weight:400;color:var(--cc-text-secondary);">（仅显示红色和橙色事件）</span></div>
+          <div id="event-list"></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <div style="font-size:14px;font-weight:700;">🚨 进行中的快速响应任务</div>
+            <span style="font-size:12px;color:var(--cc-primary);cursor:pointer;">查看全部 ></span>
+          </div>
+          <div id="active-tasks"></div>
+        </div>
+      </div>
+
+      <div class="rrt-bottom-bar">
+        <div class="rrt-bottom-item active">📞 RRT呼叫</div>
+        <div class="rrt-bottom-item">📋 历史记录</div>
+        <div class="rrt-bottom-item">📊 统计分析</div>
+        <div class="rrt-bottom-item">👥 团队排班</div>
+        <div class="rrt-bottom-item">📑 应急预案</div>
+        <div class="rrt-bottom-item">⚙️ 系统设置</div>
+      </div>
+      <div style="text-align:center;font-size:10px;color:var(--cc-text-secondary);padding:8px 0;">RRT/MET 快速反应工作台 | 技术支持：信息科 | 版本：v2.1.0</div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/clinical-api.js"></script>
+<script>
+function updateLastUpdate() {
+  var now = new Date();
+  document.getElementById('last-update').textContent = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0') + ':' + String(now.getSeconds()).padStart(2,'0');
+}
+updateLastUpdate();
+setInterval(updateLastUpdate, 1000);
+
+/* ============================================================
+   Events by department
+   ============================================================ */
+var departments = [
+  {
+    name: 'ICU（重症监护室）', count: 2, icon: '🏥',
+    events: [
+      { bed: 'ICU-05', name: '李建国', gender: '男', age: '68岁', severity: 'critical', event: '呼吸心跳骤停', elapsed: '00:04:32', status: '待接受', statusCls: 'notified' },
+      { bed: 'ICU-12', name: '王秀兰', gender: '女', age: '72岁', severity: 'high', event: '血压持续下降', elapsed: '00:07:15', status: '已通知', statusCls: 'notified' }
+    ]
+  },
+  {
+    name: '急诊科', count: 1, icon: '🚑',
+    events: [
+      { bed: 'E-03', name: '张伟', gender: '男', age: '45岁', severity: 'critical', event: '急性胸痛', elapsed: '00:03:28', status: '已接受', statusCls: 'accepted' }
+    ]
+  },
+  {
+    name: '普通病区', count: 2, icon: '🏨',
+    events: [
+      { bed: '7B-18', name: '刘芳', gender: '女', age: '63岁', severity: 'high', event: '意识改变', elapsed: '00:08:41', status: '前往中', statusCls: 'enroute' },
+      { bed: '9A-02', name: '陈志强', gender: '男', age: '59岁', severity: 'high', event: '呼吸困难', elapsed: '00:09:56', status: '已通知', statusCls: 'notified' }
+    ]
+  },
+  {
+    name: '心内科', count: 1, icon: '❤️',
+    events: [
+      { bed: 'CCU-03', name: '赵明华', gender: '男', age: '70岁', severity: 'high', event: '室性心动过速', elapsed: '00:02:15', status: '已接受', statusCls: 'accepted' }
+    ]
+  },
+  {
+    name: '呼吸科', count: 1, icon: '🫁',
+    events: [
+      { bed: 'RCU-05', name: '孙丽', gender: '女', age: '55岁', severity: 'critical', event: '急性呼吸衰竭', elapsed: '00:01:45', status: '前往中', statusCls: 'enroute' }
+    ]
+  }
+];
+
+function renderEvents() {
+  var container = document.getElementById('event-list');
+  container.innerHTML = departments.map(function(dept) {
+    var eventsHtml = dept.events.map(function(e) {
+      var sevCls = e.severity === 'critical' ? 'critical' : 'high';
+      var sevText = e.severity === 'critical' ? '紧急' : '高危';
+      return '<div class="rrt-event">' +
+        '<div class="bed">' + e.bed + '</div>' +
+        '<div class="patient"><div class="name">' + e.name + '</div><div class="meta">' + e.gender + ' / ' + e.age + '</div></div>' +
+        '<div><span class="rrt-badge ' + sevCls + '">' + sevText + '</span></div>' +
+        '<div style="width:100px;text-align:center;font-size:11px;">' + e.event + '</div>' +
+        '<div class="elapsed">' + e.elapsed + '</div>' +
+        '<div><span class="rrt-badge ' + e.statusCls + '">' + e.status + '</span></div>' +
+        '<div style="display:flex;gap:4px;">' +
+        (e.statusCls === 'notified' ? '<button class="rrt-action-btn primary" onclick="acceptTask(\'' + e.bed + '\')">📞 接受任务</button>' :
+         e.statusCls === 'accepted' ? '<button class="rrt-action-btn" onclick="viewTask(\'' + e.bed + '\')">✏️ 查看任务</button>' :
+         '<button class="rrt-action-btn" onclick="viewTask(\'' + e.bed + '\')">✏️ 查看任务</button>') +
+        '<button class="rrt-action-btn" onclick="viewDetail(\'' + e.bed + '\')">查看详情</button>' +
+        '</div></div>';
+    }).join('');
+    return '<div class="rrt-dept"><div class="rrt-dept-header" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display===\'none\'?\'block\':\'none\'">' +
+      '<span>' + dept.icon + ' ' + dept.name + '</span><span class="badge">' + dept.count + '</span>' +
+      '<span class="arrow">▼</span></div>' +
+      '<div style="background:var(--cc-bg-card);border:1px solid var(--cc-border);border-top:none;border-radius:0 0 var(--cc-radius-lg) var(--cc-radius-lg);">' + eventsHtml + '</div></div>';
+  }).join('');
+}
+renderEvents();
+
+function acceptTask(bed) { showToast('已接受 ' + bed + ' 任务', 'success'); }
+function viewTask(bed) { showToast('查看任务: ' + bed, 'info'); }
+function viewDetail(bed) { showToast('查看详情: ' + bed, 'info'); }
+
+/* ============================================================
+   Active tasks with progress
+   ============================================================ */
+var activeTasks = [
+  {
+    bed: 'ICU-01', name: '赵国强', gender: '男', age: '71岁', severity: 'urgent', event: '呼吸心跳骤停',
+    startTime: '10:18:24', eta: '02:36',
+    steps: [
+      { label: '已接受', time: '10:18', status: 'done' },
+      { label: '前往中', time: '10:20', status: 'done' },
+      { label: '已到达', time: '', status: 'active' },
+      { label: '处理中', time: '', status: 'pending' },
+      { label: '已完成', time: '', status: 'pending' }
+    ],
+    team: [
+      { name: '张主任', role: 'RRT组长', initials: '张' },
+      { name: '李医生', role: '重症医学科', initials: '李' },
+      { name: '王医生', role: '急诊科', initials: '王' },
+      { name: '刘护士', role: 'ICU护士', initials: '刘' },
+      { name: '陈护士', role: '急诊护士', initials: '陈' },
+      { name: '赵技师', role: '呼吸治疗师', initials: '赵' }
+    ]
+  },
+  {
+    bed: 'E-01', name: '周明', gender: '男', age: '53岁', severity: 'high', event: '急性心衰',
+    startTime: '10:20:11', eta: '01:48',
+    steps: [
+      { label: '已接受', time: '10:20', status: 'done' },
+      { label: '前往中', time: '10:21', status: 'done' },
+      { label: '已到达', time: '', status: 'active' },
+      { label: '处理中', time: '', status: 'pending' },
+      { label: '已完成', time: '', status: 'pending' }
+    ],
+    team: [
+      { name: '李医生', role: 'RRT组长', initials: '李' },
+      { name: '孙医生', role: '心内科', initials: '孙' },
+      { name: '周护士', role: '急诊护士', initials: '周' },
+      { name: '吴护士', role: '心内科护士', initials: '吴' },
+      { name: '郑技师', role: '超声技师', initials: '郑' }
+    ]
+  },
+  {
+    bed: '7B-18', name: '刘芳', gender: '女', age: '63岁', severity: 'high', event: '意识改变',
+    startTime: '10:16:55', eta: '00:58',
+    steps: [
+      { label: '已接受', time: '10:16', status: 'done' },
+      { label: '前往中', time: '10:17', status: 'done' },
+      { label: '已到达', time: '10:23', status: 'done' },
+      { label: '处理中', time: '', status: 'active' },
+      { label: '已完成', time: '', status: 'pending' }
+    ],
+    team: [
+      { name: '王医生', role: 'RRT组长', initials: '王' },
+      { name: '张医生', role: '神经内科', initials: '张' },
+      { name: '徐护士', role: '神经内科护士', initials: '徐' },
+      { name: '黄护士', role: '普通病区护士', initials: '黄' },
+      { name: '李技师', role: '检验技师', initials: '李' },
+      { name: '吴药师', role: '临床药师', initials: '吴' }
+    ]
+  },
+  {
+    bed: 'ICU-08', name: '孙建军', gender: '男', age: '64岁', severity: 'urgent', event: '严重低氧血症',
+    startTime: '10:10:32', eta: '00:00',
+    steps: [
+      { label: '已接受', time: '10:10', status: 'done' },
+      { label: '前往中', time: '10:12', status: 'done' },
+      { label: '已到达', time: '10:18', status: 'done' },
+      { label: '处理中', time: '10:20', status: 'done' },
+      { label: '已完成', time: '', status: 'active' }
+    ],
+    team: [
+      { name: '赵医生', role: 'RRT组长', initials: '赵' },
+      { name: '钱医生', role: '呼吸科', initials: '钱' },
+      { name: '孙护士', role: 'ICU护士', initials: '孙' },
+      { name: '周护士', role: 'ICU护士', initials: '周' }
+    ]
+  }
+];
+
+function renderActiveTasks() {
+  var container = document.getElementById('active-tasks');
+  container.innerHTML = activeTasks.map(function(t) {
+    var sevCls = t.severity === 'urgent' ? 'critical' : 'high';
+    var sevText = t.severity === 'urgent' ? '紧急' : '高危';
+    var stepsHtml = t.steps.map(function(s) {
+      return '<div class="rrt-progress-step">' +
+        '<div class="rrt-progress-dot ' + s.status + '">' + (s.status === 'done' ? '✓' : s.status === 'active' ? '●' : '') + '</div>' +
+        '<div class="rrt-progress-label">' + s.label + '</div>' +
+        (s.time ? '<div class="rrt-progress-time">' + s.time + '</div>' : '') +
+        '</div>';
+    }).join('');
+    var teamHtml = t.team.map(function(m) {
+      return '<div class="rrt-member"><div class="avatar">' + m.initials + '</div><div><div class="name">' + m.name + '</div><div class="role">' + m.role + '</div></div></div>';
+    }).join('');
+    return '<div class="rrt-task">' +
+      '<div class="rrt-task-header">' +
+      '<div class="bed-tag">' + t.bed + '</div>' +
+      '<div class="patient-info"><div class="patient-name">' + t.name + ' <span style="font-weight:400;color:var(--cc-text-secondary);">' + t.gender + ' / ' + t.age + '</span></div>' +
+      '<div class="event-type"><span class="rrt-badge ' + sevCls + '">' + sevText + '</span> 事件类型：' + t.event + '</div></div>' +
+      '<div><div style="font-size:10px;color:var(--cc-text-secondary);">任务开始：' + t.startTime + '</div>' +
+      '<div class="eta" style="color:var(--cc-danger);">预计到达<br>' + t.eta + ' 分</div></div>' +
+      '</div>' +
+      '<div class="rrt-progress">' + stepsHtml + '</div>' +
+      '<div style="padding:0 16px 4px;font-size:11px;color:var(--cc-text-secondary);">响应团队 (' + t.team.length + '人)</div>' +
+      '<div class="rrt-team">' + teamHtml + '</div>' +
+      '</div>';
+  }).join('');
+}
+renderActiveTasks();
+
+function showToast(msg, type) {
+  var existing = document.querySelector('.cc-toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'cc-toast';
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity .3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; t.style.border = '1px solid #BBF7D0'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; t.style.border = '1px solid #FECACA'; }
+  else { t.style.background = '#EFF6FF'; t.style.color = '#2563EB'; t.style.border = '1px solid #BFDBFE'; }
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+</script>
+</body>
+</html>

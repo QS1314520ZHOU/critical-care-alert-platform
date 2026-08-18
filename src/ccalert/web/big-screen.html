@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>全院风险监控大屏 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+:root {
+  --bg: #0A1628; --card: #111D32; --border: #1E3A5F;
+  --text: #E8EDF3; --text-muted: #8899AA;
+  --primary: #1565C0; --primary-light: rgba(21,101,192,0.2);
+  --danger: #EF4444; --danger-light: rgba(239,68,68,0.15);
+  --warning: #F59E0B; --warning-light: rgba(245,158,11,0.15);
+  --success: #10B981; --success-light: rgba(16,185,129,0.15);
+  --info: #3B82F6; --info-light: rgba(59,130,246,0.15);
+  --unknown: #6B7280; --unknown-light: rgba(107,114,128,0.15);
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "SF Mono", "Fira Code", monospace;
+  --radius: 10px; --shadow: 0 2px 12px rgba(0,0,0,0.3);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--font); background:var(--bg); color:var(--text); font-size:14px; min-height:100vh; display:flex; }
+.cc-sidebar { width:220px; min-height:100vh; background:#0D1B2E; border-right:1px solid var(--border); display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; z-index:100; }
+.cc-sidebar-logo { padding:20px 16px; display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--border); }
+.logo-icon { font-size:24px; }
+.logo-text { font-size:16px; font-weight:700; color:var(--text); }
+.logo-sub { font-size:11px; color:var(--text-muted); }
+.cc-sidebar-nav { flex:1; padding:12px 0; overflow-y:auto; }
+.cc-nav-group-label { padding:12px 16px 6px; font-size:10px; text-transform:uppercase; color:var(--text-muted); font-weight:600; letter-spacing:0.5px; }
+.cc-nav-item { display:flex; align-items:center; gap:10px; padding:9px 16px; color:var(--text-muted); text-decoration:none; font-size:13px; transition:all 0.2s; border-left:3px solid transparent; }
+.cc-nav-item:hover { background:var(--primary-light); color:var(--text); }
+.cc-nav-item.active { background:var(--primary-light); color:var(--info); border-left-color:var(--info); font-weight:600; }
+.nav-icon { font-size:16px; width:20px; text-align:center; }
+.cc-main { margin-left:220px; flex:1; min-height:100vh; display:flex; flex-direction:column; }
+.cc-header { background:var(--card); border-bottom:1px solid var(--border); padding:12px 24px; display:flex; align-items:center; justify-content:space-between; box-shadow:0 2px 8px rgba(0,0,0,0.3); }
+.cc-header-title { font-size:18px; font-weight:700; }
+.cc-header-right { display:flex; align-items:center; gap:16px; }
+.cc-header-time { font-family:var(--mono); font-size:14px; color:var(--info); background:var(--info-light); padding:4px 12px; border-radius:6px; }
+.cc-header-refresh { font-size:11px; color:var(--text-muted); }
+.cc-content { flex:1; padding:16px 20px; overflow-y:auto; }
+.stats-bar { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:16px; }
+.stat-pill { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; display:flex; align-items:center; gap:12px; transition:transform 0.2s; }
+.stat-pill:hover { transform:translateY(-2px); }
+.stat-pill .icon { font-size:28px; width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; }
+.stat-pill .icon.blue { background:var(--info-light); }
+.stat-pill .icon.red { background:var(--danger-light); }
+.stat-pill .icon.orange { background:var(--warning-light); }
+.stat-pill .icon.green { background:var(--success-light); }
+.stat-pill .info .label { font-size:11px; color:var(--text-muted); }
+.stat-pill .info .value { font-size:22px; font-weight:700; line-height:1.2; }
+.stat-pill .info .value.danger { color:var(--danger); }
+.stat-pill .info .value.warning { color:var(--warning); }
+.stat-pill .info .value.success { color:var(--success); }
+.stat-pill .info .value.info { color:var(--info); }
+.main-grid { display:grid; grid-template-columns:1fr 1.5fr 1fr; gap:16px; margin-bottom:16px; }
+.cc-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+.cc-card-header { padding:12px 16px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+.cc-card-header h3 { font-size:14px; font-weight:700; display:flex; align-items:center; gap:6px; }
+.cc-card-body { padding:16px; }
+.bottom-grid { display:grid; grid-template-columns:1.5fr 1fr 1fr; gap:16px; margin-bottom:16px; }
+.bar-chart-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.bar-chart-row:last-child { margin-bottom:0; }
+.bar-label { width:70px; font-size:12px; color:var(--text-muted); text-align:right; flex-shrink:0; }
+.bar-track { flex:1; height:22px; background:rgba(255,255,255,0.05); border-radius:6px; overflow:hidden; position:relative; }
+.bar-fill { height:100%; border-radius:6px; display:flex; align-items:center; padding:0 8px; font-size:10px; font-weight:700; color:white; transition:width 1s ease; }
+.bar-fill.critical { background:linear-gradient(90deg,#EF4444,#DC2626); }
+.bar-fill.high { background:linear-gradient(90deg,#F59E0B,#D97706); }
+.bar-fill.medium { background:linear-gradient(90deg,#3B82F6,#2563EB); }
+.bar-fill.low { background:linear-gradient(90deg,#10B981,#059669); }
+.bar-count { position:absolute; right:8px; top:50%; transform:translateY(-50%); font-size:10px; color:var(--text-muted); }
+.heatmap-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.heat-cell { border-radius:8px; padding:12px 10px; text-align:center; border:1px solid transparent; transition:all 0.2s; cursor:pointer; }
+.heat-cell:hover { transform:scale(1.03); border-color:rgba(255,255,255,0.2); }
+.heat-cell .dept { font-size:12px; font-weight:600; margin-bottom:4px; }
+.heat-cell .count { font-size:20px; font-weight:700; }
+.heat-cell .sub { font-size:10px; opacity:0.8; }
+.heat-cell.risk-high { background:rgba(239,68,68,0.25); border-color:rgba(239,68,68,0.4); color:#FCA5A5; }
+.heat-cell.risk-medium { background:rgba(245,158,11,0.2); border-color:rgba(245,158,11,0.35); color:#FCD34D; }
+.heat-cell.risk-low { background:rgba(16,185,129,0.18); border-color:rgba(16,185,129,0.3); color:#6EE7B7; }
+.heat-cell.risk-normal { background:rgba(59,130,246,0.15); border-color:rgba(59,130,246,0.3); color:#93C5FD; }
+.event-item { display:flex; align-items:flex-start; gap:10px; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.05); }
+.event-item:last-child { border-bottom:none; }
+.event-time { font-family:var(--mono); font-size:11px; color:var(--text-muted); white-space:nowrap; min-width:44px; }
+.event-body { flex:1; min-width:0; }
+.event-desc { font-size:12px; font-weight:600; margin-bottom:3px; }
+.event-meta { font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.cc-badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:700; line-height:1.4; }
+.cc-badge.critical { background:var(--danger-light); color:var(--danger); }
+.cc-badge.high { background:var(--warning-light); color:var(--warning); }
+.cc-badge.medium { background:var(--info-light); color:var(--info); }
+.cc-badge.low { background:var(--success-light); color:var(--success); }
+.sla-badge { font-family:var(--mono); font-size:10px; padding:2px 6px; border-radius:4px; }
+.sla-badge.ok { background:var(--success-light); color:var(--success); }
+.sla-badge.warning { background:var(--warning-light); color:var(--warning); }
+.sla-badge.urgent { background:var(--danger-light); color:var(--danger); animation:sla-blink 1s infinite; }
+@keyframes sla-blink { 0%,100%{opacity:1;} 50%{opacity:0.5;} }
+.trend-chart { width:100%; height:140px; position:relative; }
+.trend-canvas { width:100%; height:100%; }
+.pie-chart-wrap { display:flex; align-items:center; gap:16px; }
+.pie-svg { width:120px; height:120px; }
+.pie-legend { flex:1; }
+.pie-legend-item { display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:12px; }
+.pie-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+.device-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+.device-item { background:rgba(255,255,255,0.04); border-radius:8px; padding:10px 12px; display:flex; align-items:center; gap:8px; }
+.device-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.device-dot.online { background:var(--success); }
+.device-dot.offline { background:var(--danger); }
+.device-dot.warning { background:var(--warning); }
+.device-info .dname { font-size:12px; font-weight:600; }
+.device-info .dstat { font-size:10px; color:var(--text-muted); }
+.cc-footer { background:var(--card); border-top:1px solid var(--border); padding:10px 24px; display:flex; align-items:center; justify-content:space-between; font-size:11px; color:var(--text-muted); }
+@keyframes fadeIn { from{opacity:0;transform:translateY(8px);} to{opacity:1;transform:translateY(0);} }
+.fade-in { animation:fadeIn 0.3s ease; }
+@keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1);} 50%{opacity:0.5;transform:scale(1.3);} }
+.pulse-dot { animation:pulse-dot 1.5s infinite; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--success); margin-right:6px; }
+</style>
+</head>
+<body>
+
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo">
+    <div class="logo-icon">🏥</div>
+    <div>
+      <div class="logo-text">CCERRP</div>
+      <div class="logo-sub">重症监护平台</div>
+    </div>
+  </div>
+  <nav class="cc-sidebar-nav">
+    <div class="cc-nav-group-label">临床业务</div>
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+    <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+    <div class="cc-nav-group-label">风险监测</div>
+    <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">监测大屏</span></a>
+    <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">任务中心</span></a>
+    <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">通知中心</span></a>
+    <div class="cc-nav-group-label">系统管理</div>
+    <a href="/big-screen" class="cc-nav-item active"><span class="nav-icon">🖥️</span><span class="nav-label">监控大屏</span></a>
+    <a href="/nurse-station" class="cc-nav-item"><span class="nav-icon">🏥</span><span class="nav-label">护士站大屏</span></a>
+  </nav>
+</aside>
+
+<div class="cc-main">
+  <header class="cc-header">
+    <div class="cc-header-left">
+      <h1 class="cc-header-title">🖥️ 全院风险监控大屏</h1>
+    </div>
+    <div class="cc-header-right">
+      <div class="cc-header-time" id="clock">--:--:--</div>
+      <div class="cc-header-refresh"><span class="pulse-dot"></span>自动刷新 30s · <span id="countdown">30</span>s</div>
+    </div>
+  </header>
+
+  <div class="cc-content">
+    <!-- Stats Bar -->
+    <div class="stats-bar" id="stats-bar">
+      <div class="stat-pill"><div class="icon blue">👥</div><div class="info"><div class="label">在院患者总数</div><div class="value info" id="stat-patients">1,247</div></div></div>
+      <div class="stat-pill"><div class="icon red">🚨</div><div class="info"><div class="label">今日危急事件</div><div class="value danger" id="stat-critical">23</div></div></div>
+      <div class="stat-pill"><div class="icon orange">🚑</div><div class="info"><div class="label">RRT启动次数</div><div class="value warning" id="stat-rrt">6</div></div></div>
+      <div class="stat-pill"><div class="icon green">⏱️</div><div class="info"><div class="label">平均签收时间</div><div class="value success" id="stat-sla">2.8<span style="font-size:12px">分钟</span></div></div></div>
+      <div class="stat-pill"><div class="icon blue">🛏️</div><div class="info"><div class="label">ICU床位使用率</div><div class="value info" id="stat-icu">87%</div></div></div>
+    </div>
+
+    <!-- Main 3-Column Grid -->
+    <div class="main-grid">
+      <!-- Left: Department Risk Distribution -->
+      <div class="cc-card fade-in">
+        <div class="cc-card-header"><h3>📊 科室风险分布</h3></div>
+        <div class="cc-card-body" id="risk-bars"></div>
+      </div>
+
+      <!-- Center: Heatmap -->
+      <div class="cc-card fade-in">
+        <div class="cc-card-header"><h3>🗺️ 全院科室风险热力图</h3><span style="font-size:11px;color:var(--text-muted)">点击查看科室详情</span></div>
+        <div class="cc-card-body">
+          <div class="heatmap-grid" id="heatmap"></div>
+        </div>
+      </div>
+
+      <!-- Right: Real-time Critical Events -->
+      <div class="cc-card fade-in">
+        <div class="cc-card-header"><h3>🔴 实时危急事件</h3><span style="font-size:11px;color:var(--text-muted)">最近1小时</span></div>
+        <div class="cc-card-body" id="events-list" style="max-height:320px;overflow-y:auto;"></div>
+      </div>
+    </div>
+
+    <!-- Bottom 3-Column Grid -->
+    <div class="bottom-grid">
+      <!-- 24h Trend -->
+      <div class="cc-card fade-in">
+        <div class="cc-card-header"><h3>📈 24小时风险事件趋势</h3></div>
+        <div class="cc-card-body">
+          <canvas id="trendCanvas" class="trend-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- RRT Response Pie -->
+      <div class="cc-card fade-in">
+        <div class="cc-card-header"><h3>⏱️ RRT响应时间分布</h3></div>
+        <div class="cc-card-body">
+          <div class="pie-chart-wrap">
+            <svg class="pie-svg" viewBox="0 0 42 42" id="pieChart"></svg>
+            <div class="pie-legend" id="pieLegend"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Device Status -->
+      <div class="cc-card fade-in">
+        <div class="cc-card-header"><h3>📡 设备状态总览</h3></div>
+        <div class="cc-card-body">
+          <div class="device-grid" id="device-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="cc-footer">
+    <span>数据来源：CCERRP中央监护系统 · 最后更新 <span id="last-update">--:--:--</span></span>
+    <span>数据延迟 < 3秒 · 自动刷新间隔 30秒 · <span id="data-points">--</span> 个数据点</span>
+  </footer>
+</div>
+
+<script>
+// ====================================================================
+// Mock Data
+// ====================================================================
+var departments = [
+  { name:'ICU', critical:8, high:12, medium:5, low:3, patients:186, risk:'high' },
+  { name:'急诊', critical:5, high:9, medium:8, low:4, patients:210, risk:'high' },
+  { name:'心内科', critical:3, high:7, medium:6, low:5, patients:178, risk:'medium' },
+  { name:'神经内科', critical:2, high:5, medium:7, low:6, patients:165, risk:'medium' },
+  { name:'呼吸内科', critical:1, high:4, medium:5, low:8, patients:152, risk:'low' },
+  { name:'普外科', critical:1, high:3, medium:6, low:7, patients:134, risk:'low' },
+  { name:'骨科', critical:0, high:2, medium:4, low:6, patients:98, risk:'normal' },
+  { name:'儿科', critical:0, high:1, medium:3, low:5, patients:76, risk:'normal' },
+  { name:'产科', critical:0, high:1, medium:2, low:4, patients:58, risk:'normal' },
+  { name:'肿瘤科', critical:0, high:2, medium:3, low:5, patients:62, risk:'normal' },
+  { name:'泌尿外科', critical:0, high:1, medium:2, low:4, patients:45, risk:'normal' },
+  { name:'眼科', critical:0, high:0, medium:1, low:3, patients:28, risk:'normal' }
+];
+
+var criticalEvents = [
+  { time:'14:23', dept:'ICU', desc:'患者王建国 MAP持续低于65mmHg', severity:'critical', sla:180, slaStatus:'ok' },
+  { time:'14:18', dept:'急诊', desc:'患者李明 SpO2降至89% 持续3分钟', severity:'critical', sla:120, slaStatus:'warning' },
+  { time:'14:12', dept:'心内科', desc:'患者张秀英 心率>150bpm 持续报警', severity:'high', sla:300, slaStatus:'ok' },
+  { time:'14:05', dept:'ICU', desc:'患者陈伟 血糖>20mmol/L 需紧急处理', severity:'critical', sla:60, slaStatus:'urgent' },
+  { time:'13:58', dept:'急诊', desc:'患者赵丽 体温39.8°C 持续升高', severity:'high', sla:450, slaStatus:'ok' },
+  { time:'13:42', dept:'神经内科', desc:'患者刘强 GCS评分骤降 疑脑出血', severity:'critical', sla:240, slaStatus:'warning' },
+  { time:'13:35', dept:'呼吸内科', desc:'患者孙芳 呼吸频率>30次/min', severity:'medium', sla:600, slaStatus:'ok' },
+  { time:'13:20', dept:'ICU', desc:'患者周海 CVP异常升高', severity:'high', sla:500, slaStatus:'ok' }
+];
+
+var rrtData = [
+  { label:'<3分钟', pct:42, color:'#10B981' },
+  { label:'3-5分钟', pct:28, color:'#3B82F6' },
+  { label:'5-10分钟', pct:18, color:'#F59E0B' },
+  { label:'>10分钟', pct:8, color:'#EF4444' },
+  { label:'未响应', pct:4, color:'#6B7280' }
+];
+
+var devices = [
+  { name:'中央监护站', count:12, status:'online', detail:'12/12 在线' },
+  { name:'呼吸机', count:45, status:'online', detail:'43/45 在线' },
+  { name:'输液泵', count:286, status:'online', detail:'281/286 在线' },
+  { name:'心电监护', count:167, status:'warning', detail:'163/167 在线' },
+  { name:'血氧探头', count:198, status:'online', detail:'195/198 在线' },
+  { name:'除颤仪', count:18, status:'online', detail:'18/18 在线' }
+];
+
+// ====================================================================
+// Clock
+// ====================================================================
+function updateClock() {
+  var now = new Date();
+  var hh = String(now.getHours()).padStart(2,'0');
+  var mm = String(now.getMinutes()).padStart(2,'0');
+  var ss = String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = hh+':'+mm+':'+ss;
+  document.getElementById('last-update').textContent = hh+':'+mm+':'+ss;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ====================================================================
+// Risk Bars
+// ====================================================================
+function renderRiskBars() {
+  var el = document.getElementById('risk-bars');
+  var html = '';
+  departments.forEach(function(d) {
+    var total = d.critical + d.high + d.medium + d.low;
+    html += '<div class="bar-chart-row">';
+    html += '<div class="bar-label">' + d.name + '</div>';
+    html += '<div class="bar-track">';
+    var cw = d.critical/total*100;
+    var hw = d.high/total*100;
+    var mw = d.medium/total*100;
+    var lw = d.low/total*100;
+    html += '<div style="display:flex;height:100%;border-radius:6px;overflow:hidden;">';
+    if(cw>0) html += '<div class="bar-fill critical" style="width:'+cw+'%">'+d.critical+'</div>';
+    if(hw>0) html += '<div class="bar-fill high" style="width:'+hw+'%">'+d.high+'</div>';
+    if(mw>0) html += '<div class="bar-fill medium" style="width:'+mw+'%">'+d.medium+'</div>';
+    if(lw>0) html += '<div class="bar-fill low" style="width:'+lw+'%">'+d.low+'</div>';
+    html += '</div>';
+    html += '</div></div>';
+  });
+  html += '<div style="display:flex;gap:12px;margin-top:12px;font-size:11px;color:var(--text-muted);">';
+  html += '<span>🔴 危急</span><span>🟠 高风险</span><span>🔵 中风险</span><span>🟢 低风险</span>';
+  html += '</div>';
+  el.innerHTML = html;
+}
+
+// ====================================================================
+// Heatmap
+// ====================================================================
+function renderHeatmap() {
+  var el = document.getElementById('heatmap');
+  var html = '';
+  departments.forEach(function(d) {
+    html += '<div class="heat-cell risk-'+d.risk+'" onclick="selectDept(\''+d.name+'\')">';
+    html += '<div class="dept">'+d.name+'</div>';
+    html += '<div class="count">'+d.patients+'</div>';
+    html += '<div class="sub">危急'+d.critical+' 高'+d.high+'</div>';
+    html += '</div>';
+  });
+  el.innerHTML = html;
+}
+
+// ====================================================================
+// Events List
+// ====================================================================
+function renderEvents() {
+  var el = document.getElementById('events-list');
+  var html = '';
+  criticalEvents.forEach(function(e) {
+    html += '<div class="event-item">';
+    html += '<div class="event-time">'+e.time+'</div>';
+    html += '<div class="event-body">';
+    html += '<div class="event-desc">'+e.desc+'</div>';
+    html += '<div class="event-meta">';
+    html += '<span class="cc-badge '+e.severity+'">'+(e.severity==='critical'?'危急':e.severity==='high'?'高风险':'中风险')+'</span>';
+    html += '<span>📍 '+e.dept+'</span>';
+    var slaMin = Math.floor(e.sla/60);
+    var slaSec = e.sla%60;
+    var slaClass = e.slaStatus;
+    html += '<span class="sla-badge '+slaClass+'">⏱ '+slaMin+':'+String(slaSec).padStart(2,'0')+'</span>';
+    html += '</div></div></div>';
+  });
+  el.innerHTML = html;
+}
+
+// ====================================================================
+// Trend Chart (Canvas)
+// ====================================================================
+function renderTrendChart() {
+  var canvas = document.getElementById('trendCanvas');
+  var ctx = canvas.getContext('2d');
+  var rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width;
+  canvas.height = 140;
+
+  var hours = 24;
+  var labels = [];
+  var values = [];
+  var now = new Date().getHours();
+  for (var i = 0; i < hours; i++) {
+    labels.push(String((now-hours+1+i+24)%24).padStart(2,'0')+':00');
+    values.push(Math.floor(Math.random()*18)+3);
+  }
+
+  var maxV = Math.max.apply(null,values)*1.2 || 20;
+  var padL=40, padR=10, padT=10, padB=24;
+  var w = canvas.width-padL-padR;
+  var h = canvas.height-padT-padB;
+
+  // Grid
+  ctx.strokeStyle='rgba(255,255,255,0.06)';
+  ctx.lineWidth=1;
+  for (var g=0;g<5;g++) {
+    var gy=padT+h*(g/4);
+    ctx.beginPath();ctx.moveTo(padL,gy);ctx.lineTo(padL+w,gy);ctx.stroke();
+    ctx.fillStyle='#8899AA';ctx.font='10px sans-serif';ctx.textAlign='right';
+    ctx.fillText(Math.round(maxV*(1-g/4)),padL-6,gy+3);
+  }
+
+  // Area + Line
+  ctx.beginPath();
+  ctx.moveTo(padL, padT+h);
+  for (var i=0;i<hours;i++) {
+    var x=padL+w*(i/(hours-1));
+    var y=padT+h*(1-values[i]/maxV);
+    ctx.lineTo(x,y);
+  }
+  ctx.lineTo(padL+w, padT+h);
+  ctx.closePath();
+  var grad=ctx.createLinearGradient(0,padT,0,padT+h);
+  grad.addColorStop(0,'rgba(59,130,246,0.35)');
+  grad.addColorStop(1,'rgba(59,130,246,0.02)');
+  ctx.fillStyle=grad;
+  ctx.fill();
+
+  ctx.beginPath();
+  for (var i=0;i<hours;i++) {
+    var x=padL+w*(i/(hours-1));
+    var y=padT+h*(1-values[i]/maxV);
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.strokeStyle='#3B82F6';ctx.lineWidth=2;ctx.stroke();
+
+  // Dots
+  for (var i=0;i<hours;i++) {
+    var x=padL+w*(i/(hours-1));
+    var y=padT+h*(1-values[i]/maxV);
+    ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fillStyle='#3B82F6';ctx.fill();
+  }
+
+  // X labels
+  ctx.fillStyle='#8899AA';ctx.font='9px sans-serif';ctx.textAlign='center';
+  for (var i=0;i<hours;i+=4) {
+    var x=padL+w*(i/(hours-1));
+    ctx.fillText(labels[i],x,canvas.height-4);
+  }
+}
+
+// ====================================================================
+// Pie Chart (SVG)
+// ====================================================================
+function renderPie() {
+  var svg = document.getElementById('pieChart');
+  var legend = document.getElementById('pieLegend');
+  var svgHtml = '';
+  var legendHtml = '';
+  var offset = 25;
+
+  rrtData.forEach(function(d) {
+    var dash = d.pct*0.6283;
+    var gap = 0.6283-dash;
+    svgHtml += '<circle cx="21" cy="21" r="15.9155" fill="none" stroke="'+d.color+'" stroke-width="4" stroke-dasharray="'+dash+' '+gap+'" stroke-dashoffset="-'+offset+'" opacity="0.9"/>';
+    offset += dash;
+    legendHtml += '<div class="pie-legend-item"><div class="pie-dot" style="background:'+d.color+'"></div><span>'+d.label+' '+d.pct+'%</span></div>';
+  });
+
+  svgHtml += '<text x="21" y="20" text-anchor="middle" fill="#E8EDF3" font-size="4" font-weight="700">6次</text>';
+  svgHtml += '<text x="21" y="25" text-anchor="middle" fill="#8899AA" font-size="2.8">RRT响应</text>';
+
+  svg.innerHTML = svgHtml;
+  legend.innerHTML = legendHtml;
+}
+
+// ====================================================================
+// Devices
+// ====================================================================
+function renderDevices() {
+  var el = document.getElementById('device-grid');
+  var html = '';
+  devices.forEach(function(d) {
+    html += '<div class="device-item">';
+    html += '<div class="device-dot '+d.status+'"></div>';
+    html += '<div class="device-info"><div class="dname">'+d.name+'</div><div class="dstat">'+d.detail+'</div></div>';
+    html += '</div>';
+  });
+  el.innerHTML = html;
+}
+
+// ====================================================================
+// Interactivity
+// ====================================================================
+function selectDept(name) {
+  alert('即将查看科室: ' + name + ' 详细风险报告');
+}
+
+// Countdown + auto-refresh
+var countdownVal = 30;
+function tickCountdown() {
+  countdownVal--;
+  if (countdownVal <= 0) {
+    refreshData();
+    countdownVal = 30;
+  }
+  document.getElementById('countdown').textContent = countdownVal;
+}
+setInterval(tickCountdown, 1000);
+
+function refreshData() {
+  // Simulate slight data changes
+  document.getElementById('stat-patients').textContent = (1247 + Math.floor(Math.random()*10-5)).toLocaleString();
+  document.getElementById('stat-critical').textContent = 23 + Math.floor(Math.random()*4-2);
+  document.getElementById('stat-rrt').textContent = 6 + Math.floor(Math.random()*2);
+  document.getElementById('stat-sla').innerHTML = (2.5+Math.random()*0.6).toFixed(1)+'<span style="font-size:12px">分钟</span>';
+  document.getElementById('stat-icu').textContent = (85+Math.floor(Math.random()*5))+'%';
+  document.getElementById('data-points').textContent = (1247*6 + Math.floor(Math.random()*200)).toLocaleString();
+  renderTrendChart();
+}
+
+// ====================================================================
+// Init
+// ====================================================================
+renderRiskBars();
+renderHeatmap();
+renderEvents();
+renderPie();
+renderDevices();
+document.getElementById('data-points').textContent = (1247*6).toLocaleString();
+setTimeout(renderTrendChart, 100);
+window.addEventListener('resize', function() { renderTrendChart(); });
+</script>
+</body>
+</html>

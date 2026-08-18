@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生理闭环控制试运行环境 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚗️</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+:root{--bg:#0A1628;--card:#111D32;--border:#1E3A5F;--text:#E8EDF3;--text-muted:#8899AA;--primary:#1565C0;--primary-light:rgba(21,101,192,0.2);--danger:#EF4444;--danger-light:rgba(239,68,68,0.15);--warning:#F59E0B;--warning-light:rgba(245,158,11,0.15);--success:#10B981;--success-light:rgba(16,185,129,0.15);--info:#3B82F6;--info-light:rgba(59,130,246,0.15);--unknown:#6B7280;--unknown-light:rgba(107,114,128,0.15);--purple:#8B5CF6;--purple-light:rgba(139,92,246,0.15);--font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;--mono:"SF Mono","Fira Code",monospace;--radius:10px;--shadow:0 2px 12px rgba(0,0,0,0.3)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:14px;min-height:100vh;display:flex}
+.cc-sidebar{width:220px;min-height:100vh;background:#0D1B2E;border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:100}
+.cc-sidebar-logo{padding:20px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
+.logo-icon{font-size:24px}.logo-text{font-size:16px;font-weight:700;color:var(--text)}.logo-sub{font-size:11px;color:var(--text-muted)}
+.cc-sidebar-nav{flex:1;padding:12px 0;overflow-y:auto}
+.cc-nav-group-label{padding:12px 16px 6px;font-size:10px;text-transform:uppercase;color:var(--text-muted);font-weight:600;letter-spacing:0.5px}
+.cc-nav-item{display:flex;align-items:center;gap:10px;padding:9px 16px;color:var(--text-muted);text-decoration:none;font-size:13px;transition:all 0.2s;border-left:3px solid transparent}
+.cc-nav-item:hover{background:var(--primary-light);color:var(--text)}
+.cc-nav-item.active{background:var(--primary-light);color:var(--info);border-left-color:var(--info);font-weight:600}
+.nav-icon{font-size:16px;width:20px;text-align:center}
+.cc-main{margin-left:220px;flex:1;min-height:100vh;display:flex;flex-direction:column}
+.cc-header{background:var(--card);border-bottom:1px solid var(--border);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,0.3)}
+.cc-header-title{font-size:18px;font-weight:700}
+.cc-header-right{display:flex;align-items:center;gap:16px}
+.cc-header-time{font-family:var(--mono);font-size:14px;color:var(--info);background:var(--info-light);padding:4px 12px;border-radius:6px}
+.cc-content{flex:1;padding:16px 20px;overflow-y:auto}
+.cc-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.cc-card-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.cc-card-header h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px}
+.cc-card-body{padding:16px}
+.cc-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;line-height:1.4}
+.cc-badge.critical{background:var(--danger-light);color:var(--danger)}
+.cc-badge.high{background:var(--warning-light);color:var(--warning)}
+.cc-badge.medium{background:var(--info-light);color:var(--info)}
+.cc-badge.low{background:var(--success-light);color:var(--success)}
+.cc-badge.info{background:var(--info-light);color:var(--info)}
+.cc-badge.research{background:var(--purple-light);color:var(--purple)}
+.warning-banner{background:var(--danger-light);border-bottom:2px solid var(--danger);padding:10px 24px;text-align:center;font-weight:700;color:var(--danger);font-size:13px;display:flex;align-items:center;justify-content:center;gap:12px}
+.warning-banner .wb-icon{font-size:20px}.warning-banner .wb-text{letter-spacing:0.5px}
+.tab-bar{display:flex;gap:0;border-bottom:2px solid var(--border);padding:0 24px;background:var(--card)}
+.tab-btn{padding:12px 24px;font-size:13px;font-weight:600;color:var(--text-muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;background:none;border-left:none;border-right:none;border-top:none}
+.tab-btn:hover{color:var(--text)}.tab-btn.active{color:var(--info);border-bottom-color:var(--info);font-weight:700}
+.tab-content{display:none}.tab-content.active{display:block}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;text-align:center;transition:transform 0.2s}
+.stat-card:hover{transform:translateY(-2px)}
+.stat-card .s-label{font-size:11px;color:var(--text-muted);margin-bottom:4px}
+.stat-card .s-value{font-size:28px;font-weight:700;line-height:1.2}
+.stat-card .s-value.purple{color:var(--purple)}.stat-card .s-value.success{color:var(--success)}.stat-card .s-value.info{color:var(--info)}.stat-card .s-value.danger{color:var(--danger)}
+.config-section{margin-bottom:16px}
+.config-section h4{font-size:13px;font-weight:700;margin-bottom:10px;color:var(--text-muted);display:flex;align-items:center;gap:6px}
+.config-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.config-item{background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:8px;padding:12px}
+.config-item label{display:block;font-size:11px;color:var(--text-muted);margin-bottom:6px}
+.config-item input,.config-item select{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:12px;font-family:var(--mono)}
+.config-item input:focus,.config-item select:focus{outline:none;border-color:var(--info)}
+.config-item .ci-unit{font-size:10px;color:var(--text-muted);margin-top:3px}
+.config-item .ci-range{display:flex;align-items:center;gap:8px;margin-top:4px}
+.config-item .ci-range input[type=range]{flex:1;accent-color:var(--info)}
+.config-item .ci-range span{font-family:var(--mono);font-size:11px;min-width:40px;text-align:right}
+.three-col{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:16px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.chart-area{width:100%;height:180px;position:relative}
+.chart-canvas{width:100%;height:100%}
+.ctrl-output-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.ctrl-card{background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:8px;padding:14px}
+.ctrl-card .cc-label{font-size:11px;color:var(--text-muted);margin-bottom:4px}
+.ctrl-card .cc-value{font-size:20px;font-weight:700;font-family:var(--mono)}
+.ctrl-card .cc-value.active{color:var(--success)}.ctrl-card .cc-value.idle{color:var(--text-muted)}
+.ctrl-card .cc-unit{font-size:11px;color:var(--text-muted);margin-left:4px}
+.ctrl-card .cc-bar{height:4px;background:rgba(255,255,255,0.08);border-radius:2px;margin-top:8px;overflow:hidden}
+.ctrl-card .cc-bar-fill{height:100%;border-radius:2px;transition:width 0.5s}
+.ctrl-card .cc-bar-fill.green{background:var(--success)}.ctrl-card .cc-bar-fill.blue{background:var(--info)}.ctrl-card .cc-bar-fill.orange{background:var(--warning)}
+.audit-table{width:100%;border-collapse:collapse}
+.audit-table th{text-align:left;padding:8px 10px;font-size:11px;color:var(--text-muted);border-bottom:1px solid var(--border);font-weight:600}
+.audit-table td{padding:8px 10px;font-size:12px;border-bottom:1px solid rgba(255,255,255,0.04)}
+.audit-table tr:hover td{background:rgba(255,255,255,0.03)}
+.audit-table .mono{font-family:var(--mono);font-size:11px}
+.sim-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sim-btn{padding:8px 18px;border:1px solid var(--border);border-radius:8px;background:var(--card);cursor:pointer;font-size:12px;font-weight:600;color:var(--text);transition:all 0.2s;display:flex;align-items:center;gap:6px}
+.sim-btn:hover{background:var(--primary-light);border-color:var(--info);color:var(--info)}
+.sim-btn.primary{background:var(--primary);color:white;border-color:var(--primary)}
+.sim-btn.primary:hover{opacity:0.85}
+.sim-btn.danger{background:var(--danger-light);color:var(--danger);border-color:var(--danger)}
+.sim-btn.active-btn{background:var(--success);color:white;border-color:var(--success)}
+.sim-progress{flex:1;height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;min-width:120px}
+.sim-progress-fill{height:100%;background:var(--info);border-radius:3px;transition:width 0.3s}
+.sim-time{font-family:var(--mono);font-size:12px;color:var(--text-muted);white-space:nowrap}
+.cc-footer{background:var(--card);border-top:1px solid var(--border);padding:10px 24px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-muted)}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeIn 0.3s ease}
+.env-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700;background:var(--danger-light);color:var(--danger);border:1px solid var(--danger)}
+</style>
+</head>
+<body>
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo">
+    <div class="logo-icon">🏥</div>
+    <div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div>
+  </div>
+  <nav class="cc-sidebar-nav">
+    <div class="cc-nav-group-label">临床业务</div>
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+    <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+    <div class="cc-nav-group-label">风险监测</div>
+    <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">监测大屏</span></a>
+    <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">任务中心</span></a>
+    <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">通知中心</span></a>
+    <div class="cc-nav-group-label">系统管理</div>
+    <a href="/big-screen" class="cc-nav-item"><span class="nav-icon">🖥️</span><span class="nav-label">监控大屏</span></a>
+    <a href="/nurse-station" class="cc-nav-item"><span class="nav-icon">🏥</span><span class="nav-label">护士站大屏</span></a>
+  </nav>
+</aside>
+<div class="cc-main">
+  <div class="warning-banner"><span class="wb-icon">⚠️</span><span class="wb-text">严格受控实验环境 · 输出不适用真实患者 · 仅供技术验证</span><span class="wb-icon">⚠️</span></div>
+  <header class="cc-header">
+    <div class="cc-header-left"><h1 class="cc-header-title">⚗️ 生理闭环控制试运行环境</h1></div>
+    <div class="cc-header-right"><div class="env-badge">🧪 实验环境</div><div class="cc-header-time" id="clock">--:--:--</div></div>
+  </header>
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="switchTab('tab-config')">🎯 闭环目标配置</button>
+    <button class="tab-btn" onclick="switchTab('tab-algo')">⚙️ 控制器选型</button>
+    <button class="tab-btn" onclick="switchTab('tab-monitor')">📊 试运行监控</button>
+    <button class="tab-btn" onclick="switchTab('tab-audit')">🔒 安全审计</button>
+  </div>
+  <div class="cc-content">
+    <div class="stats-row fade-in">
+      <div class="stat-card"><div class="s-label">进行中实验</div><div class="s-value purple" id="stat-active">0</div></div>
+      <div class="stat-card"><div class="s-label">已完成</div><div class="s-value success" id="stat-done">24</div></div>
+      <div class="stat-card"><div class="s-label">累计仿真</div><div class="s-value info" id="stat-hours">1,247<span style="font-size:14px">h</span></div></div>
+      <div class="stat-card"><div class="s-label">安全事件</div><div class="s-value danger" id="stat-safety">0</div></div>
+    </div>
+    <!-- Tab 1: 闭环目标配置 -->
+    <div class="tab-content active" id="tab-config">
+      <div class="three-col fade-in">
+        <div>
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>🎯 控制目标配置</h3></div>
+            <div class="cc-card-body">
+              <div class="config-section">
+                <h4>📋 生理参数目标</h4>
+                <div class="config-grid">
+                  <div class="config-item"><label>MAP 平均动脉压</label><div class="ci-range"><input type="range" min="50" max="120" value="70" id="cfg-map" oninput="document.getElementById('cfg-map-val').textContent=this.value"><span id="cfg-map-val">70</span></div><div class="ci-unit">目标范围: 65-85 mmHg</div></div>
+                  <div class="config-item"><label>SpO₂ 血氧饱和度</label><div class="ci-range"><input type="range" min="85" max="100" value="95" id="cfg-spo2" oninput="document.getElementById('cfg-spo2-val').textContent=this.value"><span id="cfg-spo2-val">95</span></div><div class="ci-unit">目标范围: 92-98 %</div></div>
+                  <div class="config-item"><label>血糖 Blood Glucose</label><div class="ci-range"><input type="range" min="40" max="200" value="110" id="cfg-glu" oninput="document.getElementById('cfg-glu-val').textContent=this.value"><span id="cfg-glu-val">110</span></div><div class="ci-unit">目标范围: 70-140 mg/dL</div></div>
+                  <div class="config-item"><label>体温 Temperature</label><div class="ci-range"><input type="range" min="350" max="390" value="365" id="cfg-temp" oninput="document.getElementById('cfg-temp-val').textContent=(this.value/10).toFixed(1)"><span id="cfg-temp-val">36.5</span></div><div class="ci-unit">目标范围: 36.0-37.5 °C</div></div>
+                </div>
+              </div>
+              <div class="config-section">
+                <h4>🛡️ 安全限值</h4>
+                <div class="config-grid">
+                  <div class="config-item"><label>MAP 最低限值</label><input type="number" value="55" min="40" max="80"><div class="ci-unit">触发紧急制动 (mmHg)</div></div>
+                  <div class="config-item"><label>SpO₂ 最低限值</label><input type="number" value="88" min="80" max="95"><div class="ci-unit">触发紧急制动 (%)</div></div>
+                  <div class="config-item"><label>血糖最高限值</label><input type="number" value="180" min="150" max="300"><div class="ci-unit">触发紧急制动 (mg/dL)</div></div>
+                  <div class="config-item"><label>最大调整步长</label><input type="number" value="10" min="1" max="50"><div class="ci-unit">单次调整上限 (%)</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>📈 实时参数曲线</h3><span style="font-size:11px;color:var(--text-muted)">模拟数据</span></div>
+            <div class="cc-card-body"><div class="chart-area"><canvas id="paramCanvas" class="chart-canvas"></canvas></div></div>
+          </div>
+          <div style="margin-top:16px">
+            <div class="cc-card">
+              <div class="cc-card-header"><h3>🎛️ 控制器输出</h3></div>
+              <div class="cc-card-body"><div class="ctrl-output-grid" id="ctrl-outputs"></div></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="cc-card">
+            <div class="cc-card-header"><h3>🔒 安全审计日志</h3><span style="font-size:11px;color:var(--text-muted)">最近20条</span></div>
+            <div class="cc-card-body" style="max-height:520px;overflow-y:auto">
+              <table class="audit-table"><thead><tr><th>时间</th><th>事件</th><th>级别</th><th>状态</th></tr></thead><tbody id="audit-body"></tbody></table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Tab 2: 控制器选型 -->
+    <div class="tab-content" id="tab-algo">
+      <div class="two-col fade-in">
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>⚙️ PID 控制器</h3><span class="cc-badge info">经典算法</span></div>
+          <div class="cc-card-body">
+            <div class="config-grid">
+              <div class="config-item"><label>比例系数 Kp</label><input type="number" value="1.2" step="0.1"><div class="ci-unit">推荐: 0.8-2.0</div></div>
+              <div class="config-item"><label>积分系数 Ki</label><input type="number" value="0.5" step="0.1"><div class="ci-unit">推荐: 0.2-1.0</div></div>
+              <div class="config-item"><label>微分系数 Kd</label><input type="number" value="0.1" step="0.05"><div class="ci-unit">推荐: 0.05-0.3</div></div>
+              <div class="config-item"><label>采样周期 T</label><input type="number" value="5" min="1" max="60"><div class="ci-unit">秒</div></div>
+            </div>
+            <div style="margin-top:14px"><h4 style="font-size:12px;color:var(--text-muted);margin-bottom:8px">算法特点</h4>
+              <ul style="font-size:12px;color:var(--text-muted);line-height:1.8;padding-left:16px">
+                <li>结构简单，易于理解和调试</li><li>实时性好，计算开销极低</li><li>适合单参数稳态控制</li><li>对系统模型精度要求低</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>🧮 MPC 模型预测控制器</h3><span class="cc-badge research">高级算法</span></div>
+          <div class="cc-card-body">
+            <div class="config-grid">
+              <div class="config-item"><label>预测时域 Np</label><input type="number" value="20" min="5" max="50"><div class="ci-unit">推荐: 10-30</div></div>
+              <div class="config-item"><label>控制时域 Nc</label><input type="number" value="5" min="1" max="15"><div class="ci-unit">推荐: 3-10</div></div>
+              <div class="config-item"><label>权重矩阵 Q</label><input type="number" value="10" min="1" max="100"><div class="ci-unit">误差惩罚权重</div></div>
+              <div class="config-item"><label>权重矩阵 R</label><input type="number" value="1" min="0.1" max="10"><div class="ci-unit">控制量惩罚权重</div></div>
+            </div>
+            <div style="margin-top:14px"><h4 style="font-size:12px;color:var(--text-muted);margin-bottom:8px">算法特点</h4>
+              <ul style="font-size:12px;color:var(--text-muted);line-height:1.8;padding-left:16px">
+                <li>可处理多变量耦合控制</li><li>显式考虑约束条件</li><li>预测未来系统行为</li><li>计算复杂度较高，需优化求解器</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Tab 3: 试运行监控 -->
+    <div class="tab-content" id="tab-monitor">
+      <div class="fade-in">
+        <div class="cc-card" style="margin-bottom:16px">
+          <div class="cc-card-header"><h3>🎬 模拟场景回放</h3></div>
+          <div class="cc-card-body">
+            <div class="sim-controls">
+              <button class="sim-btn" onclick="loadScenario('trauma')">🩸 创伤失血</button>
+              <button class="sim-btn" onclick="loadScenario('sepsis')">🦠 脓毒症休克</button>
+              <button class="sim-btn" onclick="loadScenario('cardiac')">❤️ 心源性休克</button>
+              <button class="sim-btn" onclick="loadScenario('resp')">🫁 呼吸衰竭</button>
+              <button class="sim-btn" onclick="loadScenario('diabetic')">💉 糖尿病酮症</button>
+              <div style="flex:1"></div>
+              <button class="sim-btn primary" id="sim-play-btn" onclick="toggleSimulation()">▶ 启动仿真</button>
+              <button class="sim-btn danger" onclick="stopSimulation()">⏹ 紧急停止</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
+              <div class="sim-progress"><div class="sim-progress-fill" id="sim-progress-fill" style="width:0%"></div></div>
+              <div class="sim-time" id="sim-time">00:00:00 / 01:00:00</div>
+            </div>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="cc-card"><div class="cc-card-header"><h3>📈 仿真参数曲线</h3></div><div class="cc-card-body"><div class="chart-area"><canvas id="simCanvas" class="chart-canvas"></canvas></div></div></div>
+          <div class="cc-card"><div class="cc-card-header"><h3>📊 控制效果评估</h3></div><div class="cc-card-body">
+            <table class="audit-table"><thead><tr><th>参数</th><th>目标值</th><th>均值</th><th>标准差</th><th>达标率</th><th>评价</th></tr></thead>
+              <tbody>
+                <tr><td>MAP</td><td class="mono">70 mmHg</td><td class="mono">69.2</td><td class="mono">3.1</td><td class="mono">92.3%</td><td><span class="cc-badge low">优秀</span></td></tr>
+                <tr><td>SpO₂</td><td class="mono">95 %</td><td class="mono">94.8</td><td class="mono">1.2</td><td class="mono">96.1%</td><td><span class="cc-badge low">优秀</span></td></tr>
+                <tr><td>血糖</td><td class="mono">110 mg/dL</td><td class="mono">115.4</td><td class="mono">18.6</td><td class="mono">84.7%</td><td><span class="cc-badge medium">良好</span></td></tr>
+                <tr><td>体温</td><td class="mono">36.5 °C</td><td class="mono">36.6</td><td class="mono">0.3</td><td class="mono">98.2%</td><td><span class="cc-badge low">优秀</span></td></tr>
+              </tbody>
+            </table>
+          </div></div>
+        </div>
+      </div>
+    </div>
+    <!-- Tab 4: 安全审计 -->
+    <div class="tab-content" id="tab-audit">
+      <div class="fade-in">
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>🔒 安全审计日志</h3>
+            <div style="display:flex;gap:8px">
+              <select style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--bg);color:var(--text)" id="audit-filter">
+                <option value="all">全部级别</option><option value="info">信息</option><option value="warn">警告</option><option value="error">错误</option><option value="critical">严重</option>
+              </select>
+            </div>
+          </div>
+          <div class="cc-card-body" style="max-height:480px;overflow-y:auto">
+            <table class="audit-table" id="audit-full-table"><thead><tr><th style="width:140px">时间戳</th><th>事件描述</th><th style="width:80px">级别</th><th style="width:80px">来源</th><th style="width:80px">状态</th></tr></thead><tbody id="audit-full-body"></tbody></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer class="cc-footer">
+    <span>CCERRP 生理闭环控制研究平台 · 实验环境 v0.9.2</span>
+    <span>数据仅供技术验证 · 不具备临床决策参考价值</span>
+  </footer>
+</div>
+<script>
+// Clock
+function updateClock(){var n=new Date(),h=String(n.getHours()).padStart(2,'0'),m=String(n.getMinutes()).padStart(2,'0'),s=String(n.getSeconds()).padStart(2,'0');document.getElementById('clock').textContent=h+':'+m+':'+s}
+setInterval(updateClock,1000);updateClock();
+
+// Tab switching
+function switchTab(tabId){
+  document.querySelectorAll('.tab-content').forEach(function(e){e.classList.remove('active')});
+  document.querySelectorAll('.tab-btn').forEach(function(e){e.classList.remove('active')});
+  document.getElementById(tabId).classList.add('active');
+  var btns=document.querySelectorAll('.tab-btn');
+  var idx=['tab-config','tab-algo','tab-monitor','tab-audit'].indexOf(tabId);
+  if(idx>=0&&btns[idx])btns[idx].classList.add('active');
+  if(tabId==='tab-monitor')setTimeout(renderSimChart,100);
+}
+
+// Controller outputs
+var ctrlOutputs=[
+  {label:'血管加压素输出',value:'0.04',unit:'U/min',pct:40,color:'green',status:'active'},
+  {label:'多巴胺输出',value:'5.2',unit:'μg/kg/min',pct:52,color:'blue',status:'active'},
+  {label:'FiO₂ 调节',value:'45',unit:'%',pct:45,color:'blue',status:'active'},
+  {label:'胰岛素泵速',value:'2.1',unit:'U/h',pct:21,color:'orange',status:'active'},
+  {label:'加温装置功率',value:'0',unit:'W',pct:0,color:'green',status:'idle'},
+  {label:'控制模式',value:'PID',unit:'自动',pct:100,color:'green',status:'active'}
+];
+function renderCtrlOutputs(){
+  var el=document.getElementById('ctrl-outputs'),h='';
+  ctrlOutputs.forEach(function(c){
+    h+='<div class="ctrl-card"><div class="cc-label">'+c.label+'</div><div class="cc-value '+c.status+'">'+c.value+'<span class="cc-unit">'+c.unit+'</span></div><div class="cc-bar"><div class="cc-bar-fill '+c.color+'" style="width:'+c.pct+'%"></div></div></div>';
+  });
+  el.innerHTML=h;
+}
+
+// Audit logs
+var auditLogs=[
+  {time:'14:23:05',desc:'闭环控制周期 #1247 完成',level:'info',src:'控制器',status:'正常'},
+  {time:'14:23:00',desc:'MAP 采样值 69.8 mmHg',level:'info',src:'传感器',status:'正常'},
+  {time:'14:22:55',desc:'PID 输出调整: 血管加压素 +0.002 U/min',level:'info',src:'控制器',status:'正常'},
+  {time:'14:22:30',desc:'SpO₂ 采样值 94.5% - 接近下限',level:'warn',src:'传感器',status:'关注'},
+  {time:'14:22:00',desc:'FiO₂ 自动调节: 44% → 45%',level:'info',src:'执行器',status:'正常'},
+  {time:'14:21:45',desc:'安全边界检查通过',level:'info',src:'安全模块',status:'正常'},
+  {time:'14:21:00',desc:'闭环控制周期 #1246 完成',level:'info',src:'控制器',status:'正常'},
+  {time:'14:20:30',desc:'血糖预测模型误差: +2.1 mg/dL',level:'warn',src:'预测器',status:'关注'},
+  {time:'14:20:00',desc:'体温控制目标已达 - 维持阶段',level:'info',src:'控制器',status:'正常'},
+  {time:'14:19:30',desc:'MPC 优化求解耗时 12ms < 阈值',level:'info',src:'求解器',status:'正常'},
+  {time:'14:18:00',desc:'系统自检完成 - 所有模块正常',level:'info',src:'系统',status:'正常'},
+  {time:'14:15:00',desc:'仿真场景: 创伤失血模型 加载完成',level:'info',src:'场景引擎',status:'正常'},
+  {time:'14:10:00',desc:'实验 #25 启动 - PID + MAP控制',level:'info',src:'系统',status:'正常'},
+  {time:'13:45:00',desc:'实验 #24 完成 - 仿真时长 60分钟',level:'info',src:'系统',status:'完成'},
+  {time:'13:30:00',desc:'实验 #24 安全边界触发: SpO₂ 瞬时降至89%',level:'warn',src:'安全模块',status:'制动'},
+  {time:'13:25:00',desc:'实验 #24 启动 - MPC + 多参数联合',level:'info',src:'系统',status:'正常'}
+];
+function renderAuditTable(){
+  var el=document.getElementById('audit-body'),h='';
+  auditLogs.forEach(function(l){
+    var lc={info:'low',warn:'medium',error:'high',critical:'critical'}[l.level]||'info';
+    var lt={info:'信息',warn:'警告',error:'错误',critical:'严重'}[l.level]||l.level;
+    h+='<tr><td class="mono">'+l.time+'</td><td>'+l.desc+'</td><td><span class="cc-badge '+lc+'">'+lt+'</span></td><td class="mono" style="font-size:11px">'+l.status+'</td></tr>';
+  });
+  el.innerHTML=h;
+}
+function renderAuditFullTable(){
+  var el=document.getElementById('audit-full-body'),h='';
+  auditLogs.forEach(function(l){
+    var lc={info:'low',warn:'medium',error:'high',critical:'critical'}[l.level]||'info';
+    var lt={info:'信息',warn:'警告',error:'错误',critical:'严重'}[l.level]||l.level;
+    h+='<tr><td class="mono">'+l.time+'</td><td>'+l.desc+'</td><td><span class="cc-badge '+lc+'">'+lt+'</span></td><td class="mono" style="font-size:11px">'+l.src+'</td><td class="mono" style="font-size:11px">'+l.status+'</td></tr>';
+  });
+  el.innerHTML=h;
+}
+document.getElementById('audit-filter').addEventListener('change',function(){
+  var val=this.value,rows=document.getElementById('audit-full-body').querySelectorAll('tr');
+  rows.forEach(function(r){
+    if(val==='all'){r.style.display='';return}
+    var b=r.querySelector('.cc-badge'),txt=b?b.textContent:'';
+    var m={'信息':'info','警告':'warn','错误':'error','严重':'critical'};
+    r.style.display=m[txt]===val?'':'none';
+  });
+});
+
+// Parameter chart
+var paramHistory={map:[],spo2:[]};
+function pushParamData(){
+  paramHistory.map.push({v:65+Math.random()*12});
+  paramHistory.spo2.push({v:91+Math.random()*7});
+  if(paramHistory.map.length>60){paramHistory.map.shift();paramHistory.spo2.shift()}
+}
+function renderParamChart(){
+  var canvas=document.getElementById('paramCanvas');if(!canvas)return;
+  var ctx=canvas.getContext('2d'),rect=canvas.parentElement.getBoundingClientRect();
+  canvas.width=rect.width;canvas.height=180;
+  var padL=40,padR=10,padT=10,padB=24,w=canvas.width-padL-padR,h=canvas.height-padT-padB;
+  ctx.strokeStyle='rgba(255,255,255,0.06)';ctx.lineWidth=1;
+  for(var g=0;g<5;g++){var gy=padT+h*(g/4);ctx.beginPath();ctx.moveTo(padL,gy);ctx.lineTo(padL+w,gy);ctx.stroke()}
+  drawLine(ctx,paramHistory.map,padL,padT,w,h,0,120,'#3B82F6',2);
+  var s2=paramHistory.spo2.map(function(p){return{v:(p.v/100)*120}});
+  drawLine(ctx,s2,padL,padT,w,h,0,120,'#10B981',2);
+  ctx.font='10px sans-serif';
+  ctx.fillStyle='#3B82F6';ctx.fillRect(padL+10,padT+4,12,3);ctx.fillText('MAP (mmHg)',padL+26,padT+10);
+  ctx.fillStyle='#10B981';ctx.fillRect(padL+110,padT+4,12,3);ctx.fillText('SpO₂ (%)',padL+126,padT+10);
+  ctx.fillStyle='#8899AA';ctx.font='9px sans-serif';ctx.textAlign='right';
+  for(var g=0;g<5;g++){var gy=padT+h*(g/4);ctx.fillText(Math.round(120*(1-g/4)),padL-6,gy+3)}
+}
+function drawLine(ctx,data,padL,padT,w,h,minV,maxV,color,lw){
+  if(data.length<2)return;ctx.beginPath();
+  data.forEach(function(p,i){var x=padL+w*(i/(data.length-1)),y=padT+h*(1-(p.v-minV)/(maxV-minV));if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});
+  ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.stroke();
+  ctx.lineTo(padL+w,padT+h);ctx.lineTo(padL,padT+h);ctx.closePath();
+  var grad=ctx.createLinearGradient(0,padT,0,padT+h);
+  grad.addColorStop(0,color.replace(')',',0.15)').replace('rgb','rgba'));
+  grad.addColorStop(1,color.replace(')',',0.01)').replace('rgb','rgba'));
+  ctx.fillStyle=grad;ctx.fill();
+}
+
+// Simulation
+var simData={map:[],spo2:[]},simRunning=false,simTime=0,simTotal=3600,simInterval;
+function renderSimChart(){
+  var canvas=document.getElementById('simCanvas');if(!canvas)return;
+  var ctx=canvas.getContext('2d'),rect=canvas.parentElement.getBoundingClientRect();
+  canvas.width=rect.width;canvas.height=180;
+  var padL=40,padR=10,padT=10,padB=24,w=canvas.width-padL-padR,h=canvas.height-padT-padB;
+  ctx.strokeStyle='rgba(255,255,255,0.06)';
+  for(var g=0;g<5;g++){var gy=padT+h*(g/4);ctx.beginPath();ctx.moveTo(padL,gy);ctx.lineTo(padL+w,gy);ctx.stroke()}
+  if(simData.map.length>1){
+    drawLine(ctx,simData.map,padL,padT,w,h,50,110,'#EF4444',2);
+    var s2=simData.spo2.map(function(p){return{v:(p.v/100)*110}});
+    drawLine(ctx,s2,padL,padT,w,h,50,110,'#3B82F6',2);
+  }
+  ctx.font='10px sans-serif';
+  ctx.fillStyle='#EF4444';ctx.fillRect(padL+10,padT+4,12,3);ctx.fillText('MAP',padL+26,padT+10);
+  ctx.fillStyle='#3B82F6';ctx.fillRect(padL+70,padT+4,12,3);ctx.fillText('SpO₂',padL+86,padT+10);
+}
+function loadScenario(t){alert('已加载场景: '+{trauma:'创伤失血',sepsis:'脓毒症休克',cardiac:'心源性休克',resp:'呼吸衰竭',diabetic:'糖尿病酮症'}[t])}
+function toggleSimulation(){if(simRunning)pauseSimulation();else startSimulation()}
+function startSimulation(){
+  simRunning=true;var btn=document.getElementById('sim-play-btn');btn.textContent='⏸ 暂停';btn.classList.remove('primary');btn.classList.add('active-btn');
+  simInterval=setInterval(function(){
+    simTime++;if(simTime>=simTotal){stopSimulation();return}
+    simData.map.push({v:65+Math.random()*12});simData.spo2.push({v:90+Math.random()*8});
+    if(simData.map.length>200){simData.map.shift();simData.spo2.shift()}
+    document.getElementById('sim-progress-fill').style.width=(simTime/simTotal*100).toFixed(1)+'%';
+    document.getElementById('sim-time').textContent=formatTime(simTime)+' / '+formatTime(simTotal);
+    renderSimChart();
+  },100);
+}
+function pauseSimulation(){simRunning=false;clearInterval(simInterval);var btn=document.getElementById('sim-play-btn');btn.textContent='▶ 继续';btn.classList.remove('active-btn');btn.classList.add('primary')}
+function stopSimulation(){simRunning=false;clearInterval(simInterval);simTime=0;simData={map:[],spo2:[]};var btn=document.getElementById('sim-play-btn');btn.textContent='▶ 启动仿真';btn.classList.remove('active-btn');btn.classList.add('primary');document.getElementById('sim-progress-fill').style.width='0%';document.getElementById('sim-time').textContent='00:00:00 / 01:00:00';renderSimChart()}
+function formatTime(s){var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60;return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')}
+
+setInterval(function(){pushParamData();renderParamChart()},2000);
+renderCtrlOutputs();renderAuditTable();renderAuditFullTable();
+for(var i=0;i<30;i++)pushParamData();
+setTimeout(renderParamChart,100);
+window.addEventListener('resize',function(){renderParamChart();renderSimChart()});
+</script>
+</body>
+</html>

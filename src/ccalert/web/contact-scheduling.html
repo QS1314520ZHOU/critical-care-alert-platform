@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP — 通讯录与值班排班</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📞</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.cc-main{flex:1;display:flex;flex-direction:column;background:var(--cc-bg)}
+.cc-content{flex:1;padding:20px 24px;overflow-y:auto}
+
+/* Tabs */
+.cs-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:20px}
+.cs-tab{padding:10px 20px;font-size:14px;font-weight:500;color:var(--cc-text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}
+.cs-tab:hover{color:var(--cc-primary);background:var(--cc-primary-light);border-radius:8px 8px 0 0}
+.cs-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);font-weight:600}
+
+/* 3-column */
+.cs-body{display:grid;grid-template-columns:300px 1fr 300px;gap:20px}
+@media(max-width:1400px){.cs-body{grid-template-columns:260px 1fr 260px}}
+@media(max-width:1100px){.cs-body{grid-template-columns:1fr}}
+
+/* Card */
+.cs-card{background:white;border-radius:12px;box-shadow:var(--cc-shadow-card);overflow:hidden}
+.cs-card-header{padding:14px 18px;border-bottom:1px solid var(--cc-border);display:flex;align-items:center;justify-content:space-between}
+.cs-card-header h3{font-size:15px;font-weight:600}
+.cs-card-body{padding:14px 18px}
+.cs-card-body.np{padding:0}
+
+/* Contact list */
+.cs-search{padding:12px 14px;border-bottom:1px solid var(--cc-border)}
+.cs-search input{width:100%;padding:8px 12px;border:1px solid var(--cc-border);border-radius:8px;font-size:13px;outline:none}
+.cs-search input:focus{border-color:var(--cc-primary);box-shadow:0 0 0 3px var(--cc-primary-light)}
+.cs-filter{padding:8px 14px;border-bottom:1px solid var(--cc-border);display:flex;gap:6px;flex-wrap:wrap}
+.cs-filter-chip{padding:4px 12px;border-radius:20px;font-size:11px;border:1px solid var(--cc-border);background:white;cursor:pointer;transition:all .2s}
+.cs-filter-chip:hover,.cs-filter-chip.active{background:var(--cc-primary);color:white;border-color:var(--cc-primary)}
+.cs-contact-list{max-height:calc(100vh - 400px);overflow-y:auto}
+.cs-contact{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--cc-border-light);cursor:pointer;transition:background .15s}
+.cs-contact:hover,.cs-contact.active{background:var(--cc-bg-hover)}
+.cs-avatar{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:white;flex-shrink:0;position:relative}
+.cs-avatar.a1{background:#2563EB}.cs-avatar.a2{background:#7C3AED}.cs-avatar.a3{background:#EA580C}
+.cs-avatar.a4{background:#059669}.cs-avatar.a5{background:#DC2626}.cs-avatar.a6{background:#0891B2}
+.cs-online{position:absolute;bottom:0;right:0;width:10px;height:10px;border-radius:50%;border:2px solid white}
+.cs-online.on{background:#16A34A}.cs-online.busy{background:#D97706}.cs-online.off{background:#9CA3AF}
+.cs-contact-info{flex:1;min-width:0}
+.cs-contact-name{font-size:13px;font-weight:600}
+.cs-contact-role{font-size:11px;color:var(--cc-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-contact-phone{font-size:11px;color:var(--cc-primary);white-space:nowrap}
+
+/* Schedule grid */
+.cs-schedule-header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--cc-border)}
+.cs-schedule-header h3{font-size:15px;font-weight:600}
+.cs-view-toggle{display:flex;gap:0;border:1px solid var(--cc-border);border-radius:8px;overflow:hidden}
+.cs-view-btn{padding:6px 14px;font-size:12px;border:none;background:white;cursor:pointer;font-weight:500;transition:all .2s}
+.cs-view-btn.active{background:var(--cc-primary);color:white}
+.cs-schedule-grid{overflow-x:auto}
+.cs-sched-table{width:100%;border-collapse:collapse;min-width:600px}
+.cs-sched-table th{padding:10px 8px;text-align:center;font-size:11px;font-weight:600;color:var(--cc-text-secondary);background:var(--cc-bg);border-bottom:1px solid var(--cc-border);white-space:nowrap}
+.cs-sched-table th:first-child{text-align:left;padding-left:14px;width:120px}
+.cs-sched-table td{padding:8px;text-align:center;border-bottom:1px solid var(--cc-border-light);font-size:12px}
+.cs-sched-table td:first-child{text-align:left;padding-left:14px;font-weight:600;font-size:13px}
+.cs-sched-table tr:hover td{background:var(--cc-bg-hover)}
+.cs-shift{display:inline-block;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;min-width:52px}
+.cs-shift.day{background:#DBEAFE;color:#1D4ED8}
+.cs-shift.eve{background:#FEF3C7;color:#92400E}
+.cs-shift.night{background:#E0E7FF;color:#3730A3}
+.cs-shift.off{background:#F3F4F6;color:#9CA3AF}
+.cs-shift.oncall{background:#FCE7F3;color:#9D174D}
+
+/* Detail panel */
+.cs-detail-section{margin-bottom:16px}
+.cs-detail-title{font-size:12px;font-weight:600;color:var(--cc-text-secondary);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px}
+.cs-detail-item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}
+.cs-detail-item .icon{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.cs-detail-item .icon.blue{background:var(--cc-info-bg)}
+.cs-detail-item .icon.green{background:var(--cc-low-bg)}
+.cs-detail-item .icon.orange{background:var(--cc-high-bg)}
+.cs-detail-item .text .name{font-weight:600;font-size:13px}
+.cs-detail-item .text .sub{font-size:11px;color:var(--cc-text-muted)}
+
+/* Notification order */
+.cs-notif-order{display:flex;flex-direction:column;gap:8px}
+.cs-notif-step{display:flex;align-items:center;gap:10px;font-size:12px}
+.cs-notif-num{width:22px;height:22px;border-radius:50%;background:var(--cc-primary);color:white;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.cs-notif-num.done{background:var(--cc-low)}
+.cs-notif-line{width:2px;height:12px;background:var(--cc-border);margin-left:10px}
+
+/* Bottom */
+.cs-bottom{display:flex;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid var(--cc-border);flex-wrap:wrap}
+.cs-btn{padding:9px 20px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .2s}
+.cs-btn-primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary)}
+.cs-btn-primary:hover{background:var(--cc-primary-dark)}
+.cs-btn-outline{background:white;color:var(--cc-primary);border-color:var(--cc-primary)}
+.cs-btn-outline:hover{background:var(--cc-primary-light)}
+.cs-btn-green{background:var(--cc-low);color:white;border-color:var(--cc-low)}
+.cs-btn-green:hover{background:#15803D}
+.cs-btn-orange{background:var(--cc-high);color:white;border-color:var(--cc-high)}
+.cs-btn-orange:hover{background:#C2410C}
+
+/* Week nav */
+.cs-week-nav{display:flex;align-items:center;gap:12px}
+.cs-week-nav button{padding:4px 10px;border:1px solid var(--cc-border);border-radius:6px;background:white;cursor:pointer;font-size:13px}
+.cs-week-nav button:hover{background:var(--cc-bg-hover)}
+.cs-week-nav span{font-size:13px;font-weight:600}
+
+/* Toast */
+#toast{display:none;position:fixed;bottom:30px;right:30px;background:#1A2332;color:white;padding:12px 24px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:var(--cc-shadow-lg)}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo">
+    <div class="logo-icon">🏥</div>
+    <div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div>
+  </div>
+  <nav class="cc-sidebar-nav">
+    <div class="cc-nav-group-label">临床业务</div>
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">首页概览</span></a>
+    <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+    <a href="/device-mgmt" class="cc-nav-item"><span class="nav-icon">🩺</span><span class="nav-label">设备管理</span></a>
+    <a href="/emergency-cart" class="cc-nav-item"><span class="nav-icon">🚑</span><span class="nav-label">物资管理</span></a>
+    <div class="cc-nav-group-label">通讯与排班</div>
+    <a href="/contact-scheduling" class="cc-nav-item active"><span class="nav-icon">📞</span><span class="nav-label">通讯排班</span></a>
+    <div class="cc-nav-group-label">预警与数据</div>
+    <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">告警管理</span></a>
+    <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📂</span><span class="nav-label">数据中心</span></a>
+    <div class="cc-nav-group-label">系统</div>
+    <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+  </nav>
+</aside>
+
+<div class="cc-main">
+<header class="cc-header">
+  <div class="cc-header-left"><h1 class="cc-header-title">📞 通讯录与值班排班</h1></div>
+  <div class="cc-header-right">
+    <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索人员/科室..."></div>
+    <div class="cc-header-bell" title="通知">🔔<span class="bell-count">5</span></div>
+    <div class="cc-header-user"><div class="user-info"><div class="user-name">陈主任</div><div class="user-role">ICU 科室管理</div></div></div>
+  </div>
+</header>
+
+<div class="cc-content">
+  <!-- Tabs -->
+  <div class="cs-tabs">
+    <div class="cs-tab" onclick="switchTab(this)">通讯录</div>
+    <div class="cs-tab active" onclick="switchTab(this)">排班管理</div>
+    <div class="cs-tab" onclick="switchTab(this)">班次偏好</div>
+    <div class="cs-tab" onclick="switchTab(this)">通知路由测试</div>
+  </div>
+
+  <!-- 3-column body -->
+  <div class="cs-body">
+    <!-- Left: 通讯录 -->
+    <div>
+      <div class="cs-card">
+        <div class="cs-card-header"><h3>👥 通讯录</h3></div>
+        <div class="cs-card-body np">
+          <div class="cs-search"><input type="text" placeholder="🔍 搜索姓名/工号..." id="contact-search" oninput="filterContacts()"></div>
+          <div class="cs-filter" id="dept-filter"></div>
+          <div class="cs-contact-list" id="contact-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: 排班表 -->
+    <div>
+      <div class="cs-card">
+        <div class="cs-schedule-header">
+          <h3>📅 本周排班</h3>
+          <div style="display:flex;align-items:center;gap:12px">
+            <div class="cs-week-nav">
+              <button onclick="changeWeek(-1)">◀</button>
+              <span id="week-label">2026年8月10日 — 8月16日</span>
+              <button onclick="changeWeek(1)">▶</button>
+            </div>
+            <div class="cs-view-toggle">
+              <button class="cs-view-btn active">周视图</button>
+              <button class="cs-view-btn">月视图</button>
+            </div>
+          </div>
+        </div>
+        <div class="cs-card-body np">
+          <div class="cs-schedule-grid">
+            <table class="cs-sched-table">
+              <thead>
+                <tr><th>角色/姓名</th><th>周一<br><span style="font-weight:400">8/10</span></th><th>周二<br><span style="font-weight:400">8/11</span></th><th>周三<br><span style="font-weight:400">8/12</span></th><th>周四<br><span style="font-weight:400">8/13</span></th><th>周五<br><span style="font-weight:400">8/14</span></th><th>周六<br><span style="font-weight:400">8/15</span></th><th>周日<br><span style="font-weight:400">8/16</span></th></tr>
+              </thead>
+              <tbody id="schedule-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div style="display:flex;gap:16px;margin-top:12px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:6px;font-size:12px"><span class="cs-shift day">白班</span></div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:12px"><span class="cs-shift eve">小夜</span></div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:12px"><span class="cs-shift night">大夜</span></div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:12px"><span class="cs-shift off">休息</span></div>
+        <div style="display:flex;align-items:center;gap:6px;font-size:12px"><span class="cs-shift oncall">待命</span></div>
+      </div>
+    </div>
+
+    <!-- Right: 排班详情 -->
+    <div>
+      <div class="cs-card" style="margin-bottom:16px">
+        <div class="cs-card-header"><h3>📋 排班详情</h3></div>
+        <div class="cs-card-body" id="detail-panel">
+          <div style="text-align:center;padding:30px 0;color:var(--cc-text-muted);font-size:13px">点击排班表中的班次查看详情</div>
+        </div>
+      </div>
+      <div class="cs-card">
+        <div class="cs-card-header"><h3>🔔 通知次序</h3></div>
+        <div class="cs-card-body" id="notif-panel">
+          <div class="cs-notif-order" id="notif-order"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom actions -->
+  <!-- Notification Routing Test -->
+  <div class="cs-card" style="margin-top:16px">
+    <div class="cs-card-header"><h3>🔔 通知路由测试（模拟RiskEvent场景）</h3></div>
+    <div class="cs-card-body">
+      <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px">
+        <div style="flex:1;min-width:140px">
+          <label style="display:block;font-size:11px;color:var(--cc-text-secondary);margin-bottom:4px;font-weight:600">事件类型</label>
+          <select id="test-event-type" style="width:100%;padding:8px 10px;border:1px solid var(--cc-border);border-radius:8px;font-size:13px;font-family:var(--cc-font)">
+            <option>心跳骤停</option><option>呼吸衰竭</option><option>严重脓毒症</option><option>急性心梗</option><option>大出血</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:120px">
+          <label style="display:block;font-size:11px;color:var(--cc-text-secondary);margin-bottom:4px;font-weight:600">风险等级</label>
+          <select id="test-risk-level" style="width:100%;padding:8px 10px;border:1px solid var(--cc-border);border-radius:8px;font-size:13px;font-family:var(--cc-font)">
+            <option style="color:#DC2626">🔴 红色（最高）</option><option style="color:#EA580C">🟠 橙色（高）</option><option style="color:#D97706">🟡 黄色（中）</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:120px">
+          <label style="display:block;font-size:11px;color:var(--cc-text-secondary);margin-bottom:4px;font-weight:600">发生位置</label>
+          <select id="test-location" style="width:100%;padding:8px 10px;border:1px solid var(--cc-border);border-radius:8px;font-size:13px;font-family:var(--cc-font)">
+            <option>ICU一区</option><option>ICU二区</option><option>ICU三区</option><option>急诊ICU</option><option>心内科CCU</option>
+          </select>
+        </div>
+        <div style="flex:2;min-width:200px">
+          <label style="display:block;font-size:11px;color:var(--cc-text-secondary);margin-bottom:4px;font-weight:600">事件描述（可选）</label>
+          <input type="text" id="test-desc" placeholder="床位12患者心跳骤停，需立即响应！" style="width:100%;padding:8px 10px;border:1px solid var(--cc-border);border-radius:8px;font-size:13px;font-family:var(--cc-font)">
+        </div>
+        <button class="cs-btn cs-btn-primary" style="height:38px" onclick="runNotifTest()">▶ 开始测试</button>
+      </div>
+      <div style="display:flex;gap:24px;align-items:center;padding:12px 16px;background:var(--cc-bg);border-radius:8px">
+        <div style="text-align:center"><div style="font-size:11px;color:var(--cc-text-secondary)">预计通知</div><div style="font-size:22px;font-weight:700;color:var(--cc-info)" id="test-notify-count">16 人</div></div>
+        <div style="text-align:center"><div style="font-size:11px;color:var(--cc-text-secondary)">预计耗时</div><div style="font-size:22px;font-weight:700;color:var(--cc-warning)" id="test-notify-time">18 秒</div></div>
+        <div style="text-align:center"><div style="font-size:11px;color:var(--cc-text-secondary)">预计触达率</div><div style="font-size:22px;font-weight:700;color:var(--cc-success)" id="test-notify-rate">100%</div></div>
+        <div style="margin-left:auto"><button class="cs-btn cs-btn-outline" onclick="showToast('测试详情已打开')">📊 查看测试详情</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="cs-bottom">
+    <button class="cs-btn cs-btn-primary" onclick="showToast('排班统计已生成')">📊 排班统计</button>
+    <button class="cs-btn cs-btn-orange" onclick="showToast('正在检测排班冲突...')">⚠️ 冲突检测</button>
+    <button class="cs-btn cs-btn-outline" onclick="showToast('调班申请已提交')">🔄 调班申请</button>
+    <button class="cs-btn cs-btn-green" onclick="showToast('导出排班表...')">📥 导出排班</button>
+    <button class="cs-btn cs-btn-outline" onclick="showToast('通知测试已发送')">📢 通知测试</button>
+  </div>
+
+  <div id="toast"></div>
+</div>
+</div>
+
+<script>
+const roles = [
+  {name:'张明 主任医师',role:'ICU主任',avatar:'a1'},
+  {name:'李华 副主任医师',role:'副主任',avatar:'a2'},
+  {name:'王芳 主治医师',role:'主治医师',avatar:'a3'},
+  {name:'赵敏 主治医师',role:'主治医师',avatar:'a4'},
+  {name:'刘洋 住院医师',role:'住院医师',avatar:'a5'},
+  {name:'陈静 护士长',role:'护士长',avatar:'a6'},
+  {name:'周婷 责任护士',role:'责任护士',avatar:'a1'},
+];
+
+const shifts = ['day','day','eve','night','off','day','eve'];
+const shiftNames = {day:'白班',eve:'小夜',night:'大夜',off:'休息',oncall:'待命'};
+const shiftLabels = {day:'白班',eve:'小夜班',night:'大夜班',off:'休息',oncall:'值班待命'};
+
+const contacts = [
+  {name:'张明',role:'ICU主任医师',dept:'ICU',phone:'138****1001',online:'on',avatar:'a1'},
+  {name:'李华',role:'ICU副主任医师',dept:'ICU',phone:'138****1002',online:'on',avatar:'a2'},
+  {name:'王芳',role:'ICU主治医师',dept:'ICU',phone:'138****1003',online:'busy',avatar:'a3'},
+  {name:'赵敏',role:'ICU主治医师',dept:'ICU',phone:'138****1004',online:'off',avatar:'a4'},
+  {name:'刘洋',role:'ICU住院医师',dept:'ICU',phone:'138****1005',online:'on',avatar:'a5'},
+  {name:'陈静',role:'ICU护士长',dept:'护理部',phone:'138****1006',online:'on',avatar:'a6'},
+  {name:'周婷',role:'ICU责任护士',dept:'护理部',phone:'138****1007',online:'busy',avatar:'a1'},
+  {name:'孙丽',role:'急诊主治医师',dept:'急诊科',phone:'138****2001',online:'on',avatar:'a2'},
+  {name:'吴强',role:'麻醉科主任',dept:'麻醉科',phone:'138****3001',online:'off',avatar:'a3'},
+  {name:'郑梅',role:'药剂师',dept:'药剂科',phone:'138****4001',online:'on',avatar:'a4'},
+  {name:'黄磊',role:'呼吸治疗师',dept:'ICU',phone:'138****1008',online:'on',avatar:'a5'},
+  {name:'何雪',role:'ICU责任护士',dept:'护理部',phone:'138****1009',online:'off',avatar:'a6'},
+];
+
+let currentDept='全部';
+
+function renderContacts(){
+  const list=document.getElementById('contact-list');
+  const search=document.getElementById('contact-search').value.toLowerCase();
+  const filtered=contacts.filter(c=>{
+    const matchSearch=!search||c.name.includes(search)||c.role.includes(search);
+    const matchDept=currentDept==='全部'||c.dept===currentDept;
+    return matchSearch&&matchDept;
+  });
+  list.innerHTML=filtered.map(c=>`
+    <div class="cs-contact" onclick="showContactDetail('${c.name}','${c.role}','${c.phone}','${c.dept}')">
+      <div class="cs-avatar ${c.avatar}">
+        ${c.name[0]}
+        <div class="cs-online ${c.online}"></div>
+      </div>
+      <div class="cs-contact-info">
+        <div class="cs-contact-name">${c.name}</div>
+        <div class="cs-contact-role">${c.dept} · ${c.role}</div>
+      </div>
+      <div class="cs-contact-phone">📞</div>
+    </div>`).join('');
+}
+
+function renderDeptFilter(){
+  const depts=['全部',...new Set(contacts.map(c=>c.dept))];
+  document.getElementById('dept-filter').innerHTML=depts.map(d=>
+    `<div class="cs-filter-chip ${d===currentDept?'active':''}" onclick="setDept('${d}')">${d}</div>`
+  ).join('');
+}
+
+function setDept(d){currentDept=d;renderDeptFilter();renderContacts();}
+function filterContacts(){renderContacts();}
+
+function renderSchedule(){
+  const body=document.getElementById('schedule-body');
+  body.innerHTML=roles.map((r,ri)=>{
+    const cells=[0,1,2,3,4,5,6].map(di=>{
+      const si=(ri+di)%5;
+      const types=['day','day','eve','night','off'];
+      const type=types[si];
+      return `<td onclick="showShiftDetail('${r.name}','${r.role}',${di},'${type}')" style="cursor:pointer"><span class="cs-shift ${type}">${shiftNames[type]}</span></td>`;
+    }).join('');
+    return `<tr><td><div style="font-size:12px">${r.name}</div><div style="font-size:10px;color:var(--cc-text-muted)">${r.role}</div></td>${cells}</tr>`;
+  }).join('');
+}
+
+function showShiftDetail(name,role,dayIndex,shiftType){
+  const days=['周一','周二','周三','周四','周五','周六','周日'];
+  const c=contacts.find(c=>c.name.includes(name.split(' ')[0]))||contacts[0];
+  const panel=document.getElementById('detail-panel');
+  panel.innerHTML=`
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--cc-border)">
+      <div class="cs-avatar ${c.avatar}" style="width:48px;height:48px;font-size:20px">${c.name[0]}</div>
+      <div><div style="font-size:15px;font-weight:700">${name}</div><div style="font-size:12px;color:var(--cc-text-secondary)">${role}</div></div>
+    </div>
+    <div class="cs-detail-section">
+      <div class="cs-detail-title">联系方式</div>
+      <div class="cs-detail-item"><div class="icon blue">📱</div><div class="text"><div class="name">${c.phone}</div><div class="sub">手机</div></div></div>
+      <div class="cs-detail-item"><div class="icon green">📧</div><div class="text"><div class="name">${c.name}@hospital.com</div><div class="sub">工作邮箱</div></div></div>
+    </div>
+    <div class="cs-detail-section">
+      <div class="cs-detail-title">排班信息</div>
+      <div class="cs-detail-item"><div class="icon orange">📅</div><div class="text"><div class="name">${days[dayIndex]} · ${shiftLabels[shiftType]}</div><div class="sub">${shiftType==='off'?'当日休息':'值班时间 08:00-20:00'}</div></div></div>
+    </div>`;
+}
+
+function showContactDetail(name,role,phone,dept){
+  const c=contacts.find(c=>c.name===name);
+  const panel=document.getElementById('detail-panel');
+  panel.innerHTML=`
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--cc-border)">
+      <div class="cs-avatar ${c.avatar}" style="width:48px;height:48px;font-size:20px">${c.name[0]}</div>
+      <div><div style="font-size:15px;font-weight:700">${name}</div><div style="font-size:12px;color:var(--cc-text-secondary)">${dept} · ${role}</div></div>
+    </div>
+    <div class="cs-detail-section">
+      <div class="cs-detail-title">联系方式</div>
+      <div class="cs-detail-item"><div class="icon blue">📱</div><div class="text"><div class="name">${phone}</div><div class="sub">手机</div></div></div>
+      <div class="cs-detail-item"><div class="icon green">📧</div><div class="text"><div class="name">${name}@hospital.com</div><div class="sub">工作邮箱</div></div></div>
+      <div class="cs-detail-item"><div class="icon orange">🏢</div><div class="text"><div class="name">${dept}办公室</div><div class="sub">分机 6${Math.floor(Math.random()*900+100)}</div></div></div>
+    </div>`;
+}
+
+function renderNotifOrder(){
+  const steps=[
+    {name:'值班医师',method:'短信+系统推送',done:true},
+    {name:'主治医师',method:'系统推送',done:true},
+    {name:'科室主任',method:'电话+短信',done:false},
+    {name:'科总值班',method:'电话',done:false},
+  ];
+  document.getElementById('notif-order').innerHTML=steps.map((s,i)=>`
+    ${i>0?'<div class="cs-notif-line"></div>':''}
+    <div class="cs-notif-step">
+      <div class="cs-notif-num ${s.done?'done':''}">${i+1}</div>
+      <div><div style="font-weight:600">${s.name}</div><div style="font-size:11px;color:var(--cc-text-muted)">${s.method}</div></div>
+    </div>`).join('');
+}
+
+function switchTab(el){
+  document.querySelectorAll('.cs-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+}
+function changeWeek(dir){showToast(dir>0?'下一周':'上一周');}
+
+function runNotifTest(){
+  var eventType=document.getElementById('test-event-type').value;
+  var riskLevel=document.getElementById('test-risk-level').value;
+  var location=document.getElementById('test-location').value;
+  var countEl=document.getElementById('test-notify-count');
+  var timeEl=document.getElementById('test-notify-time');
+  var rateEl=document.getElementById('test-notify-rate');
+  countEl.textContent='计算中...';
+  timeEl.textContent='计算中...';
+  rateEl.textContent='计算中...';
+  setTimeout(function(){
+    var isRed=riskLevel.indexOf('红色')>-1;
+    var count=isRed?Math.floor(Math.random()*8+12):Math.floor(Math.random()*5+6);
+    var time=isRed?Math.floor(Math.random()*10+10):Math.floor(Math.random()*20+15);
+    var rate=Math.floor(Math.random()*5+95);
+    countEl.textContent=count+' 人';
+    timeEl.textContent=time+' 秒';
+    rateEl.textContent=rate+'%';
+    showToast('测试完成: '+eventType+' @ '+location+' ('+riskLevel+')');
+  },1500);
+}
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.style.display='block';
+  setTimeout(()=>t.style.display='none',2500);
+}
+
+document.addEventListener('DOMContentLoaded',function(){
+  renderDeptFilter();
+  renderContacts();
+  renderSchedule();
+  renderNotifOrder();
+});
+</script>
+</body>
+</html>

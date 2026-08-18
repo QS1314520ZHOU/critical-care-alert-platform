@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>转入ICU协同 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔄</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+/* Page-level reset for full-width variant */
+body{background:#F5F7FA;}
+.page-header{background:linear-gradient(135deg,#1565C0 0%,#0D47A1 100%);color:#fff;padding:16px 32px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:90;}
+.page-header .logo-area{display:flex;align-items:center;gap:14px;}
+.page-header .logo-area .logo-icon{width:40px;height:40px;background:#fff;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px;color:#1565C0;font-weight:700;}
+.page-header .logo-area .logo-text{font-size:18px;font-weight:700;letter-spacing:0.5px;}
+.page-header .logo-area .logo-sub{font-size:11px;opacity:.85;}
+.page-header h1{font-size:22px;font-weight:700;flex:1;text-align:center;}
+.page-header .header-right{display:flex;align-items:center;gap:16px;font-size:13px;}
+.page-header .bell{position:relative;cursor:pointer;font-size:20px;}
+.page-header .bell-count{position:absolute;top:-4px;right:-6px;background:#DC2626;color:#fff;font-size:10px;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;}
+.page-header .user-area{display:flex;align-items:center;gap:8px;}
+.page-header .user-avatar{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:16px;}
+.page-body{padding:20px 28px;max-width:1600px;margin:0 auto;}
+/* Three-column grid */
+.transfer-grid{display:grid;grid-template-columns:1fr 1.1fr 0.9fr;gap:18px;align-items:start;}
+@media(max-width:1300px){.transfer-grid{grid-template-columns:1fr 1fr;}}
+@media(max-width:900px){.transfer-grid{grid-template-columns:1fr;}}
+/* Sections */
+.section{background:#fff;border-radius:14px;box-shadow:0 2px 12px rgba(0,0,0,.06);overflow:hidden;}
+.section-header{padding:14px 20px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;justify-content:space-between;}
+.section-title{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;}
+.section-body{padding:16px 20px;}
+.section-title .num{width:24px;height:24px;border-radius:6px;background:#1565C0;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;}
+/* Form */
+.form-group{margin-bottom:14px;}
+.form-label{display:block;font-size:12px;font-weight:600;color:#6B7280;margin-bottom:5px;}
+.form-label .req{color:#DC2626;}
+.form-input,.form-select,.form-textarea{width:100%;padding:9px 12px;border:1px solid #E5E7EB;border-radius:8px;font-size:13px;font-family:var(--cc-font);transition:border-color .2s;background:#fff;}
+.form-input:focus,.form-select:focus,.form-textarea:focus{outline:none;border-color:#1565C0;box-shadow:0 0 0 3px rgba(21,101,192,.1);}
+.form-input-icon{position:relative;}
+.form-input-icon .icon{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#9CA3AF;font-size:14px;}
+.form-textarea{min-height:72px;resize:vertical;line-height:1.5;}
+.char-counter{font-size:11px;color:#9CA3AF;text-align:right;margin-top:3px;}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.form-checkbox{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;}
+.form-checkbox input[type="checkbox"]{width:16px;height:16px;accent-color:#1565C0;cursor:pointer;}
+.device-group{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;}
+.device-chip{display:flex;align-items:center;gap:6px;padding:7px 14px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;cursor:pointer;transition:all .15s;background:#fff;}
+.device-chip:hover{border-color:#1565C0;}
+.device-chip.checked{border-color:#1565C0;background:#EFF6FF;color:#1565C0;}
+.device-chip input{display:none;}
+/* Bed grid */
+.bed-legend{display:flex;gap:16px;margin-bottom:10px;font-size:11px;color:#6B7280;}
+.bed-legend span{display:flex;align-items:center;gap:5px;}
+.bed-legend .dot{width:10px;height:10px;border-radius:3px;}
+.bed-legend .dot.empty{background:#DCFCE7;border:1px solid #16A34A;}
+.bed-legend .dot.occupied{background:#FEE2E2;border:1px solid #DC2626;}
+.bed-legend .dot.reserved{background:#FEF3C7;border:1px solid #D97706;}
+.bed-legend .dot.isolation{background:#F3E8FF;border:1px solid #7C3AED;}
+.bed-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;}
+.bed{aspect-ratio:1;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;border:2px solid transparent;}
+.bed.empty{background:#DCFCE7;color:#16A34A;border-color:#BBF7D0;}
+.bed.empty:hover{border-color:#16A34A;transform:scale(1.05);}
+.bed.occupied{background:#FEE2E2;color:#DC2626;border-color:#FECACA;}
+.bed.reserved{background:#FEF3C7;color:#D97706;border-color:#FDE68A;}
+.bed.isolation{background:#F3E8FF;color:#7C3AED;border-color:#DDD6FE;}
+.bed.selected{border-color:#1565C0;box-shadow:0 0 0 3px rgba(21,101,192,.25);}
+/* Doctor card */
+.doctor-card{display:flex;align-items:center;gap:12px;padding:12px 14px;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;margin-top:10px;}
+.doctor-avatar{width:42px;height:42px;border-radius:50%;background:#1565C0;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
+.doctor-info{flex:1;}
+.doctor-name{font-weight:700;font-size:14px;}
+.doctor-title{font-size:12px;color:#6B7280;}
+.doctor-status{font-size:12px;margin-top:3px;}
+.doctor-status.ready{color:#16A34A;}
+.resource-note{margin-top:10px;padding:10px 14px;background:#F0FDF4;border-radius:8px;font-size:12px;color:#16A34A;display:flex;align-items:center;gap:6px;}
+/* Queue table */
+.queue-table{width:100%;border-collapse:collapse;font-size:13px;}
+.queue-table th{padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB;}
+.queue-table td{padding:10px 12px;border-bottom:1px solid #F3F4F6;vertical-align:middle;}
+.queue-table tr:hover td{background:#F0F4F8;}
+.queue-table tr.current-row td{background:#EFF6FF;}
+.priority-num{width:28px;height:28px;border-radius:50%;background:#1565C0;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;}
+.wait-time{font-family:var(--cc-font-mono);font-weight:700;font-size:12px;}
+.wait-time.danger{color:#DC2626;}
+.wait-time.warning{color:#EA580C;}
+.wait-time.normal{color:#16A34A;}
+.risk-tag{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;}
+.risk-tag.critical{background:#FEF2F2;color:#DC2626;}
+.risk-tag.high{background:#FFF7ED;color:#EA580C;}
+.risk-tag.medium{background:#FFFBEB;color:#D97706;}
+.risk-tag.low{background:#F0FDF4;color:#16A34A;}
+/* Score table */
+.score-grid{width:100%;border-collapse:collapse;font-size:12px;}
+.score-grid th{padding:10px 8px;text-align:center;font-weight:600;color:#6B7280;background:#F9FAFB;border-bottom:1px solid #E5E7EB;}
+.score-grid td{padding:10px 8px;text-align:center;border-bottom:1px solid #F3F4F6;}
+.score-grid td.label-cell{text-align:left;font-weight:600;color:#374151;}
+.score-val{font-weight:800;font-size:16px;}
+.score-val.high{color:#DC2626;}
+.score-val.medium{color:#EA580C;}
+.score-val.low{color:#16A34A;}
+.score-desc{font-size:11px;color:#6B7280;line-height:1.4;}
+.total-score{font-size:22px;font-weight:800;color:#DC2626;}
+.total-label{font-size:12px;color:#DC2626;font-weight:700;margin-top:4px;}
+/* Actions */
+.page-actions{display:flex;gap:12px;justify-content:center;padding:20px 0 8px;}
+.page-actions button{min-width:160px;padding:12px 28px;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer;border:none;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .2s;}
+.btn-submit{background:#1565C0;color:#fff;box-shadow:0 4px 12px rgba(21,101,192,.3);}
+.btn-submit:hover{background:#0D47A1;}
+.btn-cancel{background:#fff;color:#6B7280;border:1.5px solid #E5E7EB;}
+.btn-cancel:hover{background:#F9FAFB;border-color:#9CA3AF;}
+.btn-secondary{background:#fff;color:#1565C0;border:1.5px solid #1565C0;}
+.btn-secondary:hover{background:#EFF6FF;}
+/* Toast */
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);padding:12px 28px;border-radius:10px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.15);transition:opacity .3s;pointer-events:none;}
+.toast.success{background:#F0FDF4;color:#16A34A;border:1px solid #BBF7D0;}
+.toast.info{background:#EFF6FF;color:#2563EB;border:1px solid #BFDBFE;}
+.toast.error{background:#FEF2F2;color:#DC2626;border:1px solid #FECACA;}
+/* Modal */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:300;opacity:0;pointer-events:none;transition:opacity .2s;}
+.modal-overlay.show{opacity:1;pointer-events:auto;}
+.modal-box{background:#fff;border-radius:14px;padding:28px;max-width:440px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.2);transform:translateY(20px);transition:transform .2s;}
+.modal-overlay.show .modal-box{transform:translateY(0);}
+.modal-box h3{font-size:18px;font-weight:700;margin-bottom:12px;}
+.modal-box p{font-size:14px;color:#6B7280;line-height:1.7;margin-bottom:20px;}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;}
+.modal-actions button{padding:8px 20px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:none;}
+.modal-actions .m-cancel{background:#F3F4F6;color:#6B7280;}
+.modal-actions .m-confirm{background:#1565C0;color:#fff;}
+/* Queue refresh hint */
+.queue-footer{display:flex;justify-content:space-between;align-items:center;padding:10px 0 0;font-size:11px;color:#9CA3AF;}
+.queue-footer .refresh-btn{cursor:pointer;color:#1565C0;font-weight:600;}
+.queue-footer .refresh-btn:hover{text-decoration:underline;}
+</style>
+</head>
+<body>
+
+<!-- Page Header -->
+<div class="page-header">
+  <div class="logo-area">
+    <div class="logo-icon">🏥</div>
+    <div><div class="logo-text">重症医疗协同平台</div><div class="logo-sub">Critical Care Collaboration Platform</div></div>
+  </div>
+  <h1>转入ICU协同</h1>
+  <div class="header-right">
+    <div class="bell" id="header-bell">🔔<span class="bell-count" id="bell-count">12</span></div>
+    <div class="user-area">
+      <div class="user-avatar">👨‍⚕️</div>
+      <div><div style="font-weight:600;">张医生</div><div style="font-size:11px;opacity:.85;">重症医学科</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Body -->
+<div class="page-body">
+  <!-- Three-Column Grid -->
+  <div class="transfer-grid">
+
+    <!-- Left Column: Transfer Assessment -->
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><span class="num">📋</span> 转科评估</div>
+      </div>
+      <div class="section-body">
+        <div class="form-group">
+          <label class="form-label">患者姓名 <span class="req">*</span></label>
+          <div class="form-input-icon">
+            <input type="text" class="form-input" id="patient-name" value="李明" placeholder="搜索患者...">
+            <span class="icon">👤</span>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">床位 <span class="req">*</span></label>
+            <input type="text" class="form-input" id="bed-number" value="12床" placeholder="当前床位">
+          </div>
+          <div class="form-group">
+            <label class="form-label">年龄</label>
+            <input type="text" class="form-input" id="patient-age" value="68岁" placeholder="年龄">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">当前科室 <span class="req">*</span></label>
+          <div class="form-input-icon">
+            <input type="text" class="form-input" id="current-dept" value="呼吸与危重症医学科">
+            <span class="icon">🏢</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">转入理由 <span class="req">*</span></label>
+          <textarea class="form-textarea" id="transfer-reason" placeholder="请描述转入理由...">重症肺炎伴呼吸衰竭，氧合指数进行性下降，需进一步高级生命支持治疗及器官功能监测。</textarea>
+          <div class="char-counter"><span id="reason-count">32</span>/200</div>
+        </div>
+        <div class="form-group">
+          <label class="form-checkbox">
+            <input type="checkbox" id="confirm-transfer" checked> 我已确认患者病情需要转入ICU
+          </label>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">家属沟通状态 <span class="req">*</span></label>
+            <select class="form-select" id="family-status">
+              <option value="agreed" selected>已同意</option>
+              <option value="pending">待沟通</option>
+              <option value="refused">已拒绝</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">目标科室 <span class="req">*</span></label>
+            <select class="form-select" id="target-dept">
+              <option value="icu" selected>重症医学科（ICU）</option>
+              <option value="nicu">神经重症（NICU）</option>
+              <option value="sicu">外科重症（SICU）</option>
+              <option value="eicu">急诊重症（EICU）</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-checkbox">
+            <input type="checkbox" id="isolation-req"> 需要隔离（接触/呼吸道隔离） <span style="font-size:11px;color:#9CA3AF;margin-left:4px;" title="如多重耐药菌感染等">ℹ️</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Middle Column: Bed & Resource Assessment -->
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><span class="num">🛏️</span> 床位与资源评估</div>
+        <span style="font-size:12px;color:#6B7280;">ICU床位可用性（共24张）</span>
+      </div>
+      <div class="section-body">
+        <div class="bed-legend">
+          <span><span class="dot empty"></span> 空闲</span>
+          <span><span class="dot occupied"></span> 占用</span>
+          <span><span class="dot reserved"></span> 预留</span>
+          <span><span class="dot isolation"></span> 隔离</span>
+        </div>
+        <div class="bed-grid" id="bed-grid"></div>
+
+        <div style="margin-top:18px;font-size:13px;font-weight:600;">设备需求评估</div>
+        <div class="device-group" id="device-group">
+          <label class="device-chip checked" onclick="toggleDevice(this)"><input type="checkbox" checked> 🫁 呼吸机</label>
+          <label class="device-chip checked" onclick="toggleDevice(this)"><input type="checkbox" checked> 💧 CRRT</label>
+          <label class="device-chip" onclick="toggleDevice(this)"><input type="checkbox"> ⚡ ECMO</label>
+          <label class="device-chip checked" onclick="toggleDevice(this)"><input type="checkbox" checked> 📡 监护仪</label>
+        </div>
+
+        <div style="margin-top:18px;font-size:13px;font-weight:600;">接收医生确认</div>
+        <div class="doctor-card">
+          <div class="doctor-avatar">👨‍⚕️</div>
+          <div class="doctor-info">
+            <div class="doctor-name">王强 <span class="doctor-title">副主任医师</span></div>
+            <div class="doctor-status ready">● 可接收 · 2025-05-24 10:15</div>
+          </div>
+          <span style="padding:4px 12px;background:#F0FDF4;color:#16A34A;border-radius:20px;font-size:12px;font-weight:600;">可接收</span>
+        </div>
+        <div class="resource-note">✅ 已评估资源可用，符合转入条件</div>
+      </div>
+    </div>
+
+    <!-- Right Column: Waiting Queue -->
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title">👥 等待队列</div>
+        <span style="font-size:12px;color:#6B7280;">共 <b id="queue-count">6</b> 人等待</span>
+      </div>
+      <div class="section-body" style="padding:0;">
+        <table class="queue-table">
+          <thead>
+            <tr>
+              <th style="width:36px;">优先</th>
+              <th>患者信息</th>
+              <th>申请时间</th>
+              <th>等待时长</th>
+              <th>临床风险等级</th>
+            </tr>
+          </thead>
+          <tbody id="queue-tbody"></tbody>
+        </table>
+        <div style="padding:10px 12px;">
+          <div class="queue-footer">
+            <span>ℹ️ 队列每60秒自动更新</span>
+            <span class="refresh-btn" onclick="refreshQueue()">🔄 刷新</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scoring Section -->
+  <div class="section" style="margin-top:18px;">
+    <div class="section-header">
+      <div class="section-title">📊 排队评分明细</div>
+      <span style="font-size:12px;color:#6B7280;">当前患者：<b>李明</b></span>
+    </div>
+    <div class="section-body">
+      <table class="score-grid">
+        <thead>
+          <tr>
+            <th style="text-align:left;width:100px;">评估维度</th>
+            <th>临床风险<br><span style="font-weight:400;font-size:10px;">（40分）</span></th>
+            <th>响应优先级<br><span style="font-weight:400;font-size:10px;">（30分）</span></th>
+            <th>申请时间<br><span style="font-weight:400;font-size:10px;">（15分）</span></th>
+            <th>资源可用性<br><span style="font-weight:400;font-size:10px;">（10分）</span></th>
+            <th>隔离要求<br><span style="font-weight:400;font-size:10px;">（5分）</span></th>
+            <th>家属沟通状态<br><span style="font-weight:400;font-size:10px;">（5分）</span></th>
+            <th style="min-width:90px;">总分</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="label-cell">得分</td>
+            <td><span class="score-val high">36</span></td>
+            <td><span class="score-val high">24</span></td>
+            <td><span class="score-val medium">12</span></td>
+            <td><span class="score-val low">8</span></td>
+            <td><span class="score-val low">5</span></td>
+            <td><span class="score-val low">5</span></td>
+            <td>
+              <div class="total-score">90 / 100</div>
+              <div class="total-label">⭐ 优先转入</div>
+            </td>
+          </tr>
+          <tr>
+            <td class="label-cell">评估说明</td>
+            <td><span class="score-desc">极高风险：多器官功能不全，生命体征不稳定</span></td>
+            <td><span class="score-desc">优先级第1，需尽快转入ICU</span></td>
+            <td><span class="score-desc">申请时间较早</span></td>
+            <td><span class="score-desc">ICU床位可用，关键设备可满足</span></td>
+            <td><span class="score-desc">无需隔离</span></td>
+            <td><span class="score-desc">家属已同意转入</span></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Action Buttons -->
+  <div class="page-actions">
+    <button class="btn-submit" onclick="handleSubmit()">📤 提交转入申请</button>
+    <button class="btn-secondary" onclick="handleSaveDraft()">💾 保存草稿</button>
+    <button class="btn-cancel" onclick="handleCancel()">✕ 取消</button>
+  </div>
+</div>
+
+<!-- Confirm Modal -->
+<div class="modal-overlay" id="confirm-modal">
+  <div class="modal-box">
+    <h3 id="modal-title">确认提交转入申请</h3>
+    <p id="modal-body">确定要提交此转入ICU申请吗？<br><br>患者：<b>李明</b>（12床）<br>目标科室：<b>重症医学科（ICU）</b><br>接收医生：<b>王强</b><br><br>提交后将通知接收科室及医生。</p>
+    <div class="modal-actions">
+      <button class="m-cancel" onclick="closeModal()">取消</button>
+      <button class="m-confirm" onclick="confirmSubmit()">确认提交</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ====================================================================
+// Bed Grid
+// ====================================================================
+var bedStatus = [
+  'empty','occupied','empty','empty','occupied','reserved',
+  'empty','empty','empty','isolation','occupied','empty',
+  'empty','occupied','reserved','empty','empty','empty',
+  'empty','occupied','occupied','empty','empty','reserved'
+];
+var selectedBed = -1;
+var bedEl = document.getElementById('bed-grid');
+bedStatus.forEach(function(s, i) {
+  var el = document.createElement('div');
+  el.className = 'bed ' + s;
+  el.textContent = String(i + 1).padStart(2, '0');
+  el.onclick = function() { selectBed(i, el); };
+  bedEl.appendChild(el);
+});
+
+function selectBed(index, el) {
+  if (bedStatus[index] !== 'empty') {
+    showToast('该床位当前不可用', 'error');
+    return;
+  }
+  document.querySelectorAll('.bed').forEach(function(b) { b.classList.remove('selected'); });
+  el.classList.add('selected');
+  selectedBed = index;
+  showToast('已选择 ' + String(index + 1).padStart(2, '0') + ' 号床位', 'info');
+}
+
+// ====================================================================
+// Queue
+// ====================================================================
+var queueData = [
+  {p:1, name:'张建国', gender:'男', age:68, dept:'呼吸与危重症医学科', time:'2025-05-24 09:45', wait:'00:30:15', waitMin:30, risk:'极高风险'},
+  {p:2, name:'王丽', gender:'女', age:54, dept:'心血管内科', time:'2025-05-24 09:58', wait:'00:17:32', waitMin:17, risk:'高风险'},
+  {p:3, name:'刘志强', gender:'男', age:72, dept:'神经内科', time:'2025-05-24 10:02', wait:'00:14:21', waitMin:14, risk:'高风险'},
+  {p:4, name:'陈晓东', gender:'男', age:60, dept:'普外科', time:'2025-05-24 10:08', wait:'00:08:12', waitMin:8, risk:'中风险'},
+  {p:5, name:'赵雅婷', gender:'女', age:45, dept:'急诊科', time:'2025-05-24 10:12', wait:'00:04:35', waitMin:4, risk:'中风险'},
+  {p:6, name:'周伟', gender:'男', age:50, dept:'肾内科', time:'2025-05-24 10:16', wait:'00:00:58', waitMin:0, risk:'低风险'}
+];
+
+function getRiskClass(risk) {
+  if (risk.indexOf('极高') >= 0) return 'critical';
+  if (risk.indexOf('高') >= 0) return 'high';
+  if (risk.indexOf('中') >= 0) return 'medium';
+  return 'low';
+}
+
+function getWaitClass(min) {
+  if (min >= 15) return 'danger';
+  if (min >= 5) return 'warning';
+  return 'normal';
+}
+
+function renderQueue() {
+  var tbody = document.getElementById('queue-tbody');
+  tbody.innerHTML = queueData.map(function(q, idx) {
+    var rowClass = idx === 0 ? ' class="current-row"' : '';
+    return '<tr' + rowClass + '>' +
+      '<td><span class="priority-num">' + q.p + '</span></td>' +
+      '<td><div style="font-weight:600;">' + q.name + '</div>' +
+      '<div style="font-size:11px;color:#6B7280;">' + q.gender + ' ' + q.age + '岁 ' + q.dept + '</div></td>' +
+      '<td style="font-size:12px;color:#6B7280;white-space:nowrap;">' + q.time + '</td>' +
+      '<td><span class="wait-time ' + getWaitClass(q.waitMin) + '">' + q.wait + '</span></td>' +
+      '<td><span class="risk-tag ' + getRiskClass(q.risk) + '">' + q.risk + '</span></td>' +
+      '</tr>';
+  }).join('');
+  document.getElementById('queue-count').textContent = queueData.length;
+}
+renderQueue();
+
+function refreshQueue() {
+  // Simulate wait time increment
+  queueData.forEach(function(q) {
+    if (q.waitMin < 60) {
+      q.waitMin += 1;
+      var parts = q.wait.split(':');
+      var sec = parseInt(parts[2]) + 60;
+      if (sec >= 60) { parts[1] = String(parseInt(parts[1]) + 1).padStart(2, '0'); sec = 0; }
+      parts[2] = String(sec).padStart(2, '0');
+      q.wait = parts.join(':');
+    }
+  });
+  renderQueue();
+  showToast('队列已刷新', 'info');
+}
+
+// ====================================================================
+// Device toggle
+// ====================================================================
+function toggleDevice(el) {
+  el.classList.toggle('checked');
+  var cb = el.querySelector('input[type="checkbox"]');
+  cb.checked = !cb.checked;
+}
+
+// ====================================================================
+// Character counter
+// ====================================================================
+var reasonEl = document.getElementById('transfer-reason');
+var countEl = document.getElementById('reason-count');
+reasonEl.addEventListener('input', function() {
+  var len = this.value.length;
+  countEl.textContent = len;
+  countEl.style.color = len > 200 ? '#DC2626' : '';
+});
+
+// ====================================================================
+// Actions
+// ====================================================================
+function handleSubmit() {
+  var name = document.getElementById('patient-name').value.trim();
+  var bed = document.getElementById('bed-number').value.trim();
+  var dept = document.getElementById('current-dept').value.trim();
+  var reason = reasonEl.value.trim();
+  var confirmed = document.getElementById('confirm-transfer').checked;
+
+  if (!name) { showToast('请填写患者姓名', 'error'); return; }
+  if (!bed) { showToast('请填写床位', 'error'); return; }
+  if (!dept) { showToast('请填写当前科室', 'error'); return; }
+  if (!reason) { showToast('请填写转入理由', 'error'); return; }
+  if (!confirmed) { showToast('请确认患者病情需要转入ICU', 'error'); return; }
+
+  var targetDept = document.getElementById('target-dept');
+  var targetText = targetDept.options[targetDept.selectedIndex].text;
+  var familyStatus = document.getElementById('family-status');
+  var familyText = familyStatus.options[familyStatus.selectedIndex].text;
+
+  var modalBody = '确定要提交此转入ICU申请吗？<br><br>' +
+    '患者：<b>' + name + '</b>（' + bed + '）<br>' +
+    '当前科室：<b>' + dept + '</b><br>' +
+    '目标科室：<b>' + targetText + '</b><br>' +
+    '家属沟通：<b>' + familyText + '</b><br>' +
+    '接收医生：<b>王强</b><br><br>' +
+    '提交后将通知接收科室及医生。';
+
+  document.getElementById('modal-body').innerHTML = modalBody;
+  document.getElementById('confirm-modal').classList.add('show');
+}
+
+function confirmSubmit() {
+  closeModal();
+  showToast('转入申请已提交，等待接收科室确认', 'success');
+}
+
+function handleSaveDraft() {
+  showToast('草稿已保存', 'success');
+}
+
+function handleCancel() {
+  if (confirm('确定要取消当前操作吗？未保存的数据将丢失。')) {
+    showToast('操作已取消', 'info');
+  }
+}
+
+function closeModal() {
+  document.getElementById('confirm-modal').classList.remove('show');
+}
+
+// Close modal on overlay click
+document.getElementById('confirm-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+// ====================================================================
+// Toast
+// ====================================================================
+function showToast(msg, type) {
+  var existing = document.querySelector('.toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'toast ' + (type || 'info');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+
+// ====================================================================
+// Bell click
+// ====================================================================
+document.getElementById('header-bell').addEventListener('click', function() {
+  showToast('您有 12 条未读通知', 'info');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>科研课题智能推荐 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔬</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.rr-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:16px;}
+.rr-tab{padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600;color:var(--cc-text-secondary);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;}
+.rr-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);background:var(--cc-info-bg);border-radius:var(--cc-radius-md) var(--cc-radius-md) 0 0;}
+.rr-tab:hover{color:var(--cc-primary);}
+.rr-stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+@media(max-width:1024px){.rr-stat-row{grid-template-columns:repeat(2,1fr);}}
+.rr-stat{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px 18px;display:flex;align-items:center;gap:14px;}
+.rr-stat-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;}
+.rr-stat-icon.blue{background:#EFF6FF;color:#2563EB;}
+.rr-stat-icon.green{background:#F0FDF4;color:#16A34A;}
+.rr-stat-icon.purple{background:#F5F3FF;color:#7C3AED;}
+.rr-stat-icon.orange{background:#FFF7ED;color:#EA580C;}
+.rr-stat-info .label{font-size:12px;color:var(--cc-text-secondary);margin-bottom:2px;}
+.rr-stat-info .value{font-size:22px;font-weight:800;font-family:var(--cc-font-mono);}
+.rr-stat-info .change{font-size:11px;color:var(--cc-success);margin-top:2px;}
+.rr-two-col{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px;}
+@media(max-width:1200px){.rr-two-col{grid-template-columns:1fr;}}
+.rr-topic-card{border:2px solid var(--cc-border);border-radius:var(--cc-radius-lg);padding:16px;margin-bottom:12px;cursor:pointer;transition:all 0.2s;}
+.rr-topic-card.selected{border-color:var(--cc-primary);box-shadow:0 0 0 3px rgba(37,99,235,0.1);}
+.rr-topic-card:hover{border-color:var(--cc-primary);box-shadow:var(--cc-shadow-card);}
+.rr-topic-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:10px;}
+.rr-topic-checkbox{width:20px;height:20px;border-radius:4px;border:2px solid var(--cc-border);display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px;cursor:pointer;}
+.rr-topic-checkbox.checked{background:var(--cc-primary);border-color:var(--cc-primary);color:white;}
+.rr-topic-title{font-size:14px;font-weight:700;flex:1;}
+.rr-recommend-badge{background:var(--cc-primary);color:white;font-size:11px;font-weight:700;padding:2px 10px;border-radius:12px;white-space:nowrap;}
+.rr-topic-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--cc-text-secondary);margin-bottom:10px;}
+.rr-topic-meta span{display:flex;align-items:center;gap:4px;}
+.rr-topic-scores{display:flex;gap:16px;margin-bottom:10px;}
+.rr-score{text-align:center;min-width:50px;}
+.rr-score .label{font-size:10px;color:var(--cc-text-secondary);}
+.rr-score .val{font-size:18px;font-weight:800;color:var(--cc-primary);}
+.rr-detail-tabs{display:flex;gap:0;margin-bottom:10px;border-bottom:1px solid var(--cc-border);}
+.rr-detail-tab{padding:6px 12px;cursor:pointer;font-size:12px;font-weight:600;color:var(--cc-text-secondary);border-bottom:2px solid transparent;margin-bottom:-1px;}
+.rr-detail-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);}
+.rr-detail-tab:hover{color:var(--cc-primary);}
+.rr-detail-content{font-size:13px;line-height:1.8;color:var(--cc-text);margin-bottom:10px;}
+.rr-team-row{display:flex;gap:12px;margin-top:8px;}
+.rr-team-member{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--cc-bg);border-radius:var(--cc-radius-md);flex:1;}
+.rr-avatar{width:36px;height:36px;border-radius:50%;background:var(--cc-info-bg);color:var(--cc-info);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;}
+.rr-team-name{font-size:12px;font-weight:700;}
+.rr-team-role{font-size:10px;color:var(--cc-text-secondary);}
+.rr-team-score{font-size:11px;color:var(--cc-primary);font-weight:600;}
+.rr-side-card{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px;margin-bottom:12px;}
+.rr-side-card h3{font-size:14px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.rr-side-card .badge{background:var(--cc-danger);color:white;font-size:10px;font-weight:700;padding:1px 6px;border-radius:10px;margin-left:auto;}
+.rr-todo-item{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--cc-border-light);}
+.rr-todo-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.rr-todo-info{flex:1;}
+.rr-todo-title{font-size:13px;font-weight:700;}
+.rr-todo-desc{font-size:11px;color:var(--cc-text-secondary);margin-top:2px;}
+.rr-todo-status{font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px;white-space:nowrap;flex-shrink:0;}
+.rr-todo-status.pending{background:#FFF7ED;color:#EA580C;}
+.rr-todo-status.review{background:#EFF6FF;color:#2563EB;}
+.rr-todo-status.approved{background:#F0FDF4;color:#16A34A;}
+.rr-todo-action{font-size:11px;font-weight:600;color:var(--cc-primary);cursor:pointer;white-space:nowrap;}
+.rr-network{background:var(--cc-bg);border-radius:var(--cc-radius-lg);padding:16px;margin-bottom:16px;}
+.rr-network h3{font-size:14px;font-weight:700;margin-bottom:12px;}
+.rr-network-stats{display:flex;gap:24px;font-size:12px;color:var(--cc-text-secondary);margin-top:10px;justify-content:center;}
+.rr-network-stats b{color:var(--cc-text);font-weight:700;}
+.rr-bottom-actions{display:flex;gap:10px;justify-content:center;padding:16px 0;border-top:1px solid var(--cc-border);margin-top:8px;}
+.rr-expand{color:var(--cc-primary);font-size:12px;cursor:pointer;font-weight:600;}
+.rr-literature{font-size:11px;color:var(--cc-text-secondary);padding:2px 0;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">科研教学</div>
+      <a href="/research-recommend" class="cc-nav-item active"><span class="nav-icon">🔬</span><span class="nav-label">科研课题推荐</span></a>
+      <a href="/evidence-research" class="cc-nav-item"><span class="nav-icon">📚</span><span class="nav-label">循证研究</span></a>
+      <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">数据导出</span></a>
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统设置</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">科研课题智能推荐</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索课题/关键词..."></div>
+        <div class="cc-header-bell">🔔<span class="bell-count">6</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">重症医学科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="rr-tabs" id="main-tabs">
+        <div class="rr-tab active" onclick="switchTab(this)">AI选题</div>
+        <div class="rr-tab" onclick="switchTab(this)">课题管理</div>
+        <div class="rr-tab" onclick="switchTab(this)">合作网络</div>
+        <div class="rr-tab" onclick="switchTab(this)">项目审批</div>
+      </div>
+
+      <div class="rr-stat-row">
+        <div class="rr-stat">
+          <div class="rr-stat-icon blue">💡</div>
+          <div class="rr-stat-info">
+            <div class="label">本月新增推荐选题</div>
+            <div class="value">12</div>
+            <div class="change">较上月 ↑ 33.3%</div>
+          </div>
+        </div>
+        <div class="rr-stat">
+          <div class="rr-stat-icon green">📋</div>
+          <div class="rr-stat-info">
+            <div class="label">进行中课题</div>
+            <div class="value" style="color:var(--cc-success);">23</div>
+            <div class="change">较上月 ↑ 15.0%</div>
+          </div>
+        </div>
+        <div class="rr-stat">
+          <div class="rr-stat-icon purple">📄</div>
+          <div class="rr-stat-info">
+            <div class="label">已产出论文</div>
+            <div class="value" style="color:var(--cc-primary);">8</div>
+            <div class="change">较上月 ↑ 60.0%</div>
+          </div>
+        </div>
+        <div class="rr-stat">
+          <div class="rr-stat-icon orange">🤝</div>
+          <div class="rr-stat-info">
+            <div class="label">跨学科合作</div>
+            <div class="value" style="color:var(--cc-warning);">5</div>
+            <div class="change">较上月 ↑ 25.0%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rr-two-col">
+        <div>
+          <div class="cc-card" style="margin-bottom:16px;">
+            <div class="cc-card-header"><h3>🤖 AI推荐选题库</h3><div class="cc-card-actions"><button class="cc-btn cc-btn-outline" style="font-size:12px;padding:4px 10px;" onclick="showToast('选题已刷新','success')">🔄 刷新</button> <span class="rr-expand">查看全部 ></span></div></div>
+            <div style="padding:12px 16px;">
+              <div id="topic-list"></div>
+            </div>
+          </div>
+
+          <div class="rr-network">
+            <h3>🌐 合作网络可视化 <span style="font-size:12px;font-weight:400;color:var(--cc-text-secondary);">（基于共同发表文献数量）</span></h3>
+            <canvas id="network-canvas" style="width:100%;height:280px;"></canvas>
+            <div class="rr-network-stats">
+              <div>节点数（研究者） <b>12</b></div>
+              <div>合作关系数 <b>23</b></div>
+              <div>总共同发表数 <b>156</b></div>
+              <div>平均合作强度 <b>8.2</b></div>
+            </div>
+            <div style="text-align:right;margin-top:6px;"><span class="rr-expand">查看详细分析 ></span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="rr-side-card">
+            <h3>📋 待办审批 <span class="badge">5</span> <span style="font-size:11px;color:var(--cc-text-secondary);font-weight:400;margin-left:auto;">查看更多 ></span></h3>
+            <div id="todo-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rr-bottom-actions">
+        <button class="cc-btn cc-btn-primary" style="min-width:160px;" onclick="showToast('开题报告已生成','success')">📝 生成开题报告</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:160px;" onclick="showToast('数据导出申请已提交','success')">📥 申请数据导出</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:160px;" onclick="showToast('伦理审查已提交','success')">🛡️ 提交伦理审查</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/clinical-api.js"></script>
+<script>
+function showToast(msg, type) {
+  var existing = document.querySelector('.cc-toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'cc-toast';
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity .3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; t.style.border = '1px solid #BBF7D0'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; t.style.border = '1px solid #FECACA'; }
+  else { t.style.background = '#EFF6FF'; t.style.color = '#2563EB'; t.style.border = '1px solid #BFDBFE'; }
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+
+function switchTab(el) {
+  document.querySelectorAll('.rr-tab').forEach(function(t) { t.classList.remove('active'); });
+  el.classList.add('active');
+}
+
+/* ============================================================
+   Topics data
+   ============================================================ */
+var topics = [
+  {
+    id: 1, score: 92, title: '基于多参数早期预警评分的脓毒症24小时恶化预测模型',
+    type: '回顾性研究', completeness: 89, sampleSize: 1247, dataRange: '过去2018-2025年7年ICU数据',
+    period: '6个月', novelScore: 8.5, feasibleScore: 9.2, clinicalScore: 9.5,
+    impactFactor: 47,
+    background: '脓毒症是ICU患者高死亡率的主要原因之一，早期识别高危患者并预测其短期恶化风险对改善预后至关重要。现有评分系统在预测短期（24小时）恶化方面性能有限，亟需结合多参数的机器学习模型......',
+    expanded: true
+  },
+  {
+    id: 2, score: 88, title: '基于深度学习的ICU患者"飞者颤动"微机成功预测模型',
+    type: '回顾性研究', completeness: 82, sampleSize: 986, dataRange: '2018-2025年数据',
+    period: '5个月', novelScore: 8.2, feasibleScore: 8.8, clinicalScore: 9.1, expanded: false
+  },
+  {
+    id: 3, score: 85, title: '血乳酸清除率动态变化与脓毒症患者28天死亡率的关联研究',
+    type: '回顾性研究', completeness: 78, sampleSize: 1532, dataRange: '过去7年ICU数据',
+    period: '4个月', novelScore: 7.9, feasibleScore: 8.6, clinicalScore: 9.0, expanded: false
+  }
+];
+
+var teamMembers = [
+  { name: '李明 教授', dept: '数据科学、机器学习', institution: '北京大学', score: 0.92 },
+  { name: '王芳 副教授', dept: '临床研究、重症医学', institution: '', score: 0.89 },
+  { name: '陈宇 教授', dept: '统计学、生存分析', institution: '', score: 0.85 }
+];
+
+function renderTopics() {
+  var container = document.getElementById('topic-list');
+  container.innerHTML = topics.map(function(t, idx) {
+    var checked = t.expanded ? ' checked' : '';
+    var cardClass = idx === 0 ? ' selected' : '';
+    var detailHtml = '';
+    if (t.expanded && t.background) {
+      detailHtml = '<div style="padding:12px 0;border-top:1px solid var(--cc-border);">' +
+        '<div class="rr-detail-tabs">' +
+        '<div class="rr-detail-tab active">研究背景</div>' +
+        '<div class="rr-detail-tab">研究目的</div>' +
+        '<div class="rr-detail-tab">研究方法</div>' +
+        '<div class="rr-detail-tab">伦理考虑</div>' +
+        '<div class="rr-detail-tab">SAP</div>' +
+        '<div class="rr-detail-tab">统计分析计划</div>' +
+        '</div>' +
+        '<div class="rr-detail-content">' + t.background + '</div>' +
+        '<div class="rr-expand" style="margin-top:4px;">展开更多 ▾</div>' +
+        '<div style="margin-top:12px;border-top:1px solid var(--cc-border);padding-top:12px;">' +
+        '<div style="font-weight:700;font-size:12px;margin-bottom:8px;">🤖 AI建议合作团队（基于发表历史与研究匹配度）</div>' +
+        '<div class="rr-team-row">' + teamMembers.map(function(m) {
+          return '<div class="rr-team-member"><div class="rr-avatar">👤</div><div><div class="rr-team-name">' + m.name + '</div><div class="rr-team-role">' + m.dept + (m.institution ? ' ' + m.institution : '') + '</div><div class="rr-team-score">合作指数 ' + m.score + '</div></div></div>';
+        }).join('') + '</div>' +
+        '<div style="margin-top:10px;padding:8px 12px;background:var(--cc-bg);border-radius:var(--cc-radius-md);font-size:12px;display:flex;align-items:center;justify-content:space-between;">' +
+        '<span>🛡️ 申请伦理卡 — 完成方案草稿后可申请伦理卡，AI将自动生成伦理审查申请表</span>' +
+        '<button class="cc-btn cc-btn-primary" style="padding:4px 12px;font-size:12px;" onclick="showToast(\'伦理申请已提交\',\'success\')">提交</button>' +
+        '</div>' +
+        '</div>';
+    }
+    if (!t.expanded) {
+      detailHtml = '<div style="padding:8px 0;font-size:12px;color:var(--cc-text-secondary);display:flex;gap:16px;flex-wrap:wrap;">' +
+        '<span>' + t.type + '</span><span>完整性 ' + t.completeness + '%</span><span>规模预估 ' + t.sampleSize + '例</span>' +
+        '<span>' + t.dataRange + '</span><span>设计周期 ' + t.period + '</span>' +
+        '</div>';
+    }
+    var scoresHtml = '';
+    if (t.novelScore) {
+      scoresHtml = '<div class="rr-topic-scores">' +
+        '<div class="rr-score"><div class="label">新颖性</div><div class="val">' + t.novelScore + '</div></div>' +
+        '<div class="rr-score"><div class="label">可行性</div><div class="val">' + t.feasibleScore + '</div></div>' +
+        '<div class="rr-score"><div class="label">临床意义</div><div class="val">' + t.clinicalScore + '</div></div>' +
+        '</div>';
+    }
+
+    return '<div class="rr-topic-card' + cardClass + '" onclick="toggleTopic(' + t.id + ')">' +
+      '<div class="rr-topic-header">' +
+      '<div class="rr-topic-checkbox' + checked + '">' + (t.expanded ? '✓' : '') + '</div>' +
+      '<span class="rr-recommend-badge">推荐度 ' + t.score + '%</span>' +
+      '<div class="rr-topic-title">' + t.title + '</div>' +
+      (t.impactFactor ? '<span style="font-size:11px;color:var(--cc-text-secondary);white-space:nowrap;">影响因子 (H指数 ' + t.impactFactor + ')</span>' : '') +
+      (t.type ? '<select class="cc-form-select" style="font-size:11px;padding:2px 6px;width:auto;" onclick="event.stopPropagation()"><option>' + t.type + '</option><option>前瞻性研究</option><option>RCT</option></select>' : '') +
+      '</div>' +
+      detailHtml +
+      scoresHtml +
+      '</div>';
+  }).join('');
+}
+renderTopics();
+
+function toggleTopic(id) {
+  topics.forEach(function(t) { t.expanded = (t.id === id) ? !t.expanded : false; });
+  renderTopics();
+}
+
+/* ============================================================
+   Todo items
+   ============================================================ */
+var todos = [
+  { icon: '📝', iconBg: '#EFF6FF', iconColor: '#2563EB', title: '课题申请', desc: '基于多参数早期预警评分的脓毒症24小时恶化预测模型', applicant: '张医生', time: '2025-05-20 10:30', status: '待提交', statusCls: 'pending' },
+  { icon: '📋', iconBg: '#FFF7ED', iconColor: '#EA580C', title: '立项申请', desc: '基于多参数早期预警评分的脓毒症24小时恶化预测模型', time: '2025-05-18 14:20', status: '审批中', statusCls: 'review' },
+  { icon: '🛡️', iconBg: '#FEF2F2', iconColor: '#DC2626', title: '伦理审批', desc: '基于多参数早期预警评分的脓毒症24小时恶化预测模型', time: '2025-05-17 09:15', status: '进行中', statusCls: 'review' },
+  { icon: '📊', iconBg: '#F0FDF4', iconColor: '#16A34A', title: '数据使用审批', desc: '基于多参数早期预警评分的脓毒症24小时恶化预测模型', time: '2025-05-16 16:40', status: '进行中', statusCls: 'review' },
+  { icon: '💰', iconBg: '#F5F3FF', iconColor: '#7C3AED', title: '资金安排', desc: '基于多参数早期预警评分的脓毒症24小时恶化预测模型', time: '2025-05-15 11:05', status: '已通过', statusCls: 'approved' }
+];
+
+function renderTodos() {
+  var container = document.getElementById('todo-list');
+  container.innerHTML = todos.map(function(t) {
+    var action = t.statusCls === 'pending' ? '去处理' : t.statusCls === 'approved' ? '已通过' : '去查看';
+    return '<div class="rr-todo-item">' +
+      '<div class="rr-todo-icon" style="background:' + t.iconBg + ';color:' + t.iconColor + ';">' + t.icon + '</div>' +
+      '<div class="rr-todo-info"><div class="rr-todo-title">' + t.title + '</div><div class="rr-todo-desc">' + t.desc + '</div>' +
+      '<div style="font-size:10px;color:var(--cc-text-secondary);margin-top:2px;">' + (t.applicant ? t.applicant + ' ' : '') + t.time + '</div></div>' +
+      '<div class="rr-todo-status ' + t.statusCls + '">' + t.status + '</div>' +
+      (t.statusCls !== 'approved' ? '<div class="rr-todo-action">' + action + '</div>' : '') +
+      '</div>';
+  }).join('');
+}
+renderTodos();
+
+/* ============================================================
+   Network canvas
+   ============================================================ */
+function drawNetwork() {
+  var c = document.getElementById('network-canvas');
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  c.width = c.parentElement.clientWidth;
+  c.height = 280;
+  var w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+
+  var nodes = [
+    { x: w * 0.5, y: h * 0.5, r: 32, label: '张医生', sub: '(重症医学科)', color: '#2563EB', main: true },
+    { x: w * 0.15, y: h * 0.35, r: 22, label: '刘洋', sub: '(呼吸治疗科)', color: '#7C3AED' },
+    { x: w * 0.1, y: h * 0.7, r: 20, label: '孙伟', sub: '(重症肺科)', color: '#DC2626' },
+    { x: w * 0.25, y: h * 0.15, r: 22, label: '王芳', sub: '(重症医学科)', color: '#2563EB' },
+    { x: w * 0.4, y: h * 0.2, r: 20, label: '孙伟', sub: '(感染科)', color: '#EA580C' },
+    { x: w * 0.55, y: h * 0.15, r: 18, label: '李明', sub: '(数据科学)', color: '#16A34A' },
+    { x: w * 0.65, y: h * 0.12, r: 16, label: '周敏', sub: '(计算机科学)', color: '#16A34A' },
+    { x: w * 0.78, y: h * 0.3, r: 18, label: '黄志勇', sub: '(临床药学)', color: '#EA580C' },
+    { x: w * 0.88, y: h * 0.25, r: 16, label: '吴迪', sub: '(生物信息学)', color: '#DC2626' },
+    { x: w * 0.35, y: h * 0.8, r: 20, label: '陈宇', sub: '(心理医学学)', color: '#7C3AED' },
+    { x: w * 0.6, y: h * 0.75, r: 18, label: '林琳', sub: '(护理学)', color: '#2563EB' },
+    { x: w * 0.75, y: h * 0.65, r: 16, label: '郑磊', sub: '(公共卫生)', color: '#16A34A' }
+  ];
+
+  var edges = [
+    [0, 1, 11], [0, 2, 8], [0, 3, 18], [0, 4, 16], [0, 5, 12],
+    [5, 6, 10], [6, 7, 6], [7, 8, 5], [0, 9, 4], [0, 10, 9],
+    [10, 11, 3], [1, 3, 18], [3, 4, 18], [9, 2, 11]
+  ];
+
+  edges.forEach(function(e) {
+    var a = nodes[e[0]], b = nodes[e[1]];
+    var alpha = Math.min(e[2] / 18, 1);
+    ctx.strokeStyle = 'rgba(156,163,175,' + (0.2 + alpha * 0.5) + ')';
+    ctx.lineWidth = 1 + alpha;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+
+    var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    ctx.fillStyle = '#9CA3AF';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(e[2], mx, my - 4);
+  });
+
+  nodes.forEach(function(n) {
+    ctx.fillStyle = n.color;
+    ctx.globalAlpha = 0.15;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, n.r + 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = n.color;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = (n.main ? 'bold ' : '') + (n.r > 20 ? '11' : '9') + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(n.label, n.x, n.y - 3);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '8px sans-serif';
+    ctx.fillText(n.sub, n.x, n.y + 10);
+  });
+}
+drawNetwork();
+window.addEventListener('resize', drawNetwork);
+</script>
+</body>
+</html>

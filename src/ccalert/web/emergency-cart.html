@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP — 抢救车与急救物资管理</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚑</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout{display:flex;min-height:100vh}
+.cc-main{flex:1;display:flex;flex-direction:column;background:var(--cc-bg)}
+.cc-content{flex:1;padding:20px 24px;overflow-y:auto}
+
+/* Tabs */
+.ec-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:20px}
+.ec-tab{padding:10px 20px;font-size:14px;font-weight:500;color:var(--cc-text-secondary);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .2s}
+.ec-tab:hover{color:var(--cc-primary);background:var(--cc-primary-light);border-radius:8px 8px 0 0}
+.ec-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);font-weight:600}
+
+/* Stats */
+.ec-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px}
+.ec-stat{background:white;border-radius:12px;padding:16px 18px;box-shadow:var(--cc-shadow-card);display:flex;align-items:center;gap:14px;transition:transform .2s}
+.ec-stat:hover{transform:translateY(-2px)}
+.ec-stat-icon{width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px}
+.ec-stat-icon.blue{background:var(--cc-info-bg);color:var(--cc-info)}
+.ec-stat-icon.green{background:var(--cc-low-bg);color:var(--cc-low)}
+.ec-stat-icon.orange{background:var(--cc-high-bg);color:var(--cc-high)}
+.ec-stat-icon.red{background:var(--cc-critical-bg);color:var(--cc-critical)}
+.ec-stat-icon.purple{background:#F5F3FF;color:#7C3AED}
+.ec-stat-label{font-size:12px;color:var(--cc-text-secondary);margin-bottom:2px}
+.ec-stat-value{font-size:26px;font-weight:700;line-height:1.2}
+.ec-stat-value.info{color:var(--cc-info)}
+.ec-stat-value.success{color:var(--cc-low)}
+.ec-stat-value.warning{color:var(--cc-high)}
+.ec-stat-value.danger{color:var(--cc-critical)}
+.ec-stat-value.purple{color:#7C3AED}
+
+/* 3-column layout */
+.ec-body{display:grid;grid-template-columns:280px 1fr 320px;gap:20px}
+@media(max-width:1400px){.ec-body{grid-template-columns:260px 1fr 280px}}
+@media(max-width:1100px){.ec-body{grid-template-columns:1fr}}
+
+/* Cards */
+.ec-card{background:white;border-radius:12px;box-shadow:var(--cc-shadow-card);overflow:hidden}
+.ec-card-header{padding:14px 18px;border-bottom:1px solid var(--cc-border);display:flex;align-items:center;justify-content:space-between}
+.ec-card-header h3{font-size:15px;font-weight:600}
+.ec-card-body{padding:14px 18px}
+.ec-card-body.np{padding:0}
+
+/* Location grid */
+.ec-loc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ec-loc-card{border:1px solid var(--cc-border);border-radius:10px;padding:12px;cursor:pointer;transition:all .2s}
+.ec-loc-card:hover,.ec-loc-card.active{border-color:var(--cc-primary);background:var(--cc-primary-light)}
+.ec-loc-name{font-size:13px;font-weight:600;margin-bottom:4px}
+.ec-loc-count{font-size:11px;color:var(--cc-text-secondary)}
+.ec-loc-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600;margin-top:6px}
+.ec-loc-badge.ok{background:var(--cc-low-bg);color:var(--cc-low)}
+.ec-loc-badge.warn{background:var(--cc-high-bg);color:var(--cc-high)}
+.ec-loc-badge.err{background:var(--cc-critical-bg);color:var(--cc-critical)}
+
+/* Detail panel */
+.ec-detail-info{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--cc-border)}
+.ec-detail-info .info-item{font-size:12px}
+.ec-detail-info .info-item .label{color:var(--cc-text-secondary);margin-bottom:2px}
+.ec-detail-info .info-item .value{font-weight:600;font-size:13px}
+
+/* Drawer */
+.ec-drawer{margin-bottom:12px;border:1px solid var(--cc-border);border-radius:8px;overflow:hidden}
+.ec-drawer-header{padding:10px 14px;background:var(--cc-bg);cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.ec-drawer-header .arrow{transition:transform .2s}
+.ec-drawer-header.open .arrow{transform:rotate(90deg)}
+.ec-drawer-body{max-height:0;overflow:hidden;transition:max-height .3s}
+.ec-drawer-body.open{max-height:400px;overflow-y:auto}
+.ec-drawer-body table{width:100%;border-collapse:collapse}
+.ec-drawer-body th{padding:8px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--cc-text-secondary);background:var(--cc-bg)}
+.ec-drawer-body td{padding:7px 12px;font-size:12px;border-bottom:1px solid var(--cc-border-light)}
+
+/* Right side */
+.ec-expiry-row{display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--cc-border-light);gap:10px;font-size:12px}
+.ec-expiry-row:last-child{border-bottom:none}
+.ec-expiry-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.ec-expiry-dot.red{background:var(--cc-critical)}
+.ec-expiry-dot.orange{background:var(--cc-high)}
+.ec-expiry-dot.yellow{background:var(--cc-medium)}
+
+.ec-timeline{padding:14px 18px}
+.ec-tl-item{display:flex;gap:12px;padding-bottom:14px;position:relative}
+.ec-tl-item::before{content:'';position:absolute;left:7px;top:20px;bottom:0;width:2px;background:var(--cc-border)}
+.ec-tl-item:last-child::before{display:none}
+.ec-tl-dot{width:16px;height:16px;border-radius:50%;flex-shrink:0;margin-top:2px;border:2px solid white}
+.ec-tl-dot.red{background:var(--cc-critical)}
+.ec-tl-dot.orange{background:var(--cc-high)}
+.ec-tl-dot.blue{background:var(--cc-info)}
+.ec-tl-dot.green{background:var(--cc-low)}
+.ec-tl-content{flex:1}
+.ec-tl-title{font-size:12px;font-weight:600;margin-bottom:2px}
+.ec-tl-time{font-size:11px;color:var(--cc-text-muted)}
+
+/* Bottom bar */
+.ec-bottom{display:flex;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid var(--cc-border)}
+
+/* Buttons */
+.ec-btn{padding:9px 20px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .2s}
+.ec-btn-primary{background:var(--cc-primary);color:white;border-color:var(--cc-primary)}
+.ec-btn-primary:hover{background:var(--cc-primary-dark)}
+.ec-btn-outline{background:white;color:var(--cc-primary);border-color:var(--cc-primary)}
+.ec-btn-outline:hover{background:var(--cc-primary-light)}
+.ec-btn-green{background:var(--cc-low);color:white;border-color:var(--cc-low)}
+.ec-btn-green:hover{background:#15803D}
+
+/* Badge */
+.ec-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.ec-badge.critical{background:var(--cc-critical-bg);color:var(--cc-critical)}
+.ec-badge.high{background:var(--cc-high-bg);color:var(--cc-high)}
+.ec-badge.low{background:var(--cc-low-bg);color:var(--cc-low)}
+.ec-badge.info{background:var(--cc-info-bg);color:var(--cc-info)}
+
+/* Today check table */
+.ec-check-table{width:100%;border-collapse:collapse}
+.ec-check-table th{padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:var(--cc-text-secondary);background:var(--cc-bg)}
+.ec-check-table td{padding:8px 10px;font-size:12px;border-bottom:1px solid var(--cc-border-light)}
+.ec-check-table tr:hover td{background:var(--cc-bg-hover)}
+
+@media(max-width:900px){
+  .ec-stats{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:600px){
+  .ec-stats{grid-template-columns:1fr}
+  .ec-loc-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+<aside class="cc-sidebar">
+  <div class="cc-sidebar-logo">
+    <div class="logo-icon">🏥</div>
+    <div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div>
+  </div>
+  <nav class="cc-sidebar-nav">
+    <div class="cc-nav-group-label">临床业务</div>
+    <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">首页概览</span></a>
+    <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者管理</span></a>
+    <a href="/device-mgmt" class="cc-nav-item"><span class="nav-icon">🩺</span><span class="nav-label">设备管理</span></a>
+    <div class="cc-nav-group-label">物资保障</div>
+    <a href="/emergency-cart" class="cc-nav-item active"><span class="nav-icon">🚑</span><span class="nav-label">物资管理</span></a>
+    <div class="cc-nav-group-label">预警与数据</div>
+    <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">告警管理</span></a>
+    <a href="/data-export-research" class="cc-nav-item"><span class="nav-icon">📂</span><span class="nav-label">数据中心</span></a>
+    <div class="cc-nav-group-label">系统</div>
+    <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统管理</span></a>
+  </nav>
+</aside>
+
+<div class="cc-main">
+<header class="cc-header">
+  <div class="cc-header-left"><h1 class="cc-header-title">🚑 抢救车与急救物资管理</h1></div>
+  <div class="cc-header-right">
+    <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索抢救车/药品/器械..."></div>
+    <div class="cc-header-bell" title="通知">🔔<span class="bell-count">7</span></div>
+    <div class="cc-header-user"><div class="user-info"><div class="user-name">李护士长</div><div class="user-role">ICU 物资管理</div></div></div>
+  </div>
+</header>
+
+<div class="cc-content">
+  <!-- Tabs -->
+  <div class="ec-tabs">
+    <div class="ec-tab active" onclick="switchTab(this,'tab-cart')">抢救车清单</div>
+    <div class="ec-tab" onclick="switchTab(this,'tab-check')">检查记录</div>
+    <div class="ec-tab" onclick="switchTab(this,'tab-expiry')">药品效期</div>
+    <div class="ec-tab" onclick="switchTab(this,'tab-requisition')">物资领用</div>
+  </div>
+
+  <!-- Stats Row -->
+  <div class="ec-stats">
+    <div class="ec-stat"><div class="ec-stat-icon blue">🚑</div><div><div class="ec-stat-label">抢救车总数</div><div class="ec-stat-value info">18</div></div></div>
+    <div class="ec-stat"><div class="ec-stat-icon green">✅</div><div><div class="ec-stat-label">已检查</div><div class="ec-stat-value success">12</div></div></div>
+    <div class="ec-stat"><div class="ec-stat-icon orange">⏰</div><div><div class="ec-stat-label">临期药品</div><div class="ec-stat-value warning">7</div></div></div>
+    <div class="ec-stat"><div class="ec-stat-icon red">📦</div><div><div class="ec-stat-label">缺货物资</div><div class="ec-stat-value danger">2</div></div></div>
+    <div class="ec-stat"><div class="ec-stat-icon purple">⚠️</div><div><div class="ec-stat-label">异常事件</div><div class="ec-stat-value purple">1</div></div></div>
+  </div>
+
+  <div id="tab-cart" class="ec-tab-content" style="display:block">
+  <!-- 3-column body -->
+  <div class="ec-body">
+    <!-- Left: 位置grid -->
+    <div>
+      <div class="ec-card" style="margin-bottom:16px">
+        <div class="ec-card-header"><h3>📍 抢救车位置</h3></div>
+        <div class="ec-card-body">
+          <div class="ec-loc-grid" id="loc-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: 抢救车详情 -->
+    <div>
+      <div class="ec-card">
+        <div class="ec-card-header"><h3>📋 抢救车详情</h3><span class="ec-badge info" id="cart-status">正常</span></div>
+        <div class="ec-card-body">
+          <div class="ec-detail-info">
+            <div class="info-item"><div class="label">编号</div><div class="value" id="d-id">EC-ICU1-01</div></div>
+            <div class="info-item"><div class="label">二维码</div><div class="value" id="d-qr">📱 已绑定</div></div>
+            <div class="info-item"><div class="label">责任人</div><div class="value" id="d-person">王芳</div></div>
+            <div class="info-item"><div class="label">位置</div><div class="value" id="d-loc">ICU-1 走廊</div></div>
+            <div class="info-item"><div class="label">最后检查</div><div class="value" id="d-last">今日 08:30</div></div>
+            <div class="info-item"><div class="label">下次检查</div><div class="value" id="d-next">今日 20:30</div></div>
+          </div>
+
+          <!-- Drawers -->
+          <div class="ec-drawer">
+            <div class="ec-drawer-header open" onclick="toggleDrawer(this)"><span>💊 急救药品（32项）</span><span class="arrow">▶</span></div>
+            <div class="ec-drawer-body open">
+              <table><thead><tr><th>药品名称</th><th>规格</th><th>数量</th><th>效期</th><th>状态</th></tr></thead><tbody id="drug-tbody"></tbody></table>
+            </div>
+          </div>
+          <div class="ec-drawer">
+            <div class="ec-drawer-header" onclick="toggleDrawer(this)"><span>🩺 器械设备（28项）</span><span class="arrow">▶</span></div>
+            <div class="ec-drawer-body">
+              <table><thead><tr><th>器械名称</th><th>型号</th><th>数量</th><th>校验期</th><th>状态</th></tr></thead><tbody id="device-tbody"></tbody></table>
+            </div>
+          </div>
+          <div class="ec-drawer">
+            <div class="ec-drawer-header" onclick="toggleDrawer(this)"><span>🧪 液体与耗材（27项）</span><span class="arrow">▶</span></div>
+            <div class="ec-drawer-body">
+              <table><thead><tr><th>名称</th><th>规格</th><th>数量</th><th>效期</th><th>状态</th></tr></thead><tbody id="fluid-tbody"></tbody></table>
+            </div>
+          </div>
+
+          <!-- Today check records -->
+          <div style="margin-top:16px">
+            <h4 style="font-size:14px;font-weight:600;margin-bottom:10px">📝 今日检查记录</h4>
+            <table class="ec-check-table">
+              <thead><tr><th>时间</th><th>抢救车</th><th>检查人</th><th>结果</th><th>备注</th></tr></thead>
+              <tbody id="check-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: 效期 + 异常 -->
+    <div>
+      <div class="ec-card" style="margin-bottom:16px">
+        <div class="ec-card-header"><h3>⏰ 效期临期报警</h3></div>
+        <div class="ec-card-body np">
+          <div id="expiry-list"></div>
+        </div>
+      </div>
+      <div class="ec-card">
+        <div class="ec-card-header"><h3>🚨 异常处置事件</h3></div>
+        <div class="ec-card-body np">
+          <div class="ec-timeline" id="timeline"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom actions -->
+  <div class="ec-bottom">
+    <button class="ec-btn ec-btn-primary" onclick="showToast('已发起检查流程')">🔍 发起检查</button>
+    <button class="ec-btn ec-btn-outline" onclick="showToast('领用登记已打开')">📋 领用登记</button>
+    <button class="ec-btn ec-btn-green" onclick="showToast('报告生成中...')">📥 导出报告</button>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" style="display:none;position:fixed;bottom:30px;right:30px;background:#1A2332;color:white;padding:12px 24px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:var(--cc-shadow-lg)"></div>
+
+  </div> <!-- /tab-cart -->
+
+  <!-- Check Records Tab -->
+  <div id="tab-check" class="ec-tab-content" style="display:none">
+    <div class="ec-card"><div class="ec-card-header"><h3>📝 检查记录</h3></div><div class="ec-card-body">
+      <table class="ec-check-table"><thead><tr><th>时间</th><th>抢救车</th><th>检查人</th><th>结果</th><th>备注</th></tr></thead><tbody id="check-history-tbody"></tbody></table>
+    </div></div>
+  </div>
+
+  <!-- Expiry Tab -->
+  <div id="tab-expiry" class="ec-tab-content" style="display:none">
+    <div class="ec-card"><div class="ec-card-header"><h3>⏰ 药品效期管理</h3></div><div class="ec-card-body np"><div id="expiry-full-list"></div></div></div>
+  </div>
+
+  <!-- Requisition Tab -->
+  <div id="tab-requisition" class="ec-tab-content" style="display:none">
+    <div class="ec-card"><div class="ec-card-header"><h3>📋 物资领用记录</h3></div><div class="ec-card-body">
+      <table class="ec-check-table"><thead><tr><th>时间</th><th>物资名称</th><th>规格</th><th>数量</th><th>领用人</th><th>审批人</th><th>状态</th></tr></thead><tbody id="req-tbody"></tbody></table>
+    </div></div>
+  </div>
+
+  <div id="toast"
+</div>
+</div>
+
+<script>
+// === Data ===
+const locations = [
+  {name:'ICU-1',count:2,items:4,ok:true,checked:true,active:true},
+  {name:'ICU-2',count:2,items:4,ok:true,checked:true},
+  {name:'急诊抢救室',count:3,items:5,ok:true,checked:false},
+  {name:'急诊留观',count:1,items:2,ok:true,checked:true},
+  {name:'手术室',count:2,items:3,ok:false,checked:false},
+  {name:'产房',count:2,items:3,ok:true,checked:true},
+  {name:'PICU',count:2,items:3,ok:true,checked:false},
+  {name:'NICU',count:2,items:4,ok:true,checked:true},
+  {name:'心内科',count:2,items:3,ok:false,checked:false},
+];
+
+const drugs = [
+  ['肾上腺素','1mg/mL','10支','2026-12','正常'],
+  ['阿托品','0.5mg/mL','8支','2026-08','临期'],
+  ['利多卡因','2%','6支','2027-03','正常'],
+  ['多巴胺','20mg/2mL','12支','2026-09','临期'],
+  ['胺碘酮','150mg/3mL','5支','2027-06','正常'],
+  ['纳洛酮','0.4mg/mL','4支','2025-11','过期'],
+  ['去甲肾上腺素','1mg/mL','6支','2027-01','正常'],
+  ['地塞米松','5mg/mL','8支','2026-12','正常'],
+];
+
+const devices = [
+  ['除颤仪','Philips DX','1台','2027-03','正常'],
+  ['简易呼吸器','成人型','2个','—','正常'],
+  ['喉镜套装','3号片','1套','2026-12','正常'],
+  ['吸引器','便携式','1台','2027-01','正常'],
+  ['输液泵','便携式','1台','2027-06','正常'],
+];
+
+const fluids = [
+  ['0.9%氯化钠','500mL','6瓶','2027-09','正常'],
+  ['5%葡萄糖','500mL','4瓶','2027-06','正常'],
+  ['林格氏液','500mL','5瓶','2027-12','正常'],
+  ['代血浆','500mL','2瓶','2026-10','临期'],
+  ['碳酸氢钠','250mL','3瓶','2027-03','正常'],
+];
+
+const checkRecords = [
+  ['08:30','EC-ICU1-01','王芳','通过','全部正常'],
+  ['08:45','EC-ICU1-02','王芳','通过','肾上腺素补3支'],
+  ['09:00','EC-ICU2-01','赵敏','通过','无异常'],
+  ['09:15','EC-ICU2-02','赵敏','异常','纳洛酮过期1盒'],
+  ['09:30','EC-EMR-01','刘洋','通过','药品齐全'],
+  ['10:00','EC-EMR-02','刘洋','待检','—'],
+  ['10:15','EC-EMR-03','刘洋','待检','—'],
+];
+
+const expiryItems = [
+  {name:'纳洛酮注射液',cart:'EC-ICU1-01',expiry:'2025-11-30',color:'red',status:'已过期'},
+  {name:'代血浆 500mL',cart:'EC-EMR-01',expiry:'2026-10-15',color:'orange',status:'临期30天'},
+  {name:'多巴胺注射液',cart:'EC-ICU1-02',expiry:'2026-09-20',color:'orange',status:'临期45天'},
+  {name:'阿托品注射液',cart:'EC-ICU2-01',expiry:'2026-08-28',color:'yellow',status:'临期16天'},
+  {name:'复方氯化钠',cart:'EC-PICU-01',expiry:'2026-09-05',color:'yellow',status:'临期24天'},
+];
+
+const timelineEvents = [
+  {title:'纳洛酮过期 — 已通知药房更换',time:'今日 09:15',color:'red'},
+  {title:'EC-EMR-02 缺吸引器导管 — 已申领',time:'今日 09:40',color:'orange'},
+  {title:'ICU-1 抢救车急救药品补货完成',time:'昨日 16:20',color:'green'},
+  {title:'手术室除颤仪校验合格',time:'昨日 14:00',color:'blue'},
+  {title:'心内科抢救车门锁故障报修',time:'08-10 11:30',color:'orange'},
+];
+
+// === Render ===
+function renderLocations(){
+  const grid=document.getElementById('loc-grid');
+  grid.innerHTML=locations.map(l=>`
+    <div class="ec-loc-card ${l.active?'active':''}" onclick="selectLoc(this,'${l.name}')">
+      <div class="ec-loc-name">${l.name}</div>
+      <div class="ec-loc-count">${l.count}台 · ${l.items*8}项物资${l.checked?'':' · 待检查'}</div>
+      <span class="ec-loc-badge ${l.ok?'ok':'warn'}">${l.ok?'正常':'需关注'}</span>
+    </div>`).join('');
+}
+
+function renderTable(id,data,cols){
+  document.getElementById(id).innerHTML=data.map(r=>'<tr>'+r.map((c,i)=>'<td'+(i===0?' style="font-weight:600"':'')+'>'+(c==='正常'?'<span class="ec-badge low">'+c+'</span>':c==='临期'?'<span class="ec-badge high">'+c+'</span>':c==='过期'?'<span class="ec-badge critical">'+c+'</span>':c)+'</td>').join('')+'</tr>').join('');
+}
+
+function renderCheckTable(){
+  document.getElementById('check-tbody').innerHTML=checkRecords.map(r=>'<tr>'+r.map((c,i)=>{
+    if(c==='通过') return '<td><span class="ec-badge low">通过</span></td>';
+    if(c==='异常') return '<td><span class="ec-badge critical">异常</span></td>';
+    if(c==='待检') return '<td><span class="ec-badge info">待检</span></td>';
+    return '<td'+(i===0?' style="font-weight:600"':'')+'>'+c+'</td>';
+  }).join('')+'</tr>').join('');
+}
+
+function renderExpiry(){
+  document.getElementById('expiry-list').innerHTML=expiryItems.map(e=>`
+    <div class="ec-expiry-row">
+      <div class="ec-expiry-dot ${e.color}"></div>
+      <div style="flex:1"><div style="font-weight:600">${e.name}</div><div style="color:var(--cc-text-muted)">${e.cart} · 效期 ${e.expiry}</div></div>
+      <span class="ec-badge ${e.color==='red'?'critical':'high'}">${e.status}</span>
+    </div>`).join('');
+}
+
+function renderTimeline(){
+  document.getElementById('timeline').innerHTML=timelineEvents.map(e=>`
+    <div class="ec-tl-item">
+      <div class="ec-tl-dot ${e.color}"></div>
+      <div class="ec-tl-content"><div class="ec-tl-title">${e.title}</div><div class="ec-tl-time">${e.time}</div></div>
+    </div>`).join('');
+}
+
+function selectLoc(el,name){
+  document.querySelectorAll('.ec-loc-card').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function toggleDrawer(header){
+  header.classList.toggle('open');
+  header.nextElementSibling.classList.toggle('open');
+}
+
+function switchTab(el,id){
+  document.querySelectorAll('.ec-tab').forEach(function(t){t.classList.remove('active')});
+  el.classList.add('active');
+  document.querySelectorAll('.ec-tab-content').forEach(function(c){c.style.display='none'});
+  var target=document.getElementById(id);
+  if(target) target.style.display='block';
+}
+
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.style.display='block';
+  setTimeout(()=>t.style.display='none',2500);
+}
+
+function renderCheckHistory(){
+  var records=[
+    ['08:30','EC-ICU1-01','王芳','通过','全部正常'],
+    ['08:45','EC-ICU1-02','王芳','通过','肾上腺素补3支'],
+    ['09:00','EC-ICU2-01','赵敏','通过','无异常'],
+    ['09:15','EC-ICU2-02','赵敏','异常','纳洛酮过期1盒'],
+    ['10:00','EC-EMR-01','刘洋','通过','药品齐全'],
+    ['10:15','EC-EMR-02','刘洋','待检','—'],
+    ['10:30','EC-EMR-03','刘洋','待检','—'],
+    ['11:00','EC-CCU-01','陈静','通过','除颤仪校验合格'],
+    ['11:30','EC-RCU-01','周婷','通过','呼吸机管路正常']];
+  document.getElementById('check-history-tbody').innerHTML=records.map(function(r){
+    return '<tr>'+r.map(function(c,i){
+      if(c==='通过') return '<td><span class="ec-badge low">通过</span></td>';
+      if(c==='异常') return '<td><span class="ec-badge critical">异常</span></td>';
+      if(c==='待检') return '<td><span class="ec-badge info">待检</span></td>';
+      return '<td'+(i===0?' style="font-weight:600"':'')+'>'+c+'</td>';
+    }).join('')+'</tr>';
+  }).join('');
+}
+function renderExpiryFull(){
+  var items=[
+    {name:'纳洛酮注射液',cart:'EC-ICU1-01',spec:'0.4mg/1ml',qty:'6支',expiry:'2025-11-30',status:'已过期',cls:'critical'},
+    {name:'代血浆 500mL',cart:'EC-EMR-01',spec:'500ml/瓶',qty:'4瓶',expiry:'2026-10-15',status:'临期30天',cls:'high'},
+    {name:'多巴胺注射液',cart:'EC-ICU1-02',spec:'200mg/5ml',qty:'10支',expiry:'2026-09-20',status:'临期45天',cls:'high'},
+    {name:'阿托品注射液',cart:'EC-ICU2-01',spec:'0.5mg/1ml',qty:'10支',expiry:'2026-08-28',status:'临期16天',cls:'warning'},
+    {name:'复方氯化钠',cart:'EC-PICU-01',spec:'500ml/瓶',qty:'6瓶',expiry:'2026-09-05',status:'临期24天',cls:'warning'}];
+  document.getElementById('expiry-full-list').innerHTML='<table class="ec-check-table"><thead><tr><th>物品名称</th><th>规格</th><th>位置</th><th>数量</th><th>效期</th><th>状态</th><th>操作</th></tr></thead><tbody>'+items.map(function(e){
+    return '<tr><td style="font-weight:600">'+e.name+'</td><td>'+e.spec+'</td><td>'+e.cart+'</td><td>'+e.qty+'</td><td>'+e.expiry+'</td><td><span class="ec-badge '+e.cls+'">'+e.status+'</span></td><td><button class="ec-btn ec-btn-outline" style="padding:2px 8px;font-size:11px" onclick="showToast(\'处理: '+e.name+'\')">处理</button></td></tr>';
+  }).join('')+'</tbody></table>';
+}
+function renderRequisition(){
+  var reqs=[
+    ['08:30','肾上腺素注射液','1mg/1ml','3支','王芳','张护士长','已批准'],
+    ['09:15','纳洛酮注射液','0.4mg/1ml','6支','赵敏','张护士长','已批准'],
+    ['10:00','气管插管','7.0mm','2根','刘洋','张护士长','待审批'],
+    ['10:30','除颤电极片','成人','1对','刘洋','张护士长','已批准'],
+    ['11:00','吸引器导管','透明','5根','陈静','张护士长','已批准']];
+  document.getElementById('req-tbody').innerHTML=reqs.map(function(r){
+    return '<tr>'+r.map(function(c,i){
+      if(c==='已批准') return '<td><span class="ec-badge low">已批准</span></td>';
+      if(c==='待审批') return '<td><span class="ec-badge info">待审批</span></td>';
+      return '<td'+(i===0?' style="font-weight:600"':'')+'>'+c+'</td>';
+    }).join('')+'</tr>';
+  }).join('');
+}
+
+document.addEventListener('DOMContentLoaded',function(){
+  renderLocations();
+  renderTable('drug-tbody',drugs);
+  renderTable('device-tbody',devices);
+  renderTable('fluid-tbody',fluids);
+  renderCheckTable();
+  renderExpiry();
+  renderTimeline();renderCheckHistory();renderExpiryFull();renderRequisition();
+});
+</script>
+</body>
+</html>

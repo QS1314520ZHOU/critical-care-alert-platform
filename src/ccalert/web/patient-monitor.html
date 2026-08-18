@@ -3,690 +3,407 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>危重症早期预警与处置平台 — 患者监测</title>
+<title>CCERRP 重症监护平台 — 患者床旁视图</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
-<link rel="stylesheet" href="/static/clinical-ui.css">
+<link rel="stylesheet" href="/static/design-system.css">
 <script src="/static/clinical-api.js"></script>
 <style>
-/* Page-specific styles */
-.patient-list { max-height: 400px; overflow-y: auto; }
-.patient-item { padding: 12px; border: 1px solid var(--clinical-border); border-radius: var(--clinical-radius-md); margin-bottom: 8px; cursor: pointer; transition: all var(--clinical-transition-fast); }
-.patient-item:hover { border-color: var(--clinical-blue); background-color: rgba(31, 90, 133, 0.05); }
-.patient-item.selected { border-color: var(--clinical-blue); background-color: rgba(31, 90, 133, 0.08); }
-.patient-item .patient-id { font-weight: 600; font-size: var(--clinical-font-size-base); }
-.patient-item .patient-meta { font-size: var(--clinical-font-size-xs); color: var(--clinical-muted); margin-top: 4px; }
+/* Patient Monitor Page Styles */
+.pm-stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; }
+.pm-stat { background: white; border-radius: 10px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); text-align: center; }
+.pm-stat .label { font-size: 11px; color: #6B7280; margin-bottom: 4px; }
+.pm-stat .value { font-size: 20px; font-weight: 700; }
+.pm-stat .value.danger { color: #DC2626; }
+.pm-stat .value.warning { color: #EA580C; }
+.pm-stat .value.success { color: #16A34A; }
+.pm-stat .value.info { color: #2563EB; }
 
-/* Status indicator */
-.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-.status-dot.active { background: var(--clinical-success); }
-.status-dot.discharged { background: var(--clinical-muted); }
+/* Patient Context Bar */
+.pm-context { background: white; border-radius: 10px; padding: 14px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 16px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.pm-context-empty { color: #9CA3AF; font-size: 13px; width: 100%; text-align: center; }
+.pm-context-item { display: flex; flex-direction: column; gap: 2px; }
+.pm-context-label { font-size: 11px; color: #6B7280; }
+.pm-context-value { font-size: 13px; font-weight: 600; color: #1A2332; }
 
-/* Two column layout */
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--clinical-spacing-lg); }
-@media (max-width: 1023px) { .two-col { grid-template-columns: 1fr; } }
+/* Tabs */
+.pm-tabs { display: flex; gap: 0; border-bottom: 2px solid #E5E7EB; margin-bottom: 20px; }
+.pm-tab { padding: 10px 20px; border: none; background: none; cursor: pointer; font-size: 14px; color: #6B7280; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.2s; }
+.pm-tab:hover { color: #1565C0; }
+.pm-tab.active { color: #1565C0; border-bottom-color: #1565C0; font-weight: 600; }
 
-/* Import preview */
-.import-preview { max-height: 400px; overflow-y: auto; }
-.import-errors { background: rgba(180, 35, 24, 0.1); border-radius: var(--clinical-radius-md); padding: var(--clinical-spacing-md); margin-top: var(--clinical-spacing-md); }
-.import-errors li { font-size: var(--clinical-font-size-sm); margin-bottom: 4px; }
+/* Two Column Layout */
+.pm-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 1024px) { .pm-two-col { grid-template-columns: 1fr; } }
 
-/* Trend chart */
-.trend-container { position: relative; height: 300px; margin: var(--clinical-spacing-lg) 0; }
-.trend-svg { width: 100%; height: 100%; }
-.trend-line { fill: none; stroke: var(--clinical-blue); stroke-width: 2; }
-.trend-point { fill: var(--clinical-blue); }
-.trend-axis { stroke: var(--clinical-border); stroke-width: 1; }
-.trend-label { font-size: 11px; fill: var(--clinical-muted); }
+/* Panel */
+.pm-panel { background: white; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); overflow: hidden; }
+.pm-panel-header { padding: 14px 20px; border-bottom: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: space-between; }
+.pm-panel-title { font-size: 15px; font-weight: 600; }
+.pm-panel-body { padding: 16px 20px; }
 
-/* Warning summary */
-.warning-summary { background: rgba(183, 110, 0, 0.1); border: 1px solid rgba(183, 110, 0, 0.2); border-radius: var(--clinical-radius-md); padding: var(--clinical-spacing-md) var(--clinical-spacing-lg); margin-top: var(--clinical-spacing-md); }
-.warning-summary .warning-title { font-weight: 600; color: var(--clinical-warning); margin-bottom: var(--clinical-spacing-sm); }
+/* Patient List Items */
+.pm-patient-item { padding: 12px; border: 1px solid #E5E7EB; border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: all 0.15s; }
+.pm-patient-item:hover { border-color: #1565C0; background: #EFF6FF; }
+.pm-patient-item.selected { border-color: #1565C0; background: #EFF6FF; }
+.pm-patient-item .patient-id { font-weight: 600; font-size: 14px; }
+.pm-patient-item .patient-meta { font-size: 12px; color: #6B7280; margin-top: 4px; }
 
-/* Time error */
-.time-error { background: rgba(180, 35, 24, 0.1); border: 1px solid rgba(180, 35, 24, 0.2); border-radius: var(--clinical-radius-md); padding: var(--clinical-spacing-md) var(--clinical-spacing-lg); margin-top: var(--clinical-spacing-md); color: var(--clinical-critical); font-weight: 600; }
+/* Form */
+.pm-form-group { margin-bottom: 14px; }
+.pm-form-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.pm-form-label.required::after { content: " *"; color: #DC2626; }
+.pm-form-input, .pm-form-select { width: 100%; padding: 8px 12px; border: 1px solid #E5E7EB; border-radius: 6px; font-size: 13px; }
+.pm-form-input:focus, .pm-form-select:focus { outline: none; border-color: #1565C0; box-shadow: 0 0 0 3px rgba(21,101,192,0.1); }
+.pm-form-help { font-size: 11px; color: #9CA3AF; margin-top: 2px; }
+.pm-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
-/* Event info */
-.event-info { margin-top: var(--clinical-spacing-lg); padding: var(--clinical-spacing-md); background: rgba(31, 90, 133, 0.1); border-radius: var(--clinical-radius-md); }
+/* Score Display */
+.pm-score { display: flex; gap: 20px; padding: 20px; background: #F8FAFC; border-radius: 10px; margin-bottom: 16px; }
+.pm-score-main { text-align: center; min-width: 100px; }
+.pm-score-value { font-size: 48px; font-weight: 700; color: #1565C0; }
+.pm-score-label { font-size: 13px; color: #6B7280; }
+.pm-score-details { flex: 1; }
+.pm-score-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #E5E7EB; font-size: 13px; }
+.pm-score-row:last-child { border-bottom: none; }
+
+/* Warning */
+.pm-warning { background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px 16px; margin-top: 12px; }
+.pm-warning-title { font-weight: 600; color: #D97706; margin-bottom: 4px; }
+
+/* Event Info */
+.pm-event-info { margin-top: 16px; padding: 14px; background: #EFF6FF; border-radius: 8px; font-size: 13px; }
+
+/* Empty State */
+.pm-empty { text-align: center; padding: 40px 20px; color: #9CA3AF; }
+.pm-empty-icon { font-size: 40px; margin-bottom: 12px; }
+.pm-empty-title { font-size: 15px; font-weight: 600; color: #6B7280; margin-bottom: 4px; }
+
+/* Toast */
+.pm-toast { position: fixed; top: 16px; right: 16px; padding: 12px 20px; border-radius: 8px; font-weight: 600; z-index: 400; color: white; animation: pmfadeIn 0.3s; }
+.pm-toast.success { background: #16A34A; }
+.pm-toast.error { background: #DC2626; }
+@keyframes pmfadeIn { from { opacity: 0; transform: translateY(-10px); } }
+
+/* Modal */
+.pm-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 300; display: none; align-items: center; justify-content: center; }
+.pm-modal-overlay.show { display: flex; }
+.pm-modal { background: white; border-radius: 12px; padding: 24px; max-width: 420px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+.pm-modal h3 { margin-bottom: 16px; font-size: 18px; }
+.pm-modal input, .pm-modal textarea { width: 100%; padding: 10px 12px; border: 1px solid #E5E7EB; border-radius: 8px; margin-bottom: 12px; font-size: 14px; }
+.pm-modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.pm-modal-actions button { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; }
+.pm-modal-actions .cancel { background: #E5E7EB; color: #374151; }
+.pm-modal-actions .confirm { background: #1565C0; color: white; }
 </style>
 </head>
 <body>
 
-<div class="page-container">
-  <!-- Platform Header -->
-  <header class="platform-header" role="banner">
-    <div class="platform-header-title">危重症早期预警与处置平台</div>
-    <div class="platform-header-info">
-      <div class="platform-header-item">
-        <span class="platform-header-label">机构</span>
-        <span class="platform-header-value">演示医院</span>
-      </div>
-      <div class="platform-header-item">
-        <span class="platform-header-label">院区</span>
-        <span class="platform-header-value">主院区</span>
-      </div>
-      <div class="platform-header-item">
-        <span class="platform-header-label">用户</span>
-        <span class="platform-header-value">临床医师</span>
-      </div>
-      <div class="platform-header-item">
-        <span class="platform-header-label">角色</span>
-        <span class="platform-header-value">主治医师</span>
-      </div>
-      <span class="platform-header-demo">Demo 模式</span>
-    </div>
-  </header>
-
-  <!-- Main Navigation -->
-  <nav class="main-nav" role="navigation" aria-label="主导航">
-    <a href="/patient-monitor" class="main-nav-item active" aria-current="page">患者监测</a>
-    <a href="/workbench" class="main-nav-item">风险工作台</a>
-    <a href="/monitoring-dashboard" class="main-nav-item">实时监测</a>
-    <a href="/clinical-task-center" class="main-nav-item">临床任务</a>
-    <a href="/notification-center" class="main-nav-item">通知中心</a>
-  </nav>
-
-  <!-- Content Area -->
-  <main class="content-area" role="main">
-    <!-- Patient Context Bar -->
-    <div class="patient-context-bar" id="patient-context-bar" role="region" aria-label="患者上下文">
-      <div class="patient-context-empty" id="patient-context-empty">
-        请从下方选择患者以查看上下文信息
-      </div>
-      <div id="patient-context-content" style="display: none;">
-        <div class="patient-context-item">
-          <span class="patient-context-label">患者编号</span>
-          <span class="patient-context-value" id="ctx-patient-id">--</span>
-        </div>
-        <div class="patient-context-item">
-          <span class="patient-context-label">住院号</span>
-          <span class="patient-context-value" id="ctx-encounter-id">--</span>
-        </div>
-        <div class="patient-context-item">
-          <span class="patient-context-label">院区/病区/床位</span>
-          <span class="patient-context-value" id="ctx-location">--</span>
-        </div>
-        <div class="patient-context-item">
-          <span class="patient-context-label">入院时间</span>
-          <span class="patient-context-value" id="ctx-admitted-at">--</span>
-        </div>
-        <div class="patient-context-item">
-          <span class="patient-context-label">住院状态</span>
-          <span class="patient-context-value" id="ctx-encounter-status">--</span>
-        </div>
-        <div class="patient-context-item">
-          <span class="patient-context-label">最新临床数据时间</span>
-          <span class="patient-context-value" id="ctx-latest-data-time">--</span>
-        </div>
+<div class="cc-layout">
+  <!-- Sidebar -->
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo">
+      <div class="logo-icon">🏥</div>
+      <div>
+        <div class="logo-text">CCERRP</div>
+        <div class="logo-sub">重症监护平台</div>
       </div>
     </div>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item active"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">实时监测</span></a>
+      <a href="/clinical-task-center" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">临床任务</span></a>
+      <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">通知中心</span></a>
+    </nav>
+    <div class="cc-sidebar-footer">≡ 收起菜单</div>
+  </aside>
 
-    <!-- Clinical Status Bar -->
-    <div class="clinical-status-bar" id="clinical-status-bar" role="region" aria-label="临床状态摘要">
-      <div class="status-item">
-        <span class="status-item-label">SOFA 分数</span>
-        <span class="status-item-value" id="status-sofa">--</span>
+  <div class="cc-main">
+    <!-- Header -->
+    <header class="cc-header">
+      <div class="cc-header-left">
+        <div class="cc-header-title">患者床旁视图</div>
       </div>
-      <div class="status-item">
-        <span class="status-item-label">风险等级</span>
-        <span class="status-item-value" id="status-risk">--</span>
-      </div>
-      <div class="status-item">
-        <span class="status-item-label">数据完整性</span>
-        <span class="status-item-value" id="status-completeness">--</span>
-      </div>
-      <div class="status-item">
-        <span class="status-item-label">数据新鲜度</span>
-        <span class="status-item-value" id="status-freshness">--</span>
-      </div>
-      <div class="status-item">
-        <span class="status-item-label">活跃风险事件</span>
-        <span class="status-item-value" id="status-active-events">0</span>
-      </div>
-      <div class="status-item">
-        <span class="status-item-label">待处理任务</span>
-        <span class="status-item-value" id="status-pending-tasks">0</span>
-      </div>
-    </div>
-
-    <!-- Workspace Tabs -->
-    <div class="workspace-tabs" role="tablist" aria-label="工作区标签">
-      <button class="workspace-tab active" role="tab" aria-selected="true" aria-controls="tab-patients" id="tab-btn-patients" onclick="switchTab('patients')">患者与住院</button>
-      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="tab-clinical-data" id="tab-btn-clinical-data" onclick="switchTab('clinical-data')">临床数据</button>
-      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="tab-evaluate" id="tab-btn-evaluate" onclick="switchTab('evaluate')">评估结果</button>
-      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="tab-trends" id="tab-btn-trends" onclick="switchTab('trends')">趋势分析</button>
-      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="tab-import" id="tab-btn-import" onclick="switchTab('import')">数据导入</button>
-    </div>
-
-    <!-- Tab Panels -->
-    <div class="tab-content" id="tab-patients" role="tabpanel" aria-labelledby="tab-btn-patients">
-      <div class="two-col">
-        <div class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">患者列表</h2>
-            <button class="btn btn-primary btn-sm" onclick="showCreatePatientModal()">新增患者</button>
+      <div class="cc-header-right">
+        <div class="cc-header-user" id="user-card">
+          <div class="user-info">
+            <div class="user-name" id="user-display-name">临床医师</div>
+            <div class="user-role" id="user-roles-display">主治医师</div>
           </div>
-          <div class="panel-body">
-            <div class="patient-list" id="patient-list">
-              <div class="empty-state">
-                <div class="empty-state-title">暂无患者数据</div>
-                <div class="empty-state-message">点击"新增患者"开始</div>
+          <div class="user-avatar">U</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Content -->
+    <div class="cc-content">
+      <!-- Patient Context Bar -->
+      <div class="pm-context" id="patient-context-bar">
+        <div class="pm-context-empty" id="patient-context-empty">请从下方选择患者以查看上下文信息</div>
+        <div id="patient-context-content" style="display:none;">
+          <div class="pm-context-item"><span class="pm-context-label">患者编号</span><span class="pm-context-value" id="ctx-patient-id">--</span></div>
+          <div class="pm-context-item"><span class="pm-context-label">住院号</span><span class="pm-context-value" id="ctx-encounter-id">--</span></div>
+          <div class="pm-context-item"><span class="pm-context-label">院区/病区/床位</span><span class="pm-context-value" id="ctx-location">--</span></div>
+          <div class="pm-context-item"><span class="pm-context-label">入院时间</span><span class="pm-context-value" id="ctx-admitted-at">--</span></div>
+          <div class="pm-context-item"><span class="pm-context-label">住院状态</span><span class="pm-context-value" id="ctx-encounter-status">--</span></div>
+          <div class="pm-context-item"><span class="pm-context-label">最新数据时间</span><span class="pm-context-value" id="ctx-latest-data-time">--</span></div>
+        </div>
+      </div>
+
+      <!-- Clinical Status -->
+      <div class="pm-stats">
+        <div class="pm-stat"><div class="label">SOFA 分数</div><div class="value info" id="status-sofa">--</div></div>
+        <div class="pm-stat"><div class="label">风险等级</div><div class="value warning" id="status-risk">--</div></div>
+        <div class="pm-stat"><div class="label">数据完整性</div><div class="value success" id="status-completeness">--</div></div>
+        <div class="pm-stat"><div class="label">数据新鲜度</div><div class="value info" id="status-freshness">--</div></div>
+        <div class="pm-stat"><div class="label">活跃风险事件</div><div class="value danger" id="status-active-events">0</div></div>
+        <div class="pm-stat"><div class="label">待处理任务</div><div class="value warning" id="status-pending-tasks">0</div></div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="pm-tabs" role="tablist">
+        <button class="pm-tab active" role="tab" id="tab-btn-patients" onclick="switchTab('patients')">患者与住院</button>
+        <button class="pm-tab" role="tab" id="tab-btn-clinical-data" onclick="switchTab('clinical-data')">临床数据</button>
+        <button class="pm-tab" role="tab" id="tab-btn-evaluate" onclick="switchTab('evaluate')">评估结果</button>
+        <button class="pm-tab" role="tab" id="tab-btn-trends" onclick="switchTab('trends')">趋势分析</button>
+        <button class="pm-tab" role="tab" id="tab-btn-import" onclick="switchTab('import')">数据导入</button>
+      </div>
+
+      <!-- Tab: Patients -->
+      <div class="tab-content" id="tab-patients">
+        <div class="pm-two-col">
+          <div class="pm-panel">
+            <div class="pm-panel-header">
+              <div class="pm-panel-title">患者列表</div>
+              <button class="cc-btn cc-btn-primary cc-btn-sm" onclick="showCreatePatientModal()">新增患者</button>
+            </div>
+            <div class="pm-panel-body">
+              <div id="patient-list" style="max-height:400px;overflow-y:auto;">
+                <div class="pm-empty"><div class="pm-empty-icon">👤</div><div class="pm-empty-title">暂无患者数据</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="pm-panel">
+            <div class="pm-panel-header">
+              <div class="pm-panel-title">住院记录</div>
+              <button class="cc-btn cc-btn-primary cc-btn-sm" id="btn-create-encounter" onclick="showCreateEncounterModal()" disabled>新建住院</button>
+            </div>
+            <div class="pm-panel-body">
+              <div id="encounter-list">
+                <div class="pm-empty"><div class="pm-empty-title">请先选择患者</div></div>
               </div>
             </div>
           </div>
         </div>
-        <div class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">住院记录</h2>
-            <button class="btn btn-primary btn-sm" id="btn-create-encounter" onclick="showCreateEncounterModal()" disabled>新建住院</button>
+      </div>
+
+      <!-- Tab: Clinical Data -->
+      <div class="tab-content" id="tab-clinical-data" hidden>
+        <div class="pm-panel">
+          <div class="pm-panel-header">
+            <div class="pm-panel-title">临床数据录入</div>
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span id="current-encounter-info" style="font-size:13px;color:#6B7280;">请先选择住院记录</span>
+              <button class="cc-btn cc-btn-primary cc-btn-sm" id="btn-submit-clinical" onclick="submitClinicalData()" disabled>提交数据</button>
+            </div>
           </div>
-          <div class="panel-body">
-            <div id="encounter-list">
-              <div class="empty-state">
-                <div class="empty-state-title">请先选择患者</div>
-              </div>
+          <div class="pm-panel-body">
+            <div style="font-weight:600;margin-bottom:12px;">生命体征</div>
+            <div class="pm-form-row">
+              <div class="pm-form-group"><label class="pm-form-label">心率 <small style="color:#9CA3AF">HEART_RATE</small></label><input type="number" id="input-heart-rate" class="pm-form-input" placeholder="bpm"><span class="pm-form-help">正常: 60-100</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">呼吸频率 <small style="color:#9CA3AF">RESPIRATORY_RATE</small></label><input type="number" id="input-respiratory-rate" class="pm-form-input" placeholder="次/分"><span class="pm-form-help">正常: 12-20</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">血氧饱和度 <small style="color:#9CA3AF">SpO₂</small></label><input type="number" id="input-spo2" class="pm-form-input" placeholder="%"><span class="pm-form-help">正常: 95-100</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">体温 <small style="color:#9CA3AF">TEMPERATURE</small></label><input type="number" id="input-temperature" class="pm-form-input" placeholder="°C" step="0.1"><span class="pm-form-help">正常: 36.0-37.3</span></div>
+            </div>
+            <div style="font-weight:600;margin:16px 0 12px;">呼吸与氧合</div>
+            <div class="pm-form-row">
+              <div class="pm-form-group"><label class="pm-form-label">动脉氧分压 <small style="color:#9CA3AF">PaO₂</small></label><input type="number" id="input-pao2" class="pm-form-input" placeholder="mmHg"><span class="pm-form-help">正常: 80-100</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">吸入氧浓度 <small style="color:#9CA3AF">FiO₂</small></label><input type="number" id="input-fio2" class="pm-form-input" placeholder="%"><span class="pm-form-help">正常: 21 (空气)</span></div>
+            </div>
+            <div style="font-weight:600;margin:16px 0 12px;">循环与血压</div>
+            <div class="pm-form-row">
+              <div class="pm-form-group"><label class="pm-form-label">收缩压 <small style="color:#9CA3AF">SYSTOLIC_BP</small></label><input type="number" id="input-systolic-bp" class="pm-form-input" placeholder="mmHg"><span class="pm-form-help">正常: 90-140</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">舒张压 <small style="color:#9CA3AF">DIASTOLIC_BP</small></label><input type="number" id="input-diastolic-bp" class="pm-form-input" placeholder="mmHg"><span class="pm-form-help">正常: 60-90</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">平均动脉压 <small style="color:#9CA3AF">MAP</small></label><input type="number" id="input-map" class="pm-form-input" placeholder="mmHg"><span class="pm-form-help">正常: 70-105</span></div>
+            </div>
+            <div style="font-weight:600;margin:16px 0 12px;">神经系统</div>
+            <div class="pm-form-row">
+              <div class="pm-form-group"><label class="pm-form-label">格拉斯哥昏迷评分 <small style="color:#9CA3AF">GCS</small></label><input type="number" id="input-gcs" class="pm-form-input" placeholder="3-15"><span class="pm-form-help">正常: 15</span></div>
+            </div>
+            <div style="font-weight:600;margin:16px 0 12px;">血液与凝血</div>
+            <div class="pm-form-row">
+              <div class="pm-form-group"><label class="pm-form-label">血小板计数 <small style="color:#9CA3AF">PLATELETS</small></label><input type="number" id="input-platelets" class="pm-form-input" placeholder="×10⁹/L"><span class="pm-form-help">正常: 100-400</span></div>
+            </div>
+            <div style="font-weight:600;margin:16px 0 12px;">肝肾功能</div>
+            <div class="pm-form-row">
+              <div class="pm-form-group"><label class="pm-form-label">胆红素 <small style="color:#9CA3AF">BILIRUBIN</small></label><input type="number" id="input-bilirubin" class="pm-form-input" placeholder="mg/dL" step="0.1"><span class="pm-form-help">正常: 0.1-1.2</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">肌酐 <small style="color:#9CA3AF">CREATININE</small></label><input type="number" id="input-creatinine" class="pm-form-input" placeholder="mg/dL" step="0.1"><span class="pm-form-help">正常: 0.6-1.2</span></div>
+              <div class="pm-form-group"><label class="pm-form-label">尿量 <small style="color:#9CA3AF">URINE_OUTPUT</small></label><input type="number" id="input-urine-output" class="pm-form-input" placeholder="mL/h"><span class="pm-form-help">正常: >500</span></div>
+            </div>
+            <div style="font-weight:600;margin:16px 0 12px;">数据来源与时间</div>
+            <div class="pm-form-row">
+              <div class="pm-form-group"><label class="pm-form-label required">临床数据时间</label><input type="datetime-local" id="input-clinical-time" class="pm-form-input"></div>
+              <div class="pm-form-group"><label class="pm-form-label">数据来源</label><select id="input-source-code" class="pm-form-select"><option value="manual">手动录入</option><option value="device">设备采集</option><option value="lab">检验系统</option></select></div>
+            </div>
+            <div id="clinical-data-list" style="margin-top:20px;">
+              <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;">已录入数据</h3>
+              <div id="clinical-empty" class="pm-empty"><div class="pm-empty-title">暂无数据</div></div>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="tab-content" id="tab-clinical-data" role="tabpanel" aria-labelledby="tab-btn-clinical-data" hidden>
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">临床数据录入</h2>
-          <div class="d-flex align-items-center gap-md">
-            <span id="current-encounter-info" class="text-muted">请先选择住院记录</span>
-            <button class="btn btn-primary btn-sm" id="btn-submit-clinical" onclick="submitClinicalData()" disabled>提交数据</button>
-          </div>
-        </div>
-        <div class="panel-body">
-          <!-- Vital Signs Section -->
-          <div class="form-section">
-            <div class="form-section-title">生命体征</div>
-            <div class="form-section-body form-row-2">
-              <div class="form-group">
-                <label class="form-label" for="input-heart-rate">心率 <small class="text-muted">HEART_RATE</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-heart-rate" class="form-input" placeholder="bpm" min="0" max="300" aria-describedby="help-heart-rate">
-                  <span class="text-muted">bpm</span>
-                </div>
-                <span id="help-heart-rate" class="form-help">正常范围: 60-100</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-respiratory-rate">呼吸频率 <small class="text-muted">RESPIRATORY_RATE</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-respiratory-rate" class="form-input" placeholder="breaths/min" min="0" max="100" aria-describedby="help-respiratory-rate">
-                  <span class="text-muted">次/分</span>
-                </div>
-                <span id="help-respiratory-rate" class="form-help">正常范围: 12-20</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-spo2">血氧饱和度 <small class="text-muted">SpO₂</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-spo2" class="form-input" placeholder="%" min="0" max="100" aria-describedby="help-spo2">
-                  <span class="text-muted">%</span>
-                </div>
-                <span id="help-spo2" class="form-help">正常范围: 95-100</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-temperature">体温 <small class="text-muted">TEMPERATURE</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-temperature" class="form-input" placeholder="°C" min="30" max="45" step="0.1" aria-describedby="help-temperature">
-                  <span class="text-muted">°C</span>
-                </div>
-                <span id="help-temperature" class="form-help">正常范围: 36.0-37.3</span>
-              </div>
+      <!-- Tab: Evaluate -->
+      <div class="tab-content" id="tab-evaluate" hidden>
+        <div class="pm-two-col">
+          <div class="pm-panel">
+            <div class="pm-panel-header"><div class="pm-panel-title">风险评估</div></div>
+            <div class="pm-panel-body">
+              <div class="pm-form-group"><label class="pm-form-label">评分变体</label><select id="eval-score-variant" class="pm-form-select"><option value="sofa_2_2025">SOFA-2 (2025)</option><option value="classic_sofa_1996">经典 SOFA (1996)</option></select></div>
+              <div class="pm-form-group"><label class="pm-form-label required">评估时间</label><input type="datetime-local" id="eval-time" class="pm-form-input"></div>
+              <div id="time-error" class="pm-warning" style="display:none;"></div>
+              <button class="cc-btn cc-btn-primary w-100" style="margin-top:12px;" onclick="runEvaluation()" id="btn-evaluate" disabled>立即评估</button>
+              <div id="eval-status" style="margin-top:12px;font-size:13px;color:#6B7280;"></div>
             </div>
           </div>
-
-          <!-- Respiratory & Oxygenation Section -->
-          <div class="form-section">
-            <div class="form-section-title">呼吸与氧合</div>
-            <div class="form-section-body form-row-2">
-              <div class="form-group">
-                <label class="form-label" for="input-pao2">动脉氧分压 <small class="text-muted">PaO₂</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-pao2" class="form-input" placeholder="mmHg" min="0" max="700" aria-describedby="help-pao2">
-                  <span class="text-muted">mmHg</span>
-                </div>
-                <span id="help-pao2" class="form-help">正常范围: 80-100</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-fio2">吸入氧浓度 <small class="text-muted">FiO₂</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-fio2" class="form-input" placeholder="%" min="21" max="100" aria-describedby="help-fio2">
-                  <span class="text-muted">%</span>
-                </div>
-                <span id="help-fio2" class="form-help">正常范围: 21 (空气)</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Circulation & Blood Pressure Section -->
-          <div class="form-section">
-            <div class="form-section-title">循环与血压</div>
-            <div class="form-section-body form-row-2">
-              <div class="form-group">
-                <label class="form-label" for="input-systolic-bp">收缩压 <small class="text-muted">SYSTOLIC_BP</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-systolic-bp" class="form-input" placeholder="mmHg" min="0" max="300" aria-describedby="help-systolic-bp">
-                  <span class="text-muted">mmHg</span>
-                </div>
-                <span id="help-systolic-bp" class="form-help">正常范围: 90-140</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-diastolic-bp">舒张压 <small class="text-muted">DIASTOLIC_BP</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-diastolic-bp" class="form-input" placeholder="mmHg" min="0" max="200" aria-describedby="help-diastolic-bp">
-                  <span class="text-muted">mmHg</span>
-                </div>
-                <span id="help-diastolic-bp" class="form-help">正常范围: 60-90</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-map">平均动脉压 <small class="text-muted">MAP</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-map" class="form-input" placeholder="mmHg" min="0" max="200" aria-describedby="help-map">
-                  <span class="text-muted">mmHg</span>
-                </div>
-                <span id="help-map" class="form-help">正常范围: 70-105</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Neurological Section -->
-          <div class="form-section">
-            <div class="form-section-title">神经系统</div>
-            <div class="form-section-body form-row-2">
-              <div class="form-group">
-                <label class="form-label" for="input-gcs">格拉斯哥昏迷评分 <small class="text-muted">GCS</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-gcs" class="form-input" placeholder="3-15" min="3" max="15" aria-describedby="help-gcs">
-                </div>
-                <span id="help-gcs" class="form-help">正常范围: 15</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Hematology & Coagulation Section -->
-          <div class="form-section">
-            <div class="form-section-title">血液与凝血</div>
-            <div class="form-section-body form-row-2">
-              <div class="form-group">
-                <label class="form-label" for="input-platelets">血小板计数 <small class="text-muted">PLATELETS</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-platelets" class="form-input" placeholder="×10⁹/L" min="0" max="1000" aria-describedby="help-platelets">
-                  <span class="text-muted">×10⁹/L</span>
-                </div>
-                <span id="help-platelets" class="form-help">正常范围: 100-400</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Hepatic & Renal Function Section -->
-          <div class="form-section">
-            <div class="form-section-title">肝肾功能</div>
-            <div class="form-section-body form-row-2">
-              <div class="form-group">
-                <label class="form-label" for="input-bilirubin">胆红素 <small class="text-muted">BILIRUBIN</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-bilirubin" class="form-input" placeholder="mg/dL" min="0" max="50" step="0.1" aria-describedby="help-bilirubin">
-                  <span class="text-muted">mg/dL</span>
-                </div>
-                <span id="help-bilirubin" class="form-help">正常范围: 0.1-1.2</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-creatinine">肌酐 <small class="text-muted">CREATININE</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-creatinine" class="form-input" placeholder="mg/dL" min="0" max="30" step="0.1" aria-describedby="help-creatinine">
-                  <span class="text-muted">mg/dL</span>
-                </div>
-                <span id="help-creatinine" class="form-help">正常范围: 0.6-1.2</span>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-urine-output">尿量 <small class="text-muted">URINE_OUTPUT</small></label>
-                <div class="d-flex align-items-center gap-sm">
-                  <input type="number" id="input-urine-output" class="form-input" placeholder="mL/h" min="0" max="1000" aria-describedby="help-urine-output">
-                  <span class="text-muted">mL/h</span>
-                </div>
-                <span id="help-urine-output" class="form-help">正常范围: >500</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Data Source Section -->
-          <div class="form-section">
-            <div class="form-section-title">数据来源与时间</div>
-            <div class="form-section-body form-row-2">
-              <div class="form-group">
-                <label class="form-label required" for="input-clinical-time">临床数据时间</label>
-                <input type="datetime-local" id="input-clinical-time" class="form-input">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="input-source-code">数据来源</label>
-                <select id="input-source-code" class="form-select">
-                  <option value="manual">手动录入</option>
-                  <option value="device">设备采集</option>
-                  <option value="lab">检验系统</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <!-- Clinical Data List -->
-          <div id="clinical-data-list" class="mt-xl">
-            <h3 class="panel-title mb-md">已录入数据</h3>
-            <div id="clinical-empty" class="empty-state">
-              <div class="empty-state-title">暂无数据</div>
+          <div class="pm-panel">
+            <div class="pm-panel-header"><div class="pm-panel-title">评估结果</div></div>
+            <div class="pm-panel-body">
+              <div id="eval-result"><div class="pm-empty"><div class="pm-empty-title">点击"立即评估"查看结果</div></div></div>
             </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="tab-content" id="tab-evaluate" role="tabpanel" aria-labelledby="tab-btn-evaluate" hidden>
-      <div class="two-col">
-        <div class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">风险评估</h2>
-          </div>
-          <div class="panel-body">
-            <div class="form-group">
-              <label class="form-label" for="eval-score-variant">评分变体</label>
-              <select id="eval-score-variant" class="form-select">
-                <option value="sofa_2_2025">SOFA-2 (2025)</option>
-                <option value="classic_sofa_1996">经典 SOFA (1996)</option>
+      <!-- Tab: Trends -->
+      <div class="tab-content" id="tab-trends" hidden>
+        <div class="pm-panel">
+          <div class="pm-panel-header">
+            <div class="pm-panel-title">临床趋势图</div>
+            <div style="display:flex;gap:8px;">
+              <select id="trend-code-select" class="pm-form-select" style="width:auto;" onchange="loadTrends()">
+                <option value="">全部指标</option><option value="HEART_RATE">心率</option><option value="RESPIRATORY_RATE">呼吸频率</option><option value="SPO2">血氧饱和度</option><option value="MAP">平均动脉压</option><option value="GCS">格拉斯哥昏迷评分</option><option value="TEMPERATURE">体温</option><option value="PLATELETS">血小板计数</option><option value="CREATININE">肌酐</option><option value="BILIRUBIN">胆红素</option>
               </select>
+              <button class="cc-btn cc-btn-secondary cc-btn-sm" onclick="loadTrends()">刷新</button>
             </div>
-            <div class="form-group">
-              <label class="form-label required" for="eval-time">评估时间</label>
-              <input type="datetime-local" id="eval-time" class="form-input">
-            </div>
-            <div id="time-error" class="time-error" style="display: none;"></div>
-            <button class="btn btn-primary w-100 mt-md" onclick="runEvaluation()" id="btn-evaluate" disabled>
-              立即评估
-            </button>
-            <div id="eval-status" class="mt-md text-muted"></div>
+          </div>
+          <div class="pm-panel-body">
+            <div id="trend-charts"><div class="pm-empty"><div class="pm-empty-title">请先选择住院记录并录入数据</div></div></div>
           </div>
         </div>
-        <div class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">评估结果</h2>
+      </div>
+
+      <!-- Tab: Import -->
+      <div class="tab-content" id="tab-import" hidden>
+        <div class="pm-panel">
+          <div class="pm-panel-header">
+            <div class="pm-panel-title">批量导入临床数据</div>
+            <div style="display:flex;gap:8px;">
+              <a href="/api/v1/imports/clinical-data/template.csv" class="cc-btn cc-btn-secondary cc-btn-sm" download>下载 CSV 模板</a>
+              <a href="/api/v1/imports/clinical-data/template.json" class="cc-btn cc-btn-secondary cc-btn-sm" download>下载 JSON 模板</a>
+            </div>
           </div>
-          <div class="panel-body">
-            <div id="eval-result">
-              <div class="empty-state">
-                <div class="empty-state-title">点击"立即评估"查看结果</div>
+          <div class="pm-panel-body">
+            <div class="pm-form-group"><label class="pm-form-label">选择文件（CSV 或 JSON）</label><input type="file" id="import-file" class="pm-form-input" accept=".csv,.json" onchange="previewImport()"></div>
+            <div id="import-preview" style="display:none;">
+              <h3 style="font-size:14px;font-weight:600;margin:16px 0 12px;">导入预览</h3>
+              <div id="import-preview-content"></div>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+                <button class="cc-btn cc-btn-secondary" onclick="cancelImport()">取消</button>
+                <button class="cc-btn cc-btn-success" id="btn-confirm-import" onclick="confirmImport()">确认导入</button>
               </div>
             </div>
           </div>
         </div>
       </div>
     </div>
-
-    <div class="tab-content" id="tab-trends" role="tabpanel" aria-labelledby="tab-btn-trends" hidden>
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">临床趋势图</h2>
-          <div class="d-flex align-items-center gap-sm">
-            <select id="trend-code-select" class="form-select" onchange="loadTrends()">
-              <option value="">全部指标</option>
-              <option value="HEART_RATE">心率</option>
-              <option value="RESPIRATORY_RATE">呼吸频率</option>
-              <option value="SPO2">血氧饱和度</option>
-              <option value="MAP">平均动脉压</option>
-              <option value="GCS">格拉斯哥昏迷评分</option>
-              <option value="TEMPERATURE">体温</option>
-              <option value="PLATELETS">血小板计数</option>
-              <option value="CREATININE">肌酐</option>
-              <option value="BILIRUBIN">胆红素</option>
-            </select>
-            <button class="btn btn-secondary btn-sm" onclick="loadTrends()">刷新</button>
-          </div>
-        </div>
-        <div class="panel-body">
-          <div id="trend-charts">
-            <div class="empty-state">
-              <div class="empty-state-title">请先选择住院记录并录入数据</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="tab-content" id="tab-import" role="tabpanel" aria-labelledby="tab-btn-import" hidden>
-      <div class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">批量导入临床数据</h2>
-          <div class="d-flex align-items-center gap-sm">
-            <a href="/api/v1/imports/clinical-data/template.csv" class="btn btn-secondary btn-sm" download>下载 CSV 模板</a>
-            <a href="/api/v1/imports/clinical-data/template.json" class="btn btn-secondary btn-sm" download>下载 JSON 模板</a>
-          </div>
-        </div>
-        <div class="panel-body">
-          <div class="form-group">
-            <label class="form-label" for="import-file">选择文件（CSV 或 JSON）</label>
-            <input type="file" id="import-file" class="form-input" accept=".csv,.json" onchange="previewImport()">
-          </div>
-          <div id="import-preview" style="display: none;">
-            <h3 class="panel-title mb-md">导入预览</h3>
-            <div id="import-preview-content"></div>
-            <div class="d-flex justify-content-end gap-sm mt-lg">
-              <button class="btn btn-secondary" onclick="cancelImport()">取消</button>
-              <button class="btn btn-success" id="btn-confirm-import" onclick="confirmImport()">确认导入</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </main>
-</div>
-
-<!-- Create Patient Modal -->
-<div class="modal-overlay" id="modal-create-patient" role="dialog" aria-modal="true" aria-labelledby="modal-create-patient-title">
-  <div class="modal">
-    <div class="modal-header">
-      <h3 class="modal-title" id="modal-create-patient-title">新增患者</h3>
-      <button class="modal-close" onclick="closeModal('modal-create-patient')" aria-label="关闭">&times;</button>
-    </div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label class="form-label" for="patient-org-id">组织 ID</label>
-        <input type="text" id="patient-org-id" class="form-input" value="org-demo">
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="patient-facility-id">院区 ID</label>
-        <input type="text" id="patient-facility-id" class="form-input" value="fac-demo">
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('modal-create-patient')">取消</button>
-      <button class="btn btn-primary" onclick="createPatient()">创建</button>
-    </div>
   </div>
 </div>
 
-<!-- Create Encounter Modal -->
-<div class="modal-overlay" id="modal-create-encounter" role="dialog" aria-modal="true" aria-labelledby="modal-create-encounter-title">
-  <div class="modal">
-    <div class="modal-header">
-      <h3 class="modal-title" id="modal-create-encounter-title">新建住院记录</h3>
-      <button class="modal-close" onclick="closeModal('modal-create-encounter')" aria-label="关闭">&times;</button>
-    </div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label class="form-label" for="encounter-care-unit">护理单元</label>
-        <input type="text" id="encounter-care-unit" class="form-input" placeholder="如: ICU-01">
-      </div>
-      <div class="form-group">
-        <label class="form-label required" for="encounter-admitted-at">入院时间</label>
-        <input type="datetime-local" id="encounter-admitted-at" class="form-input">
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-secondary" onclick="closeModal('modal-create-encounter')">取消</button>
-      <button class="btn btn-primary" onclick="createEncounter()">创建</button>
-    </div>
+<!-- Modals -->
+<div class="pm-modal-overlay" id="modal-create-patient">
+  <div class="pm-modal">
+    <h3>新增患者</h3>
+    <div class="pm-form-group"><label class="pm-form-label">组织 ID</label><input type="text" id="patient-org-id" class="pm-form-input" value="org-demo"></div>
+    <div class="pm-form-group"><label class="pm-form-label">院区 ID</label><input type="text" id="patient-facility-id" class="pm-form-input" value="fac-demo"></div>
+    <div class="pm-modal-actions"><button class="cancel" onclick="closeModal('modal-create-patient')">取消</button><button class="confirm" onclick="createPatient()">创建</button></div>
   </div>
 </div>
 
-<!-- Toast container -->
-<div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+<div class="pm-modal-overlay" id="modal-create-encounter">
+  <div class="pm-modal">
+    <h3>新建住院记录</h3>
+    <div class="pm-form-group"><label class="pm-form-label">护理单元</label><input type="text" id="encounter-care-unit" class="pm-form-input" placeholder="如: ICU-01"></div>
+    <div class="pm-form-group"><label class="pm-form-label required">入院时间</label><input type="datetime-local" id="encounter-admitted-at" class="pm-form-input"></div>
+    <div class="pm-modal-actions"><button class="cancel" onclick="closeModal('modal-create-encounter')">取消</button><button class="confirm" onclick="createEncounter()">创建</button></div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
 
 <script>
 // ============================================================================
 // 集中式中文展示映射
 // ============================================================================
 
-// 器官名称映射
 const ORGAN_NAME_MAP = {
-  'brain': '神经系统',
-  'respiratory': '呼吸系统',
-  'hemostasis': '凝血系统',
-  'liver': '肝功能',
-  'kidney': '肾功能',
-  'cardiovascular': '心血管系统',
+  'brain': '神经系统', 'respiratory': '呼吸系统', 'hemostasis': '凝血系统',
+  'liver': '肝功能', 'kidney': '肾功能', 'cardiovascular': '心血管系统',
 };
 
-// 状态映射
 const RESULT_STATUS_MAP = {
-  'ungraded': '未分级',
-  'partial': '数据不完整',
-  'complete': '完整',
-  'valid': '有效',
-  'stale': '已过期',
-  'missing': '缺失',
-  'excluded': '已排除',
+  'ungraded': '未分级', 'partial': '数据不完整', 'complete': '完整',
+  'valid': '有效', 'stale': '已过期', 'missing': '缺失', 'excluded': '已排除',
 };
 
-// 数据来源映射
-const SOURCE_CODE_MAP = {
-  'manual': '手工录入',
-  'device': '设备采集',
-  'lab': '检验系统',
-  'import': '批量导入',
-};
+const SOURCE_CODE_MAP = { 'manual': '手工录入', 'device': '设备采集', 'lab': '检验系统', 'import': '批量导入' };
 
-// 数据质量映射
 const DATA_QUALITY_MAP = {
-  'valid': '有效',
-  'missing': '缺失',
-  'stale': '已过期',
-  'duplicated': '重复',
-  'implausible': '异常',
-  'unit_unknown': '单位未知',
-  'patient_binding_suspected': '患者绑定疑似',
-  'source_unavailable': '来源不可用',
+  'valid': '有效', 'missing': '缺失', 'stale': '已过期', 'duplicated': '重复',
+  'implausible': '异常', 'unit_unknown': '单位未知', 'patient_binding_suspected': '患者绑定疑似', 'source_unavailable': '来源不可用',
 };
 
-// 临床数据代码显示名映射（中文 + 代码）
 const CLINICAL_CODE_DISPLAY_MAP = {
-  'HEART_RATE': '心率（HEART_RATE）',
-  'RESPIRATORY_RATE': '呼吸频率（RESPIRATORY_RATE）',
-  'SPO2': '血氧饱和度（SpO₂）',
-  'TEMPERATURE': '体温（TEMPERATURE）',
-  'SYSTOLIC_BP': '收缩压（SYSTOLIC_BP）',
-  'DIASTOLIC_BP': '舒张压（DIASTOLIC_BP）',
-  'MAP': '平均动脉压（MAP）',
-  'GCS': '格拉斯哥昏迷评分（GCS）',
-  'PAO2': '动脉氧分压（PaO₂）',
-  'FIO2': '吸入氧浓度（FiO₂）',
-  'PLATELETS': '血小板计数（PLATELETS）',
-  'BILIRUBIN': '胆红素（BILIRUBIN）',
-  'CREATININE': '肌酐（CREATININE）',
-  'URINE_OUTPUT': '尿量（URINE_OUTPUT）',
+  'HEART_RATE': '心率（HEART_RATE）', 'RESPIRATORY_RATE': '呼吸频率（RESPIRATORY_RATE）',
+  'SPO2': '血氧饱和度（SpO₂）', 'TEMPERATURE': '体温（TEMPERATURE）',
+  'SYSTOLIC_BP': '收缩压（SYSTOLIC_BP）', 'DIASTOLIC_BP': '舒张压（DIASTOLIC_BP）',
+  'MAP': '平均动脉压（MAP）', 'GCS': '格拉斯哥昏迷评分（GCS）',
+  'PAO2': '动脉氧分压（PaO₂）', 'FIO2': '吸入氧浓度（FiO₂）',
+  'PLATELETS': '血小板计数（PLATELETS）', 'BILIRUBIN': '胆红素（BILIRUBIN）',
+  'CREATININE': '肌酐（CREATININE）', 'URINE_OUTPUT': '尿量（URINE_OUTPUT）',
 };
 
-// 评分变体映射
-const SCORE_VARIANT_MAP = {
-  'sofa_2_2025': 'SOFA-2 (2025)',
-  'classic_sofa_1996': '经典 SOFA (1996)',
-};
+const SCORE_VARIANT_MAP = { 'sofa_2_2025': 'SOFA-2 (2025)', 'classic_sofa_1996': '经典 SOFA (1996)' };
 
-// ============================================================================
-// 辅助函数
-// ============================================================================
-
-// 获取器官中文名称
-function getOrganName(code) {
-  return ORGAN_NAME_MAP[code] || code;
-}
-
-// 获取状态中文名称
-function getResultStatus(status) {
-  return RESULT_STATUS_MAP[status] || status;
-}
-
-// 获取数据来源中文名称
-function getSourceName(code) {
-  return SOURCE_CODE_MAP[code] || code;
-}
-
-// 获取数据质量中文名称
-function getQualityName(quality) {
-  return DATA_QUALITY_MAP[quality] || quality;
-}
-
-// 获取临床数据显示名
-function getClinicalDisplayName(code) {
-  return CLINICAL_CODE_DISPLAY_MAP[code] || code;
-}
-
-// ============================================================================
-// 警告聚合
-// ============================================================================
+function getOrganName(code) { return ORGAN_NAME_MAP[code] || code; }
+function getResultStatus(status) { return RESULT_STATUS_MAP[status] || status; }
+function getSourceName(code) { return SOURCE_CODE_MAP[code] || code; }
+function getQualityName(quality) { return DATA_QUALITY_MAP[quality] || quality; }
+function getClinicalDisplayName(code) { return CLINICAL_CODE_DISPLAY_MAP[code] || code; }
 
 function aggregateWarnings(warnings) {
-  if (!warnings || warnings.length === 0) {
-    return { summary: '', remaining: [], futureCount: 0 };
-  }
-
-  let futureCount = 0;
-  const remaining = [];
-
+  if (!warnings || warnings.length === 0) return { summary: '', remaining: [], futureCount: 0 };
+  let futureCount = 0; const remaining = [];
   for (const w of warnings) {
-    if (w.toLowerCase().includes('future observation excluded')) {
-      futureCount++;
-    } else {
-      remaining.push(w);
-    }
+    if (w.toLowerCase().includes('future observation excluded')) futureCount++;
+    else remaining.push(w);
   }
-
-  return {
-    summary: futureCount > 0 ? `有 ${futureCount} 项临床数据晚于评估时间，已从本次评估中排除。` : '',
-    remaining,
-    futureCount,
-  };
+  return { summary: futureCount > 0 ? `有 ${futureCount} 项临床数据晚于评估时间，已从本次评估中排除。` : '', remaining, futureCount };
 }
 
-// ============================================================================
-// 安全 DOM 构建工具
-// ============================================================================
+function createText(text) { return document.createTextNode(String(text ?? '')); }
 
-// 创建安全的文本节点
-function createText(text) {
-  return document.createTextNode(String(text ?? ''));
-}
-
-// 创建安全的元素
 function createElement(tag, attrs = {}, children = []) {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
-    if (key === 'className') {
-      el.className = value;
-    } else if (key === 'style' && typeof value === 'object') {
-      Object.assign(el.style, value);
-    } else if (key.startsWith('on') && typeof value === 'function') {
-      el.addEventListener(key.slice(2).toLowerCase(), value);
-    } else {
-      el.setAttribute(key, String(value));
-    }
+    if (key === 'className') el.className = value;
+    else if (key === 'style' && typeof value === 'object') Object.assign(el.style, value);
+    else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2).toLowerCase(), value);
+    else el.setAttribute(key, String(value));
   }
   for (const child of children) {
-    if (typeof child === 'string') {
-      el.appendChild(createText(child));
-    } else if (child instanceof Node) {
-      el.appendChild(child);
-    }
+    if (typeof child === 'string') el.appendChild(createText(child));
+    else if (child instanceof Node) el.appendChild(child);
   }
   return el;
 }
@@ -704,69 +421,34 @@ let currentImportId = null;
 let patients = [];
 let encounters = [];
 let clinicalData = [];
-let latestClinicalTime = null; // 最新临床数据时间
-let patientAbortController = null; // 用于取消患者相关请求
+let latestClinicalTime = null;
+let patientAbortController = null;
 
 // ============================================================================
 // Resource ID Validation
 // ============================================================================
-
-/**
- * Validate that a value is a valid resource ID (patient_id, encounter_id, etc.)
- * Prevents null/undefined/empty string from being used in API calls
- */
 function isValidResourceId(value) {
   if (value === null || value === undefined) return false;
   if (typeof value !== 'string') return false;
   const trimmed = value.trim();
-  if (trimmed === '') return false;
-  if (trimmed === 'null') return false;
-  if (trimmed === 'undefined') return false;
-  // Check for control characters
+  if (trimmed === '' || trimmed === 'null' || trimmed === 'undefined') return false;
   if (/[\x00-\x1f\x7f]/.test(trimmed)) return false;
   return true;
 }
 
-/**
- * Check if a patient is currently selected
- */
-function hasSelectedPatient() {
-  return isValidResourceId(currentPatientId);
-}
+function hasSelectedPatient() { return isValidResourceId(currentPatientId); }
+function hasSelectedEncounter() { return isValidResourceId(currentEncounterId); }
 
-/**
- * Check if an encounter is currently selected
- */
-function hasSelectedEncounter() {
-  return isValidResourceId(currentEncounterId);
-}
-
-/**
- * Require a selected patient, show error and return false if not valid
- */
 function requireSelectedPatient() {
-  if (!hasSelectedPatient()) {
-    showToast('请先选择患者', 'error');
-    return false;
-  }
+  if (!hasSelectedPatient()) { showToast('请先选择患者', 'error'); return false; }
   return true;
 }
 
-/**
- * Require a selected encounter, show error and return false if not valid
- */
 function requireSelectedEncounter() {
-  if (!hasSelectedEncounter()) {
-    showToast('请先选择住院记录', 'error');
-    return false;
-  }
+  if (!hasSelectedEncounter()) { showToast('请先选择住院记录', 'error'); return false; }
   return true;
 }
 
-/**
- * Safely encode a resource ID for use in URL paths
- * Returns null if the ID is not valid
- */
 function encodeResourceId(value) {
   if (!isValidResourceId(value)) return null;
   return encodeURIComponent(value.trim());
@@ -777,134 +459,47 @@ function encodeResourceId(value) {
 // ============================================================================
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
-  const toast = createElement('div', { className: `toast toast-${type}`, role: 'alert' }, [message]);
+  const toast = createElement('div', { className: `pm-toast ${type}`, role: 'alert' }, [message]);
   container.appendChild(toast);
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transition = 'opacity 0.3s';
-    setTimeout(() => toast.remove(), 300);
-  }, 3000);
+  setTimeout(() => { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s'; setTimeout(() => toast.remove(), 300); }, 3000);
 }
 
 function switchTab(tabName) {
-  // Hide all tabs
-  document.querySelectorAll('.tab-content').forEach(el => {
-    el.hidden = true;
-  });
-  document.querySelectorAll('.workspace-tab').forEach(el => {
-    el.classList.remove('active');
-    el.setAttribute('aria-selected', 'false');
-  });
-
-  // Show selected tab
+  document.querySelectorAll('.tab-content').forEach(el => { el.hidden = true; });
+  document.querySelectorAll('.pm-tab').forEach(el => { el.classList.remove('active'); });
   const tabPanel = document.getElementById(`tab-${tabName}`);
-  if (tabPanel) {
-    tabPanel.hidden = false;
-  }
+  if (tabPanel) tabPanel.hidden = false;
   const tabBtn = document.getElementById(`tab-btn-${tabName}`);
-  if (tabBtn) {
-    tabBtn.classList.add('active');
-    tabBtn.setAttribute('aria-selected', 'true');
-  }
-
-  // Load data for the tab
+  if (tabBtn) tabBtn.classList.add('active');
   if (tabName === 'trends' && currentEncounterId) loadTrends();
-  if (tabName === 'events') loadEvents();
 }
 
 function showModal(id) {
   const modal = document.getElementById(id);
-  modal.removeAttribute('hidden');
   modal.classList.add('show');
-  // Store previously focused element for restore
   modal._previousFocus = document.activeElement;
-  // Focus first focusable element
-  const focusable = modal.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  const focusable = modal.querySelector('button, input, select, textarea');
   if (focusable) focusable.focus();
-  // Add focus trap
-  modal.addEventListener('keydown', trapFocus);
 }
 
 function closeModal(id) {
   const modal = document.getElementById(id);
   modal.classList.remove('show');
-  modal.setAttribute('hidden', '');
-  // Remove focus trap
-  modal.removeEventListener('keydown', trapFocus);
-  // Reset form if present
   const form = modal.querySelector('form');
   if (form) form.reset();
-  // Clear validation errors
-  modal.querySelectorAll('.form-error').forEach(el => el.remove());
-  modal.querySelectorAll('.error').forEach(el => el.classList.remove('error'));
-  // Restore focus to previous element
-  if (modal._previousFocus && modal._previousFocus.focus) {
-    modal._previousFocus.focus();
-  }
+  if (modal._previousFocus && modal._previousFocus.focus) modal._previousFocus.focus();
 }
 
-/**
- * Trap focus within modal for accessibility
- */
-function trapFocus(event) {
-  if (event.key !== 'Tab') return;
-
-  const modal = event.currentTarget;
-  const focusableElements = modal.querySelectorAll(
-    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-  );
-
-  if (focusableElements.length === 0) return;
-
-  const firstElement = focusableElements[0];
-  const lastElement = focusableElements[focusableElements.length - 1];
-
-  if (event.shiftKey) {
-    // Shift+Tab: if at first element, go to last
-    if (document.activeElement === firstElement) {
-      event.preventDefault();
-      lastElement.focus();
-    }
-  } else {
-    // Tab: if at last element, go to first
-    if (document.activeElement === lastElement) {
-      event.preventDefault();
-      firstElement.focus();
-    }
-  }
-}
-
-function formatDate(isoStr) {
-  if (!isoStr) return '--';
-  const d = new Date(isoStr);
-  return d.toLocaleString('zh-CN');
-}
-
-function formatTime(isoStr) {
-  if (!isoStr) return '--';
-  const d = new Date(isoStr);
-  return d.toLocaleTimeString('zh-CN');
-}
-
-// 转换 datetime-local 值到 ISO 字符串（处理时区）
-function datetimeLocalToISO(value) {
-  if (!value) return null;
-  // datetime-local 值是本地时间，需要转换为 UTC
-  const date = new Date(value);
-  return date.toISOString();
-}
-
-// 转换 ISO 字符串到 datetime-local 值
+function formatDate(isoStr) { if (!isoStr) return '--'; return new Date(isoStr).toLocaleString('zh-CN'); }
+function formatTime(isoStr) { if (!isoStr) return '--'; return new Date(isoStr).toLocaleTimeString('zh-CN'); }
+function datetimeLocalToISO(value) { if (!value) return null; return new Date(value).toISOString(); }
 function isoToDatetimeLocal(isoStr) {
   if (!isoStr) return '';
   const d = new Date(isoStr);
-  // 转换为本地时间格式
   const offset = d.getTimezoneOffset();
   const local = new Date(d.getTime() - offset * 60000);
   return local.toISOString().slice(0, 16);
 }
-
-// Note: apiCall is now provided by ClinicalAPI.apiRequest
 
 // ============================================================================
 // Patient Context Bar
@@ -912,53 +507,29 @@ function isoToDatetimeLocal(isoStr) {
 function updatePatientContext() {
   const emptyEl = document.getElementById('patient-context-empty');
   const contentEl = document.getElementById('patient-context-content');
-
   if (!currentPatientId || !currentEncounterId) {
-    emptyEl.style.display = 'flex';
-    contentEl.style.display = 'none';
-    return;
+    emptyEl.style.display = 'block'; contentEl.style.display = 'none'; return;
   }
-
-  emptyEl.style.display = 'none';
-  contentEl.style.display = 'flex';
-
-  // Find current patient and encounter
+  emptyEl.style.display = 'none'; contentEl.style.display = 'flex';
   const patient = patients.find(p => p.patient_id === currentPatientId);
   const encounter = encounters.find(e => e.encounter_id === currentEncounterId);
-
-  if (patient) {
-    document.getElementById('ctx-patient-id').textContent = patient.patient_id;
-  }
-
+  if (patient) document.getElementById('ctx-patient-id').textContent = patient.patient_id;
   if (encounter) {
     document.getElementById('ctx-encounter-id').textContent = encounter.encounter_id;
     document.getElementById('ctx-location').textContent = `${encounter.facility_id || '--'}/${encounter.care_unit_code || '--'}/${encounter.bed_code || '--'}`;
     document.getElementById('ctx-admitted-at').textContent = formatDate(encounter.admitted_at);
     document.getElementById('ctx-encounter-status').textContent = getResultStatus(encounter.status);
   }
-
-  // Update latest data time
-  if (latestClinicalTime) {
-    document.getElementById('ctx-latest-data-time').textContent = formatDate(latestClinicalTime.toISOString());
-  } else {
-    document.getElementById('ctx-latest-data-time').textContent = '--';
-  }
+  document.getElementById('ctx-latest-data-time').textContent = latestClinicalTime ? formatDate(latestClinicalTime.toISOString()) : '--';
 }
 
-// ============================================================================
-// Clinical Status Bar
-// ============================================================================
 function updateClinicalStatus() {
-  // Reset to defaults
   document.getElementById('status-sofa').textContent = '--';
   document.getElementById('status-risk').textContent = '--';
   document.getElementById('status-completeness').textContent = '--';
   document.getElementById('status-freshness').textContent = '--';
   document.getElementById('status-active-events').textContent = '0';
   document.getElementById('status-pending-tasks').textContent = '0';
-
-  // These would be updated from actual data in a real implementation
-  // For now, we show the structure
 }
 
 // ============================================================================
@@ -969,44 +540,30 @@ async function loadPatients() {
     const data = await ClinicalAPI.listPatients({ organization_id: DEMO_ORG });
     patients = data.patients || [];
     renderPatientList();
-  } catch (e) {
-    showToast(`加载患者失败: ${e.message}`, 'error');
-  }
+  } catch (e) { showToast(`加载患者失败: ${e.message}`, 'error'); }
 }
 
 function renderPatientList() {
   const container = document.getElementById('patient-list');
   if (patients.length === 0) {
-    container.innerHTML = '';
-    container.appendChild(createElement('div', { className: 'empty-state' }, [
-      createElement('div', { className: 'empty-state-title' }, ['暂无已同步的在院患者']),
-      createElement('div', { className: 'empty-state-message' }, ['患者信息由医院信息系统自动同步，请检查筛选条件或稍后刷新。']),
-    ]));
+    container.innerHTML = '<div class="pm-empty"><div class="pm-empty-icon">👤</div><div class="pm-empty-title">暂无已同步的在院患者</div></div>';
     return;
   }
-
   container.innerHTML = '';
   patients.forEach(p => {
     const isSelected = p.patient_id === currentPatientId;
-    const item = createElement('div', {
-      className: `patient-item ${isSelected ? 'selected' : ''}`,
-      onClick: () => selectPatient(p.patient_id),
-    }, [
+    const item = createElement('div', { className: `pm-patient-item ${isSelected ? 'selected' : ''}`, onClick: () => selectPatient(p.patient_id) }, [
       createElement('div', { className: 'patient-id' }, [
-        createElement('span', { className: `status-dot ${p.status}` }),
+        createElement('span', { className: `cc-status-dot ${p.status === 'active' ? 'active' : 'muted'}` }),
         createText(p.patient_id),
       ]),
-      createElement('div', { className: 'patient-meta' }, [
-        createText(`院区: ${p.facility_id} · 创建: ${formatDate(p.created_at)}`),
-      ]),
+      createElement('div', { className: 'patient-meta' }, [createText(`院区: ${p.facility_id} · 创建: ${formatDate(p.created_at)}`)]),
     ]);
     container.appendChild(item);
   });
 }
 
-function showCreatePatientModal() {
-  showModal('modal-create-patient');
-}
+function showCreatePatientModal() { showModal('modal-create-patient'); }
 
 async function createPatient() {
   try {
@@ -1018,33 +575,18 @@ async function createPatient() {
     closeModal('modal-create-patient');
     await loadPatients();
     selectPatient(data.patient_id);
-  } catch (e) {
-    showToast(`创建失败: ${e.message}`, 'error');
-  }
+  } catch (e) { showToast(`创建失败: ${e.message}`, 'error'); }
 }
 
 async function selectPatient(patientId) {
-  // Validate patient ID
-  if (!isValidResourceId(patientId)) {
-    showToast('无效的患者 ID', 'error');
-    return;
-  }
-
-  // Cancel any pending requests for previous patient
-  if (patientAbortController) {
-    patientAbortController.abort();
-  }
+  if (!isValidResourceId(patientId)) { showToast('无效的患者 ID', 'error'); return; }
+  if (patientAbortController) patientAbortController.abort();
   patientAbortController = new AbortController();
-
-  currentPatientId = patientId;
-  currentEncounterId = null;
-
-  // Reset encounter-related UI
+  currentPatientId = patientId; currentEncounterId = null;
   document.getElementById('btn-create-encounter').disabled = !hasSelectedPatient();
   document.getElementById('btn-submit-clinical').disabled = true;
   document.getElementById('btn-evaluate').disabled = true;
   document.getElementById('current-encounter-info').textContent = '请先选择住院记录';
-
   renderPatientList();
   await loadEncounters();
   updatePatientContext();
@@ -1054,50 +596,29 @@ async function selectPatient(patientId) {
 // Encounter Management
 // ============================================================================
 async function loadEncounters() {
-  // Validate patient ID before making request
-  if (!hasSelectedPatient()) {
-    encounters = [];
-    renderEncounterList();
-    return;
-  }
-
+  if (!hasSelectedPatient()) { encounters = []; renderEncounterList(); return; }
   try {
     const data = await ClinicalAPI.listEncounters(currentPatientId, { organization_id: DEMO_ORG });
     encounters = data.encounters || [];
     renderEncounterList();
-  } catch (e) {
-    // Don't show error if request was aborted
-    if (e.name !== 'AbortError') {
-      showToast(`加载住院记录失败: ${e.message}`, 'error');
-    }
-  }
+  } catch (e) { if (e.name !== 'AbortError') showToast(`加载住院记录失败: ${e.message}`, 'error'); }
 }
 
 function renderEncounterList() {
   const container = document.getElementById('encounter-list');
   if (encounters.length === 0) {
-    container.innerHTML = '';
-    container.appendChild(createElement('div', { className: 'empty-state' }, [
-      createElement('div', { className: 'empty-state-title' }, [hasSelectedPatient() ? '暂无住院记录' : '请先选择患者']),
-      createElement('div', { className: 'empty-state-message' }, [hasSelectedPatient() ? '住院记录由医院信息系统自动同步' : '']),
-    ]));
+    container.innerHTML = `<div class="pm-empty"><div class="pm-empty-title">${hasSelectedPatient() ? '暂无住院记录' : '请先选择患者'}</div></div>`;
     return;
   }
-
   container.innerHTML = '';
   encounters.forEach(e => {
     const isSelected = e.encounter_id === currentEncounterId;
-    const item = createElement('div', {
-      className: `patient-item ${isSelected ? 'selected' : ''}`,
-      onClick: () => selectEncounter(e.encounter_id),
-    }, [
+    const item = createElement('div', { className: `pm-patient-item ${isSelected ? 'selected' : ''}`, onClick: () => selectEncounter(e.encounter_id) }, [
       createElement('div', { className: 'patient-id' }, [
-        createElement('span', { className: `status-dot ${e.status}` }),
+        createElement('span', { className: `cc-status-dot ${e.status === 'active' ? 'active' : 'muted'}` }),
         createText(e.encounter_id),
       ]),
-      createElement('div', { className: 'patient-meta' }, [
-        createText(`护理单元: ${e.care_unit_code || '--'} · 入院: ${formatDate(e.admitted_at)} · 版本: ${e.version}`),
-      ]),
+      createElement('div', { className: 'patient-meta' }, [createText(`护理单元: ${e.care_unit_code || '--'} · 入院: ${formatDate(e.admitted_at)} · 版本: ${e.version}`)]),
     ]);
     container.appendChild(item);
   });
@@ -1105,60 +626,37 @@ function renderEncounterList() {
 
 function showCreateEncounterModal() {
   if (!requireSelectedPatient()) return;
-
-  // Set default time to now
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   document.getElementById('encounter-admitted-at').value = now.toISOString().slice(0, 16);
   showModal('modal-create-encounter');
 }
 
 async function createEncounter() {
-  // Validate patient ID before making request
   if (!requireSelectedPatient()) return;
-
   try {
     const data = await ClinicalAPI.createDemoEncounter(currentPatientId, {
-      organization_id: DEMO_ORG,
-      facility_id: DEMO_FAC,
+      organization_id: DEMO_ORG, facility_id: DEMO_FAC,
       care_unit_code: document.getElementById('encounter-care-unit').value,
-      admitted_at: document.getElementById('encounter-admitted-at').value ?
-        new Date(document.getElementById('encounter-admitted-at').value).toISOString() : null,
+      admitted_at: document.getElementById('encounter-admitted-at').value ? new Date(document.getElementById('encounter-admitted-at').value).toISOString() : null,
     });
     showToast(`住院记录创建成功: ${data.encounter_id}`, 'success');
     closeModal('modal-create-encounter');
     await loadEncounters();
     selectEncounter(data.encounter_id);
-  } catch (e) {
-    showToast(`创建失败: ${e.message}`, 'error');
-  }
+  } catch (e) { showToast(`创建失败: ${e.message}`, 'error'); }
 }
 
 function selectEncounter(encounterId) {
-  // Validate encounter ID
-  if (!isValidResourceId(encounterId)) {
-    showToast('无效的住院记录 ID', 'error');
-    return;
-  }
-
+  if (!isValidResourceId(encounterId)) { showToast('无效的住院记录 ID', 'error'); return; }
   currentEncounterId = encounterId;
   renderEncounterList();
-
-  // Update clinical data tab
   document.getElementById('current-encounter-info').textContent = `当前住院: ${encounterId}`;
   document.getElementById('btn-submit-clinical').disabled = false;
   document.getElementById('btn-evaluate').disabled = false;
-
-  // Set default clinical time to now
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  const now = new Date(); now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   document.getElementById('input-clinical-time').value = now.toISOString().slice(0, 16);
   document.getElementById('eval-time').value = now.toISOString().slice(0, 16);
-
-  // Reset latest clinical time
   latestClinicalTime = null;
-
-  // Load clinical data
   loadClinicalData();
   updatePatientContext();
 }
@@ -1167,261 +665,115 @@ function selectEncounter(encounterId) {
 // Clinical Data
 // ============================================================================
 async function loadClinicalData() {
-  // Validate encounter ID before making request
-  if (!hasSelectedEncounter()) {
-    clinicalData = [];
-    renderClinicalDataList();
-    return;
-  }
-
+  if (!hasSelectedEncounter()) { clinicalData = []; renderClinicalDataList(); return; }
   try {
     const data = await ClinicalAPI.listClinicalData(currentEncounterId, { organization_id: DEMO_ORG });
     clinicalData = data.items || [];
     renderClinicalDataList();
     updateLatestClinicalTime();
     updatePatientContext();
-  } catch (e) {
-    showToast(`加载临床数据失败: ${e.message}`, 'error');
-  }
+  } catch (e) { showToast(`加载临床数据失败: ${e.message}`, 'error'); }
 }
 
-// 更新最新临床数据时间
 function updateLatestClinicalTime() {
-  if (clinicalData.length === 0) {
-    latestClinicalTime = null;
-    return;
-  }
-
-  // 找到最新的临床时间
+  if (clinicalData.length === 0) { latestClinicalTime = null; return; }
   let latest = null;
-  for (const item of clinicalData) {
-    const t = new Date(item.clinical_time);
-    if (!latest || t > latest) {
-      latest = t;
-    }
-  }
+  for (const item of clinicalData) { const t = new Date(item.clinical_time); if (!latest || t > latest) latest = t; }
   latestClinicalTime = latest;
-
-  // 更新评估时间输入框
   updateEvalTimeValidation();
 }
 
-// 验证评估时间
 function updateEvalTimeValidation() {
-  if (!latestClinicalTime) {
-    document.getElementById('time-error').style.display = 'none';
-    document.getElementById('btn-evaluate').disabled = false;
-    return;
-  }
-
+  if (!latestClinicalTime) { document.getElementById('time-error').style.display = 'none'; document.getElementById('btn-evaluate').disabled = false; return; }
   const evalTimeStr = document.getElementById('eval-time').value;
   if (!evalTimeStr) return;
-
   const evalTime = new Date(evalTimeStr);
   const timeError = document.getElementById('time-error');
   const btnEvaluate = document.getElementById('btn-evaluate');
-
   if (evalTime < latestClinicalTime) {
     timeError.textContent = '评估时间早于最新临床数据时间，所有数据将被排除。';
-    timeError.style.display = 'block';
-    btnEvaluate.disabled = true;
-
-    // 添加"使用最新数据时间"按钮
+    timeError.style.display = 'block'; btnEvaluate.disabled = true;
     if (!document.getElementById('btn-fix-time')) {
-      const fixBtn = createElement('button', {
-        id: 'btn-fix-time',
-        className: 'btn btn-warning btn-sm',
-        style: { marginTop: '8px' },
-        onClick: fixEvalTime,
-      }, ['使用最新数据时间']);
-      timeError.appendChild(document.createElement('br'));
-      timeError.appendChild(fixBtn);
+      const fixBtn = createElement('button', { id: 'btn-fix-time', className: 'cc-btn cc-btn-warning cc-btn-sm', style: { marginTop: '8px' }, onClick: fixEvalTime }, ['使用最新数据时间']);
+      timeError.appendChild(document.createElement('br')); timeError.appendChild(fixBtn);
     }
   } else {
-    timeError.style.display = 'none';
-    btnEvaluate.disabled = false;
-    // 移除修复按钮
-    const fixBtn = document.getElementById('btn-fix-time');
-    if (fixBtn) fixBtn.remove();
+    timeError.style.display = 'none'; btnEvaluate.disabled = false;
+    const fixBtn = document.getElementById('btn-fix-time'); if (fixBtn) fixBtn.remove();
   }
 }
 
-// 修复评估时间
 function fixEvalTime() {
-  if (latestClinicalTime) {
-    document.getElementById('eval-time').value = isoToDatetimeLocal(latestClinicalTime.toISOString());
-    updateEvalTimeValidation();
-  }
+  if (latestClinicalTime) { document.getElementById('eval-time').value = isoToDatetimeLocal(latestClinicalTime.toISOString()); updateEvalTimeValidation(); }
 }
 
 function renderClinicalDataList() {
   const container = document.getElementById('clinical-data-list');
-  const emptyEl = document.getElementById('clinical-empty');
-
   if (clinicalData.length === 0) {
-    emptyEl.style.display = 'block';
-    container.innerHTML = '';
-    container.appendChild(createElement('h3', { className: 'panel-title mb-md' }, ['已录入数据']));
-    container.appendChild(emptyEl);
+    container.innerHTML = '<h3 style="font-size:14px;font-weight:600;margin-bottom:12px;">已录入数据</h3><div class="pm-empty"><div class="pm-empty-title">暂无数据</div></div>';
     return;
   }
-  emptyEl.style.display = 'none';
-
-  // 创建表头
-  const thead = createElement('thead', {}, [
-    createElement('tr', {}, [
-      createElement('th', {}, ['临床指标']),
-      createElement('th', { className: 'number' }, ['数值']),
-      createElement('th', {}, ['单位']),
-      createElement('th', {}, ['采集时间']),
-      createElement('th', {}, ['数据来源']),
-      createElement('th', {}, ['数据质量']),
-      createElement('th', { className: 'number' }, ['版本']),
-    ]),
-  ]);
-
-  // 创建表体
-  const tbody = createElement('tbody');
+  let html = `<h3 style="font-size:14px;font-weight:600;margin-bottom:12px;">已录入数据 (${clinicalData.length} 条)</h3>`;
+  html += '<div style="overflow-x:auto;"><table class="cc-table" style="font-size:13px;"><thead><tr><th>临床指标</th><th>数值</th><th>单位</th><th>采集时间</th><th>来源</th><th>质量</th><th>版本</th></tr></thead><tbody>';
   clinicalData.forEach(item => {
-    const row = createElement('tr', {}, [
-      createElement('td', {}, [createText(getClinicalDisplayName(item.code))]),
-      createElement('td', { className: 'number' }, [createText(item.value)]),
-      createElement('td', {}, [createText(item.unit)]),
-      createElement('td', {}, [createText(formatTime(item.clinical_time))]),
-      createElement('td', {}, [createText(getSourceName(item.source_code))]),
-      createElement('td', {}, [
-        createElement('span', { className: `badge badge-${item.data_quality === 'valid' ? 'success' : 'warning'}` }, [createText(getQualityName(item.data_quality))]),
-      ]),
-      createElement('td', { className: 'number' }, [createText(`v${item.revision}`)]),
-    ]);
-    tbody.appendChild(row);
+    html += `<tr><td>${getClinicalDisplayName(item.code)}</td><td style="text-align:right;font-family:monospace;">${item.value}</td><td>${item.unit}</td><td>${formatTime(item.clinical_time)}</td><td>${getSourceName(item.source_code)}</td><td><span class="cc-badge ${item.data_quality === 'valid' ? 'success' : 'warning'}">${getQualityName(item.data_quality)}</span></td><td style="text-align:right;">v${item.revision}</td></tr>`;
   });
-
-  // 创建表格
-  const tableContainer = createElement('div', { className: 'table-container' });
-  const table = createElement('table', { className: 'table' }, [thead, tbody]);
-  tableContainer.appendChild(table);
-
-  // 更新容器
-  container.innerHTML = '';
-  container.appendChild(createElement('h3', { className: 'panel-title mb-md' }, [`已录入数据 (${clinicalData.length} 条)`]));
-  container.appendChild(tableContainer);
+  html += '</tbody></table></div>';
+  container.innerHTML = html;
 }
 
 async function submitClinicalData() {
   if (!requireSelectedEncounter()) return;
-
   const items = [];
   const fields = [
-    { id: 'input-heart-rate', code: 'HEART_RATE' },
-    { id: 'input-respiratory-rate', code: 'RESPIRATORY_RATE' },
-    { id: 'input-spo2', code: 'SPO2' },
-    { id: 'input-temperature', code: 'TEMPERATURE' },
-    { id: 'input-systolic-bp', code: 'SYSTOLIC_BP' },
-    { id: 'input-diastolic-bp', code: 'DIASTOLIC_BP' },
-    { id: 'input-map', code: 'MAP' },
-    { id: 'input-gcs', code: 'GCS' },
-    { id: 'input-pao2', code: 'PAO2' },
-    { id: 'input-fio2', code: 'FIO2' },
-    { id: 'input-platelets', code: 'PLATELETS' },
-    { id: 'input-bilirubin', code: 'BILIRUBIN' },
-    { id: 'input-creatinine', code: 'CREATININE' },
-    { id: 'input-urine-output', code: 'URINE_OUTPUT' },
+    { id: 'input-heart-rate', code: 'HEART_RATE' }, { id: 'input-respiratory-rate', code: 'RESPIRATORY_RATE' },
+    { id: 'input-spo2', code: 'SPO2' }, { id: 'input-temperature', code: 'TEMPERATURE' },
+    { id: 'input-systolic-bp', code: 'SYSTOLIC_BP' }, { id: 'input-diastolic-bp', code: 'DIASTOLIC_BP' },
+    { id: 'input-map', code: 'MAP' }, { id: 'input-gcs', code: 'GCS' },
+    { id: 'input-pao2', code: 'PAO2' }, { id: 'input-fio2', code: 'FIO2' },
+    { id: 'input-platelets', code: 'PLATELETS' }, { id: 'input-bilirubin', code: 'BILIRUBIN' },
+    { id: 'input-creatinine', code: 'CREATININE' }, { id: 'input-urine-output', code: 'URINE_OUTPUT' },
   ];
-
   const clinicalTime = document.getElementById('input-clinical-time').value;
-  if (!clinicalTime) {
-    showToast('请输入临床数据时间', 'error');
-    return;
-  }
-
+  if (!clinicalTime) { showToast('请输入临床数据时间', 'error'); return; }
   const sourceCode = document.getElementById('input-source-code').value;
-
   fields.forEach(f => {
     const el = document.getElementById(f.id);
-    if (el.value !== '') {
-      items.push({
-        code: f.code,
-        value: parseFloat(el.value),
-        clinical_time: datetimeLocalToISO(clinicalTime),
-        source_code: sourceCode,
-      });
-    }
+    if (el.value !== '') items.push({ code: f.code, value: parseFloat(el.value), clinical_time: datetimeLocalToISO(clinicalTime), source_code: sourceCode });
   });
-
-  if (items.length === 0) {
-    showToast('请至少输入一项数据', 'error');
-    return;
-  }
-
+  if (items.length === 0) { showToast('请至少输入一项数据', 'error'); return; }
   try {
-    const data = await ClinicalAPI.apiRequest(`/encounters/${ClinicalAPI.encodeResourceId(currentEncounterId)}/clinical-data`, {
-      method: 'POST',
-      body: {
-        organization_id: DEMO_ORG,
-        items: items,
-      },
-    });
+    const data = await ClinicalAPI.apiRequest(`/encounters/${ClinicalAPI.encodeResourceId(currentEncounterId)}/clinical-data`, { method: 'POST', body: { organization_id: DEMO_ORG, items } });
     showToast(`成功录入 ${data.items.length} 条数据`, 'success');
-
-    // Clear inputs
     fields.forEach(f => document.getElementById(f.id).value = '');
-
-    // 更新评估时间到不早于最新临床数据时间
     const submittedTime = new Date(clinicalTime);
     const currentEvalTime = new Date(document.getElementById('eval-time').value);
-    if (currentEvalTime < submittedTime) {
-      document.getElementById('eval-time').value = clinicalTime;
-    }
-
-    // Reload data
+    if (currentEvalTime < submittedTime) document.getElementById('eval-time').value = clinicalTime;
     await loadClinicalData();
-  } catch (e) {
-    showToast(`录入失败: ${e.message}`, 'error');
-  }
+  } catch (e) { showToast(`录入失败: ${e.message}`, 'error'); }
 }
 
 // ============================================================================
 // Trends
 // ============================================================================
-const COLORS = ['#1F5A85', '#B42318', '#237A3B', '#B76E00', '#197C83', '#66727E'];
+const COLORS = ['#1565C0', '#DC2626', '#16A34A', '#D97706', '#0D9488', '#6B7280'];
 
 async function loadTrends() {
-  // Validate encounter ID before making request
-  if (!hasSelectedEncounter()) {
-    return;
-  }
-
+  if (!hasSelectedEncounter()) return;
   try {
     const codeFilter = document.getElementById('trend-code-select').value;
-    const data = await ClinicalAPI.getTrends(currentEncounterId, {
-      organization_id: DEMO_ORG,
-      codes: codeFilter || undefined,
-    });
+    const data = await ClinicalAPI.getTrends(currentEncounterId, { organization_id: DEMO_ORG, codes: codeFilter || undefined });
     renderTrendCharts(data.series || []);
-  } catch (e) {
-    showToast(`加载趋势失败: ${e.message}`, 'error');
-  }
+  } catch (e) { showToast(`加载趋势失败: ${e.message}`, 'error'); }
 }
 
 function renderTrendCharts(series) {
   const container = document.getElementById('trend-charts');
-
-  if (series.length === 0) {
-    container.innerHTML = '';
-    container.appendChild(createElement('div', { className: 'empty-state' }, [
-      createElement('div', { className: 'empty-state-title' }, ['暂无趋势数据']),
-      createElement('div', { className: 'empty-state-message' }, ['请先录入临床数据']),
-    ]));
-    return;
-  }
-
+  if (series.length === 0) { container.innerHTML = '<div class="pm-empty"><div class="pm-empty-title">暂无趋势数据</div></div>'; return; }
   container.innerHTML = '';
   series.forEach((s, idx) => {
     const chartContainer = createElement('div', { style: { marginBottom: '24px' } }, [
-      createElement('h4', { style: { fontSize: '14px', marginBottom: '8px' } }, [
-        createText(`${getClinicalDisplayName(s.code)} (${s.unit})`),
-      ]),
+      createElement('h4', { style: { fontSize: '14px', marginBottom: '8px' } }, [createText(`${getClinicalDisplayName(s.code)} (${s.unit})`)]),
       createElement('div', { className: 'trend-container', id: `trend-${idx}` }),
     ]);
     container.appendChild(chartContainer);
@@ -1432,96 +784,44 @@ function renderTrendCharts(series) {
 function drawTrendChart(containerId, points, color) {
   const container = document.getElementById(containerId);
   if (!points || points.length === 0) return;
-
-  const width = container.clientWidth;
-  const height = 250;
+  const width = container.clientWidth; const height = 250;
   const padding = { top: 20, right: 20, bottom: 40, left: 50 };
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
-
-  // Calculate scales
   const values = points.map(p => typeof p.value === 'number' ? p.value : 0);
-  const minVal = Math.min(...values) * 0.9;
-  const maxVal = Math.max(...values) * 1.1;
+  const minVal = Math.min(...values) * 0.9; const maxVal = Math.max(...values) * 1.1;
   const timeExtent = [new Date(points[0].clinical_time), new Date(points[points.length - 1].clinical_time)];
-
   const xScale = (t) => padding.left + ((new Date(t) - timeExtent[0]) / (timeExtent[1] - timeExtent[0] || 1)) * chartWidth;
   const yScale = (v) => padding.top + chartHeight - ((v - minVal) / (maxVal - minVal || 1)) * chartHeight;
-
-  // Build SVG using document.createElementNS
   const svgNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('class', 'trend-svg');
-  svg.setAttribute('width', String(width));
-  svg.setAttribute('height', String(height));
+  svg.setAttribute('width', String(width)); svg.setAttribute('height', String(height));
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-
-  // Grid lines
   for (let i = 0; i <= 4; i++) {
-    const y = padding.top + (chartHeight * i / 4);
-    const val = maxVal - (maxVal - minVal) * i / 4;
-
+    const y = padding.top + (chartHeight * i / 4); const val = maxVal - (maxVal - minVal) * i / 4;
     const line = document.createElementNS(svgNS, 'line');
-    line.setAttribute('x1', String(padding.left));
-    line.setAttribute('y1', String(y));
-    line.setAttribute('x2', String(width - padding.right));
-    line.setAttribute('y2', String(y));
-    line.setAttribute('class', 'trend-axis');
-    line.setAttribute('stroke-dasharray', '4,4');
+    line.setAttribute('x1', String(padding.left)); line.setAttribute('y1', String(y));
+    line.setAttribute('x2', String(width - padding.right)); line.setAttribute('y2', String(y));
+    line.setAttribute('stroke', '#E5E7EB'); line.setAttribute('stroke-width', '1'); line.setAttribute('stroke-dasharray', '4,4');
     svg.appendChild(line);
-
     const text = document.createElementNS(svgNS, 'text');
-    text.setAttribute('x', String(padding.left - 8));
-    text.setAttribute('y', String(y + 4));
-    text.setAttribute('class', 'trend-label');
-    text.setAttribute('text-anchor', 'end');
-    text.textContent = val.toFixed(1);
-    svg.appendChild(text);
+    text.setAttribute('x', String(padding.left - 8)); text.setAttribute('y', String(y + 4));
+    text.setAttribute('font-size', '11'); text.setAttribute('fill', '#9CA3AF'); text.setAttribute('text-anchor', 'end');
+    text.textContent = val.toFixed(1); svg.appendChild(text);
   }
-
-  // X axis labels
   const step = Math.max(1, Math.floor(points.length / 5));
   for (let i = 0; i < points.length; i += step) {
-    const x = xScale(points[i].clinical_time);
-    const time = new Date(points[i].clinical_time);
-
+    const x = xScale(points[i].clinical_time); const time = new Date(points[i].clinical_time);
     const text = document.createElementNS(svgNS, 'text');
-    text.setAttribute('x', String(x));
-    text.setAttribute('y', String(height - 5));
-    text.setAttribute('class', 'trend-label');
-    text.setAttribute('text-anchor', 'middle');
-    text.textContent = time.toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'});
-    svg.appendChild(text);
+    text.setAttribute('x', String(x)); text.setAttribute('y', String(height - 5));
+    text.setAttribute('font-size', '11'); text.setAttribute('fill', '#9CA3AF'); text.setAttribute('text-anchor', 'middle');
+    text.textContent = time.toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'}); svg.appendChild(text);
   }
-
-  // Line
   let pathD = '';
-  points.forEach((p, i) => {
-    const x = xScale(p.clinical_time);
-    const y = yScale(typeof p.value === 'number' ? p.value : 0);
-    pathD += (i === 0 ? 'M' : 'L') + `${x},${y}`;
-  });
-  const path = document.createElementNS(svgNS, 'path');
-  path.setAttribute('d', pathD);
-  path.setAttribute('class', 'trend-line');
-  path.setAttribute('stroke', color);
-  svg.appendChild(path);
-
-  // Points
-  points.forEach(p => {
-    const x = xScale(p.clinical_time);
-    const y = yScale(typeof p.value === 'number' ? p.value : 0);
-    const circle = document.createElementNS(svgNS, 'circle');
-    circle.setAttribute('cx', String(x));
-    circle.setAttribute('cy', String(y));
-    circle.setAttribute('r', '4');
-    circle.setAttribute('class', 'trend-point');
-    circle.setAttribute('fill', color);
-    svg.appendChild(circle);
-  });
-
-  container.innerHTML = '';
-  container.appendChild(svg);
+  points.forEach((p, i) => { const x = xScale(p.clinical_time); const y = yScale(typeof p.value === 'number' ? p.value : 0); pathD += (i === 0 ? 'M' : 'L') + `${x},${y}`; });
+  const path = document.createElementNS(svgNS, 'path'); path.setAttribute('d', pathD); path.setAttribute('fill', 'none'); path.setAttribute('stroke', color); path.setAttribute('stroke-width', '2'); svg.appendChild(path);
+  points.forEach(p => { const x = xScale(p.clinical_time); const y = yScale(typeof p.value === 'number' ? p.value : 0); const circle = document.createElementNS(svgNS, 'circle'); circle.setAttribute('cx', String(x)); circle.setAttribute('cy', String(y)); circle.setAttribute('r', '4'); circle.setAttribute('fill', color); svg.appendChild(circle); });
+  container.innerHTML = ''; container.appendChild(svg);
 }
 
 // ============================================================================
@@ -1529,255 +829,56 @@ function drawTrendChart(containerId, points, color) {
 // ============================================================================
 async function runEvaluation() {
   if (!requireSelectedEncounter()) return;
-
   const evalTime = document.getElementById('eval-time').value;
-  if (!evalTime) {
-    showToast('请输入评估时间', 'error');
-    return;
-  }
-
-  // 检查评估时间是否早于最新临床数据时间
-  if (latestClinicalTime) {
-    const evalTimeDate = new Date(evalTime);
-    if (evalTimeDate < latestClinicalTime) {
-      showToast('评估时间早于最新临床数据时间，无法评估', 'error');
-      return;
-    }
-  }
-
+  if (!evalTime) { showToast('请输入评估时间', 'error'); return; }
+  if (latestClinicalTime && new Date(evalTime) < latestClinicalTime) { showToast('评估时间早于最新临床数据时间', 'error'); return; }
   const scoreVariant = document.getElementById('eval-score-variant').value;
-  const statusEl = document.getElementById('eval-status');
-  const resultEl = document.getElementById('eval-result');
-
-  statusEl.textContent = '正在评估...';
-  resultEl.innerHTML = '';
-  resultEl.appendChild(createElement('div', { className: 'loading-container' }, [
-    createElement('div', { className: 'loading-spinner' }),
-    createElement('div', { className: 'loading-text' }, ['正在执行风险评估...']),
-  ]));
-
+  const statusEl = document.getElementById('eval-status'); const resultEl = document.getElementById('eval-result');
+  statusEl.textContent = '正在评估...'; resultEl.innerHTML = '<div class="pm-empty"><div class="pm-empty-title">正在执行风险评估...</div></div>';
   try {
-    const data = await ClinicalAPI.evaluateEncounter(currentEncounterId, {
-      organization_id: DEMO_ORG,
-      evaluation_time: datetimeLocalToISO(evalTime),
-      score_variant: scoreVariant,
-    });
-
-    statusEl.textContent = '评估完成';
-    renderEvaluationResult(data);
-  } catch (e) {
-    statusEl.textContent = '评估失败';
-    resultEl.innerHTML = '';
-    resultEl.appendChild(createElement('div', {
-      className: 'error-state',
-    }, [
-      createElement('div', { className: 'error-state-title' }, ['评估失败']),
-      createElement('div', { className: 'error-state-message' }, [createText(e.message)]),
-    ]));
-  }
+    const data = await ClinicalAPI.evaluateEncounter(currentEncounterId, { organization_id: DEMO_ORG, evaluation_time: datetimeLocalToISO(evalTime), score_variant: scoreVariant });
+    statusEl.textContent = '评估完成'; renderEvaluationResult(data);
+  } catch (e) { statusEl.textContent = '评估失败'; resultEl.innerHTML = `<div class="pm-empty"><div class="pm-empty-title">评估失败</div><div style="color:#DC2626;">${e.message}</div></div>`; }
 }
 
 function renderEvaluationResult(data) {
-  const container = document.getElementById('eval-result');
-  container.innerHTML = '';
-
-  // 检查是否有总分
+  const container = document.getElementById('eval-result'); container.innerHTML = '';
   const hasTotalScore = data.score_total !== null && data.score_total !== undefined;
-
-  // 主分数显示
   if (hasTotalScore) {
-    const scoreDisplay = createElement('div', { className: 'score-display' }, [
-      // Left: Score
-      createElement('div', { className: 'score-main' }, [
-        createElement('div', { className: 'score-value' }, [createText(data.score_total)]),
-        createElement('div', { className: 'score-label' }, ['SOFA 评分']),
-      ]),
-      // Right: Details
-      createElement('div', { className: 'score-details' }, [
-        createElement('div', { className: 'score-row' }, [
-          createElement('span', { className: 'score-row-label' }, ['风险等级']),
-          createElement('span', { className: `score-row-value ${getRiskClass(data.severity)}` }, [createText(getResultStatus(data.severity))]),
-        ]),
-        createElement('div', { className: 'score-row' }, [
-          createElement('span', { className: 'score-row-label' }, ['数据完整性']),
-          createElement('span', { className: 'score-row-value' }, [createText(getResultStatus(data.result_status))]),
-        ]),
-        createElement('div', { className: 'score-row' }, [
-          createElement('span', { className: 'score-row-label' }, ['评估时间']),
-          createElement('span', { className: 'score-row-value' }, [createText(formatDate(data.evaluation_time))]),
-        ]),
-      ]),
-    ]);
-    container.appendChild(scoreDisplay);
+    let html = `<div class="pm-score"><div class="pm-score-main"><div class="pm-score-value">${data.score_total}</div><div class="pm-score-label">SOFA 评分</div></div><div class="pm-score-details">`;
+    html += `<div class="pm-score-row"><span>风险等级</span><span class="cc-badge ${getRiskClass(data.severity)}">${getResultStatus(data.severity)}</span></div>`;
+    html += `<div class="pm-score-row"><span>数据完整性</span><span>${getResultStatus(data.result_status)}</span></div>`;
+    html += `<div class="pm-score-row"><span>评估时间</span><span>${formatDate(data.evaluation_time)}</span></div>`;
+    html += '</div></div>'; container.innerHTML = html;
   } else {
-    // 无法评分状态
-    const insufficientData = createElement('div', { className: 'score-unavailable' }, [
-      createElement('div', { className: 'score-unavailable-title' }, ['数据不足，无法计算 SOFA 总分']),
-      createElement('div', { className: 'score-unavailable-message' }, ['本结果不能解释为低风险']),
-    ]);
-
-    // 显示缺失器官信息
-    if (data.missing_data && data.missing_data.length > 0) {
-      insufficientData.appendChild(createElement('div', { className: 'score-unavailable-warning' }, [
-        createText(`缺失 ${data.missing_data.length} 个器官系统数据`),
-      ]));
-      insufficientData.appendChild(createElement('div', { className: 'mt-sm text-muted' }, [
-        createText(`建议补充以下数据后重新评估: ${data.missing_data.map(m => getOrganName(m)).join('、')}`),
-      ]));
-    }
-
-    container.appendChild(insufficientData);
+    let html = '<div class="pm-warning"><div class="pm-warning-title">数据不足，无法计算 SOFA 总分</div><div style="font-size:13px;">本结果不能解释为低风险</div>';
+    if (data.missing_data && data.missing_data.length > 0) html += `<div style="font-size:13px;margin-top:8px;">缺失 ${data.missing_data.length} 个器官系统数据: ${data.missing_data.map(m => getOrganName(m)).join('、')}</div>`;
+    html += '</div>'; container.innerHTML = html;
   }
-
-  // 评分构成（器官评分表）
   if (data.score_components && data.score_components.length > 0) {
-    container.appendChild(createElement('h4', { className: 'panel-title mt-lg mb-md' }, ['器官评分']));
-
-    const thead = createElement('thead', {}, [
-      createElement('tr', {}, [
-        createElement('th', {}, ['器官系统']),
-        createElement('th', { className: 'number' }, ['当前得分']),
-        createElement('th', {}, ['使用指标']),
-        createElement('th', {}, ['观测值']),
-        createElement('th', {}, ['观测时间']),
-        createElement('th', {}, ['数据状态']),
-      ]),
-    ]);
-
-    const tbody = createElement('tbody');
+    let table = '<h4 style="font-size:14px;font-weight:600;margin:16px 0 8px;">器官评分</h4><table class="cc-table" style="font-size:13px;"><thead><tr><th>器官系统</th><th>得分</th><th>指标</th><th>观测值</th><th>时间</th><th>状态</th></tr></thead><tbody>';
     data.score_components.forEach(c => {
-      const organName = getOrganName(c.name);
-      const row = createElement('tr', {}, [
-        createElement('td', {}, [createText(organName)]),
-        createElement('td', { className: 'number' }, [createText(c.is_missing ? '--' : (c.score || 0))]),
-        createElement('td', {}, [createText(c.code || '--')]),
-        createElement('td', { className: 'number' }, [createText(c.is_missing ? '未录入' : (c.value !== null ? `${c.value} ${c.unit}` : '--'))]),
-        createElement('td', {}, [createText(c.observed_at ? formatTime(c.observed_at) : '--')]),
-        createElement('td', {}, [
-          createElement('span', { className: `badge badge-${c.is_missing ? 'warning' : 'success'}` }, [
-            createText(c.is_missing ? '缺失' : '有效'),
-          ]),
-        ]),
-      ]);
-      tbody.appendChild(row);
+      table += `<tr><td>${getOrganName(c.name)}</td><td style="text-align:right;">${c.is_missing ? '--' : (c.score || 0)}</td><td>${c.code || '--'}</td><td style="text-align:right;">${c.is_missing ? '未录入' : (c.value !== null ? `${c.value} ${c.unit}` : '--')}</td><td>${c.observed_at ? formatTime(c.observed_at) : '--'}</td><td><span class="cc-badge ${c.is_missing ? 'warning' : 'success'}">${c.is_missing ? '缺失' : '有效'}</span></td></tr>`;
     });
-
-    const tableContainer = createElement('div', { className: 'table-container mt-md' });
-    const componentsTable = createElement('table', { className: 'table' }, [thead, tbody]);
-    tableContainer.appendChild(componentsTable);
-    container.appendChild(tableContainer);
+    table += '</tbody></table>'; container.innerHTML += table;
   }
-
-  // 警告汇总
   const { summary, remaining } = aggregateWarnings(data.warnings);
   if (summary || remaining.length > 0) {
-    const warningSummary = createElement('div', { className: 'warning-summary mt-lg' }, [
-      createElement('div', { className: 'warning-title' }, ['警告']),
-    ]);
-
-    if (summary) {
-      warningSummary.appendChild(createElement('div', { className: 'mb-sm' }, [createText(summary)]));
-    }
-
-    // 展示未知警告
-    if (remaining.length > 0) {
-      const details = createElement('details', { className: 'mt-sm' });
-      const summaryEl = createElement('summary', { style: { cursor: 'pointer', fontSize: '12px' } }, ['查看详情']);
-      details.appendChild(summaryEl);
-
-      const warningList = createElement('ul', { style: { fontSize: '12px', marginTop: '8px' } });
-      remaining.forEach(w => {
-        warningList.appendChild(createElement('li', {}, [createText(w)]));
-      });
-      details.appendChild(warningList);
-      warningSummary.appendChild(details);
-    }
-
-    container.appendChild(warningSummary);
+    let warnHtml = '<div class="pm-warning" style="margin-top:16px;"><div class="pm-warning-title">警告</div>';
+    if (summary) warnHtml += `<div style="font-size:13px;margin-bottom:4px;">${summary}</div>`;
+    if (remaining.length > 0) warnHtml += `<details style="margin-top:4px;"><summary style="font-size:12px;cursor:pointer;">查看详情</summary><ul style="font-size:12px;margin-top:4px;">${remaining.map(w => `<li>${w}</li>`).join('')}</ul></details>`;
+    warnHtml += '</div>'; container.innerHTML += warnHtml;
   }
-
-  // 缺失数据
-  if (data.missing_data && data.missing_data.length > 0 && hasTotalScore) {
-    container.appendChild(createElement('h4', { className: 'panel-title mt-lg mb-md' }, ['缺失数据']));
-
-    const missingList = createElement('ul', { style: { fontSize: '13px', color: 'var(--clinical-warning)' } });
-    data.missing_data.forEach(m => {
-      missingList.appendChild(createElement('li', {}, [createText(getOrganName(m))]));
-    });
-    container.appendChild(missingList);
-  }
-
-  // 事件信息
   if (data.event_id) {
-    const eventInfo = createElement('div', { className: 'event-info mt-lg' }, [
-      createElement('h4', { className: 'panel-title mb-sm' }, ['风险事件']),
-      createElement('div', { className: 'mb-sm' }, [
-        createElement('span', { className: 'text-muted' }, ['事件 ID: ']),
-        createElement('code', {}, [createText(data.event_id)]),
-      ]),
-      createElement('div', { className: 'mb-sm' }, [
-        createText(`操作: ${data.event_action || '--'}`),
-      ]),
-      createElement('div', { className: 'mb-sm' }, [
-        createElement('span', { className: 'text-muted' }, ['去重键: ']),
-        createElement('code', {}, [createText(data.deduplication_key || '--')]),
-      ]),
-    ]);
-
-    if (data.generated_task_id) {
-      eventInfo.appendChild(createElement('div', {}, [
-        createElement('span', { className: 'text-muted' }, ['任务 ID: ']),
-        createElement('code', {}, [createText(data.generated_task_id)]),
-      ]));
-    }
-
-    container.appendChild(eventInfo);
+    container.innerHTML += `<div class="pm-event-info"><div style="font-weight:600;margin-bottom:8px;">风险事件</div><div>事件 ID: <code style="font-size:12px;">${data.event_id}</code></div><div>操作: ${data.event_action || '--'}</div><div>去重键: <code style="font-size:12px;">${data.deduplication_key || '--'}</code></div></div>`;
   }
-
-  // 技术详情（默认折叠）
-  const details = createElement('details', { className: 'mt-lg' });
-  const summaryEl = createElement('summary', {
-    style: { fontSize: '12px', color: 'var(--clinical-muted)', cursor: 'pointer' },
-  }, ['技术详情']);
-  details.appendChild(summaryEl);
-
-  const techContent = createElement('div', {
-    style: { fontSize: '11px', fontFamily: 'monospace', marginTop: '8px', wordBreak: 'break-all' },
-  });
-
-  const techFields = [
-    { label: 'evaluation_id', value: data.evaluation_id },
-    { label: 'finding_id', value: data.finding_id },
-    { label: 'input_snapshot_hash', value: data.input_snapshot_hash },
-    { label: 'correlation_id', value: data.correlation_id },
-  ];
-
-  techFields.forEach(f => {
-    if (f.value) {
-      techContent.appendChild(createElement('p', {}, [
-        createText(`${f.label}: ${f.value}`),
-      ]));
-    }
-  });
-
-  // 添加原始警告到技术详情
-  if (data.warnings && data.warnings.length > 0) {
-    const warningsTitle = createElement('p', { style: { marginTop: '8px', fontWeight: '600' } }, ['原始警告:']);
-    techContent.appendChild(warningsTitle);
-    data.warnings.forEach(w => {
-      techContent.appendChild(createElement('p', { style: { color: 'var(--clinical-warning)' } }, [createText(w)]));
-    });
-  }
-
-  details.appendChild(techContent);
-  container.appendChild(details);
+  container.innerHTML += `<details style="margin-top:16px;"><summary style="font-size:12px;color:#6B7280;cursor:pointer;">技术详情</summary><div style="font-size:11px;font-family:monospace;margin-top:8px;word-break:break-all;"><p>evaluation_id: ${data.evaluation_id || '--'}</p><p>finding_id: ${data.finding_id || '--'}</p><p>input_snapshot_hash: ${data.input_snapshot_hash || '--'}</p><p>correlation_id: ${data.correlation_id || '--'}</p></div></details>`;
 }
 
-// Helper function to get risk class
 function getRiskClass(severity) {
   if (!severity) return '';
   const s = severity.toLowerCase();
-  if (s.includes('critical') || s.includes('极高')) return 'critical';
+  if (s.includes('critical') || s.includes('极高')) return 'danger';
   if (s.includes('high') || s.includes('高')) return 'high';
   if (s.includes('medium') || s.includes('moderate') || s.includes('中')) return 'warning';
   if (s.includes('low') || s.includes('低')) return 'success';
@@ -1793,128 +894,46 @@ function previewImport() {
   const fileInput = document.getElementById('import-file');
   if (!fileInput.files.length) return;
   importFile = fileInput.files[0];
-
-  if (!hasSelectedEncounter()) {
-    showToast('请先选择住院记录', 'error');
-    fileInput.value = '';
-    return;
-  }
-
-  // Show preview section
+  if (!hasSelectedEncounter()) { showToast('请先选择住院记录', 'error'); fileInput.value = ''; return; }
   document.getElementById('import-preview').style.display = 'block';
-  document.getElementById('import-preview-content').innerHTML = '';
-  document.getElementById('import-preview-content').appendChild(createElement('div', { className: 'loading-container' }, [
-    createElement('div', { className: 'loading-spinner' }),
-    createElement('div', { className: 'loading-text' }, ['正在解析文件...']),
-  ]));
-
-  // Upload for preview using ClinicalAPI
+  document.getElementById('import-preview-content').innerHTML = '<div class="pm-empty"><div class="pm-empty-title">正在解析文件...</div></div>';
   ClinicalAPI.previewImport(currentEncounterId, importFile, { organization_id: DEMO_ORG })
-    .then(data => {
-      currentImportId = data.import_id;
-      renderImportPreview(data);
-    })
-    .catch(e => {
-      document.getElementById('import-preview-content').innerHTML = '';
-      document.getElementById('import-preview-content').appendChild(createElement('div', { className: 'import-errors' }, [
-        createText(`预览失败: ${e.message}`),
-      ]));
-    });
+    .then(data => { currentImportId = data.import_id; renderImportPreview(data); })
+    .catch(e => { document.getElementById('import-preview-content').innerHTML = `<div class="pm-warning">预览失败: ${e.message}</div>`; });
 }
 
 function renderImportPreview(data) {
-  const container = document.getElementById('import-preview-content');
-  container.innerHTML = '';
-
-  // 统计信息
-  const statsGrid = createElement('div', {
-    style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '16px' },
-  }, [
-    createElement('div', { style: { textAlign: 'center', padding: '12px', background: 'var(--clinical-bg)', borderRadius: '6px' } }, [
-      createElement('div', { style: { fontSize: '24px', fontWeight: '700' } }, [createText(data.total_rows)]),
-      createElement('div', { style: { fontSize: '12px', color: 'var(--clinical-muted)' } }, ['总行数']),
-    ]),
-    createElement('div', { style: { textAlign: 'center', padding: '12px', background: 'rgba(35, 122, 59, 0.1)', borderRadius: '6px' } }, [
-      createElement('div', { style: { fontSize: '24px', fontWeight: '700', color: 'var(--clinical-success)' } }, [createText(data.valid_rows)]),
-      createElement('div', { style: { fontSize: '12px', color: 'var(--clinical-muted)' } }, ['有效行']),
-    ]),
-    createElement('div', { style: { textAlign: 'center', padding: '12px', background: 'rgba(180, 35, 24, 0.1)', borderRadius: '6px' } }, [
-      createElement('div', { style: { fontSize: '24px', fontWeight: '700', color: 'var(--clinical-critical)' } }, [createText(data.invalid_rows)]),
-      createElement('div', { style: { fontSize: '12px', color: 'var(--clinical-muted)' } }, ['无效行']),
-    ]),
-    createElement('div', { style: { textAlign: 'center', padding: '12px', background: 'rgba(183, 110, 0, 0.1)', borderRadius: '6px' } }, [
-      createElement('div', { style: { fontSize: '24px', fontWeight: '700', color: 'var(--clinical-warning)' } }, [createText(data.duplicate_rows)]),
-      createElement('div', { style: { fontSize: '12px', color: 'var(--clinical-muted)' } }, ['重复行']),
-    ]),
-  ]);
-  container.appendChild(statsGrid);
-
-  // 数据预览表格
+  const container = document.getElementById('import-preview-content'); container.innerHTML = '';
+  let html = '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;">';
+  html += `<div style="text-align:center;padding:12px;background:#F8FAFC;border-radius:8px;"><div style="font-size:24px;font-weight:700;">${data.total_rows}</div><div style="font-size:12px;color:#6B7280;">总行数</div></div>`;
+  html += `<div style="text-align:center;padding:12px;background:#F0FDF4;border-radius:8px;"><div style="font-size:24px;font-weight:700;color:#16A34A;">${data.valid_rows}</div><div style="font-size:12px;color:#6B7280;">有效行</div></div>`;
+  html += `<div style="text-align:center;padding:12px;background:#FEF2F2;border-radius:8px;"><div style="font-size:24px;font-weight:700;color:#DC2626;">${data.invalid_rows}</div><div style="font-size:12px;color:#6B7280;">无效行</div></div>`;
+  html += `<div style="text-align:center;padding:12px;background:#FFFBEB;border-radius:8px;"><div style="font-size:24px;font-weight:700;color:#D97706;">${data.duplicate_rows}</div><div style="font-size:12px;color:#6B7280;">重复行</div></div></div>`;
   if (data.normalized_preview && data.normalized_preview.length > 0) {
-    container.appendChild(createElement('h4', { className: 'panel-title mb-md' }, ['数据预览（前 20 行）']));
-
-    const thead = createElement('thead', {}, [
-      createElement('tr', {}, [
-        createElement('th', {}, ['代码']),
-        createElement('th', { className: 'number' }, ['值']),
-        createElement('th', {}, ['单位']),
-        createElement('th', {}, ['时间']),
-      ]),
-    ]);
-
-    const tbody = createElement('tbody');
-    data.normalized_preview.forEach(row => {
-      tbody.appendChild(createElement('tr', {}, [
-        createElement('td', {}, [createElement('code', {}, [createText(row.code)])]),
-        createElement('td', { className: 'number' }, [createText(row.value)]),
-        createElement('td', {}, [createText(row.unit)]),
-        createElement('td', {}, [createText(row.clinical_time ? formatTime(row.clinical_time) : '--')]),
-      ]));
-    });
-
-    const tableContainer = createElement('div', { className: 'table-container' });
-    const previewTable = createElement('table', { className: 'table' }, [thead, tbody]);
-    tableContainer.appendChild(previewTable);
-    container.appendChild(tableContainer);
+    html += '<h4 style="font-size:14px;font-weight:600;margin-bottom:8px;">数据预览（前 20 行）</h4><table class="cc-table" style="font-size:13px;"><thead><tr><th>代码</th><th>值</th><th>单位</th><th>时间</th></tr></thead><tbody>';
+    data.normalized_preview.forEach(row => { html += `<tr><td><code>${row.code}</code></td><td style="text-align:right;">${row.value}</td><td>${row.unit}</td><td>${row.clinical_time ? formatTime(row.clinical_time) : '--'}</td></tr>`; });
+    html += '</tbody></table>';
   }
-
-  // 错误信息
   if (data.row_errors && data.row_errors.length > 0) {
-    const errorsDiv = createElement('div', { className: 'import-errors mt-md' }, [
-      createElement('h4', { className: 'panel-title mb-sm' }, ['错误信息']),
-    ]);
-    const errorList = createElement('ul');
-    data.row_errors.forEach(err => {
-      errorList.appendChild(createElement('li', {}, [createText(err)]));
-    });
-    errorsDiv.appendChild(errorList);
-    container.appendChild(errorsDiv);
+    html += '<div class="pm-warning" style="margin-top:12px;"><div class="pm-warning-title">错误信息</div><ul style="font-size:12px;margin-top:4px;">';
+    data.row_errors.forEach(err => { html += `<li>${err}</li>`; });
+    html += '</ul></div>';
   }
-
+  container.innerHTML = html;
   document.getElementById('btn-confirm-import').disabled = data.valid_rows === 0;
 }
 
 function cancelImport() {
   document.getElementById('import-preview').style.display = 'none';
-  document.getElementById('import-file').value = '';
-  importFile = null;
-  currentImportId = null;
+  document.getElementById('import-file').value = ''; importFile = null; currentImportId = null;
 }
 
 async function confirmImport() {
-  if (!ClinicalAPI.isValidResourceId(currentImportId)) {
-    showToast('无效的导入 ID', 'error');
-    return;
-  }
-
+  if (!ClinicalAPI.isValidResourceId(currentImportId)) { showToast('无效的导入 ID', 'error'); return; }
   try {
     const data = await ClinicalAPI.confirmImport(currentImportId, { organization_id: DEMO_ORG });
-    showToast(data.message, 'success');
-    cancelImport();
-    await loadClinicalData();
-  } catch (e) {
-    showToast(`导入失败: ${e.message}`, 'error');
-  }
+    showToast(data.message, 'success'); cancelImport(); await loadClinicalData();
+  } catch (e) { showToast(`导入失败: ${e.message}`, 'error'); }
 }
 
 // ============================================================================
@@ -1924,188 +943,50 @@ async function loadEvents() {
   try {
     const data = await ClinicalAPI.apiRequest(`/risk-events?organization_id=${DEMO_ORG}`);
     renderEvents(data.events || []);
-  } catch (e) {
-    showToast(`加载事件失败: ${e.message}`, 'error');
-  }
+  } catch (e) { showToast(`加载事件失败: ${e.message}`, 'error'); }
 }
 
 function renderEvents(events) {
   const container = document.getElementById('events-list');
-  if (events.length === 0) {
-    container.innerHTML = '';
-    container.appendChild(createElement('div', { className: 'empty-state' }, [
-      createElement('div', { className: 'empty-state-title' }, ['暂无风险事件']),
-    ]));
-    return;
-  }
-
-  const thead = createElement('thead', {}, [
-    createElement('tr', {}, [
-      createElement('th', {}, ['事件 ID']),
-      createElement('th', {}, ['类型']),
-      createElement('th', {}, ['严重度']),
-      createElement('th', {}, ['状态']),
-      createElement('th', { className: 'number' }, ['评分']),
-      createElement('th', {}, ['检测时间']),
-    ]),
-  ]);
-
-  const tbody = createElement('tbody');
+  if (!container) return;
+  if (events.length === 0) { container.innerHTML = '<div class="pm-empty"><div class="pm-empty-title">暂无风险事件</div></div>'; return; }
+  let html = '<table class="cc-table" style="font-size:13px;"><thead><tr><th>事件 ID</th><th>类型</th><th>严重度</th><th>状态</th><th>评分</th><th>检测时间</th></tr></thead><tbody>';
   events.forEach(e => {
-    tbody.appendChild(createElement('tr', {}, [
-      createElement('td', {}, [
-        createElement('code', { style: { fontSize: '11px' } }, [createText(e.event_id.substring(0, 16) + '...')]),
-      ]),
-      createElement('td', {}, [createText(e.event_type)]),
-      createElement('td', {}, [
-        createElement('span', { className: `badge badge-${e.severity}` }, [createText(e.severity)]),
-      ]),
-      createElement('td', {}, [
-        createElement('span', { className: `badge badge-${e.status}` }, [createText(e.status)]),
-      ]),
-      createElement('td', { className: 'number' }, [createText(e.risk_score || '--')]),
-      createElement('td', {}, [createText(formatDate(e.first_detected_at))]),
-    ]));
+    html += `<tr><td><code style="font-size:11px;">${e.event_id.substring(0,16)}...</code></td><td>${e.event_type}</td><td><span class="cc-badge ${e.severity}">${e.severity}</span></td><td><span class="cc-badge info">${e.status}</span></td><td style="text-align:right;">${e.risk_score || '--'}</td><td>${formatDate(e.first_detected_at)}</td></tr>`;
   });
-
-  container.innerHTML = '';
-  const tableContainer = createElement('div', { className: 'table-container' });
-  const table = createElement('table', { className: 'table' }, [thead, tbody]);
-  tableContainer.appendChild(table);
-  container.appendChild(tableContainer);
-}
-
-// ============================================================================
-// Modal Keyboard Handling
-// ============================================================================
-
-/**
- * Handle Escape key to close active modal
- */
-function handleModalEscape(event) {
-  if (event.key === 'Escape') {
-    const activeModal = document.querySelector('.modal-overlay.show');
-    if (activeModal) {
-      closeModal(activeModal.id);
-    }
-  }
-}
-
-/**
- * Handle click outside modal to close it
- */
-function handleModalBackdropClick(event) {
-  if (event.target.classList.contains('modal-overlay') && event.target.classList.contains('show')) {
-    closeModal(event.target.id);
-  }
+  html += '</tbody></table>'; container.innerHTML = html;
 }
 
 // ============================================================================
 // Session Integration
 // ============================================================================
-
 let currentSession = null;
 
-/**
- * Load current session and update UI
- */
 async function loadSession() {
-  try {
-    currentSession = await ClinicalAPI.getCurrentSession();
-    updateHeaderFromSession();
-  } catch (e) {
-    console.error('加载会话失败:', e);
-  }
+  try { currentSession = await ClinicalAPI.getCurrentSession(); updateHeaderFromSession(); } catch (e) { console.error('加载会话失败:', e); }
 }
 
-/**
- * Update header with session data
- */
 function updateHeaderFromSession() {
   if (!currentSession) return;
-
-  // Update header values from session
-  const orgDisplay = currentSession.organization_id || 'org-demo';
-  const facilityDisplay = currentSession.facility_id || 'fac-demo';
   const userDisplay = currentSession.display_name || currentSession.actor_id || '临床医师';
   const rolesDisplay = (currentSession.roles_cn || currentSession.roles || []).join(', ') || '未知角色';
-
-  // Update DOM
-  const headerItems = document.querySelectorAll('.platform-header-item');
-  if (headerItems.length >= 4) {
-    headerItems[0].querySelector('.platform-header-value').textContent = orgDisplay;
-    headerItems[1].querySelector('.platform-header-value').textContent = facilityDisplay;
-    headerItems[2].querySelector('.platform-header-value').textContent = userDisplay;
-    headerItems[3].querySelector('.platform-header-value').textContent = rolesDisplay;
-  }
-
-  // Update demo mode indicator
-  const demoBadge = document.querySelector('.platform-header-demo');
-  if (demoBadge) {
-    if (currentSession.demo_mode) {
-      demoBadge.style.display = 'inline-flex';
-      demoBadge.textContent = '演示环境';
-    } else {
-      demoBadge.style.display = 'none';
-    }
-  }
-
-  // Update create buttons visibility based on roles
-  updateCreateButtonsVisibility();
-}
-
-/**
- * Update create buttons visibility based on user roles
- */
-function updateCreateButtonsVisibility() {
-  if (!currentSession) return;
-
-  const roles = currentSession.roles || [];
-  const canCreateData = roles.includes('administrator') || roles.includes('data_steward');
-
-  // Show/hide create patient button
-  const createPatientBtn = document.querySelector('[onclick="showCreatePatientModal()"]');
-  if (createPatientBtn) {
-    createPatientBtn.style.display = canCreateData ? 'inline-flex' : 'none';
-  }
-
-  // Show/hide create encounter button (will be enabled when patient is selected)
-  const createEncounterBtn = document.getElementById('btn-create-encounter');
-  if (createEncounterBtn) {
-    createEncounterBtn.style.display = canCreateData ? 'inline-flex' : 'none';
-  }
+  document.getElementById('user-display-name').textContent = userDisplay;
+  document.getElementById('user-roles-display').textContent = rolesDisplay;
 }
 
 // ============================================================================
 // Initialization
 // ============================================================================
 function init() {
-  // Ensure all modals are hidden on page load
-  document.querySelectorAll('.modal-overlay').forEach(modal => {
-    modal.setAttribute('hidden', '');
-    modal.classList.remove('show');
+  document.querySelectorAll('.pm-modal-overlay').forEach(modal => { modal.classList.remove('show'); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const m = document.querySelector('.pm-modal-overlay.show'); if (m) closeModal(m.id); } });
+  document.querySelectorAll('.pm-modal-overlay').forEach(modal => {
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(modal.id); });
   });
-
-  // Add keyboard and click handlers for modals
-  document.addEventListener('keydown', handleModalEscape);
-  document.querySelectorAll('.modal-overlay').forEach(modal => {
-    modal.addEventListener('click', handleModalBackdropClick);
-  });
-
-  // Set current time
-  const now = new Date();
-
-  // 添加评估时间变更监听
   document.getElementById('eval-time').addEventListener('change', updateEvalTimeValidation);
-
-  // Load session first, then patients
-  loadSession().then(() => {
-    loadPatients();
-    updateClinicalStatus();
-  });
+  loadSession().then(() => { loadPatients(); updateClinicalStatus(); });
 }
 
-// Start
 init();
 </script>
 </body>

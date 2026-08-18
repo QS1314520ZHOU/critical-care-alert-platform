@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CCERRP — 用户与角色权限管理</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏥</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.cc-layout { display: flex; min-height: 100vh; }
+.cc-sidebar { width: 220px; background: #1E293B; color: #CBD5E1; flex-shrink: 0; display: flex; flex-direction: column; }
+.cc-sidebar-logo { padding: 20px 16px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+.logo-icon { font-size: 24px; }
+.logo-text { font-size: 16px; font-weight: 700; color: #F1F5F9; }
+.logo-sub { font-size: 10px; color: #94A3B8; }
+.cc-sidebar-nav { flex: 1; padding: 12px 0; overflow-y: auto; }
+.cc-nav-group-label { padding: 8px 20px 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; color: #64748B; letter-spacing: 0.5px; }
+.cc-nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 20px; color: #94A3B8; text-decoration: none; font-size: 13px; transition: all 0.15s; border-left: 3px solid transparent; }
+.cc-nav-item:hover { background: rgba(255,255,255,0.05); color: #E2E8F0; }
+.cc-nav-item.active { background: rgba(21,101,192,0.15); color: #60A5FA; border-left-color: #3B82F6; font-weight: 600; }
+.nav-icon { font-size: 16px; width: 20px; text-align: center; }
+.cc-main { flex: 1; display: flex; flex-direction: column; background: #F1F5F9; }
+.cc-header { background: white; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.06); z-index: 10; }
+.cc-header-title { font-size: 18px; font-weight: 700; color: #1E293B; }
+.cc-header-right { display: flex; align-items: center; gap: 16px; }
+.cc-header-search { position: relative; }
+.cc-header-search input { padding: 7px 12px 7px 32px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; width: 220px; background: #F8FAFC; }
+.cc-header-search .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 14px; }
+.cc-header-bell { position: relative; font-size: 20px; cursor: pointer; }
+.bell-count { position: absolute; top: -4px; right: -6px; background: #DC2626; color: white; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 10px; }
+.cc-header-user { display: flex; align-items: center; gap: 8px; }
+.user-info .user-name { font-size: 13px; font-weight: 600; color: #1E293B; }
+.user-info .user-role { font-size: 11px; color: #6B7280; }
+.user-avatar { width: 34px; height: 34px; border-radius: 50%; background: #1565C0; color: white; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; }
+.cc-content { padding: 20px 24px; flex: 1; overflow-y: auto; }
+.cc-sidebar-footer { padding: 12px 16px; border-top: 1px solid #334155; font-size: 11px; color: #64748B; text-align: center; cursor: pointer; }
+.cc-warning-banner { background: #FFF7ED; color: #C2410C; text-align: center; padding: 6px; font-size: 11px; font-weight: 600; border-bottom: 1px solid #FED7AA; }
+
+/* Tabs */
+.urm-tabs { display: flex; gap: 0; background: white; border-radius: 10px 10px 0 0; box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden; }
+.urm-tab { padding: 12px 24px; border: none; background: white; cursor: pointer; font-size: 13px; font-weight: 500; color: #6B7280; border-bottom: 2px solid transparent; transition: all 0.15s; }
+.urm-tab:hover { background: #F8FAFC; color: #1565C0; }
+.urm-tab.active { color: #1565C0; border-bottom-color: #1565C0; font-weight: 600; background: #F8FAFC; }
+
+/* Stats */
+.urm-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 16px 0; }
+@media (max-width: 1000px) { .urm-stats { grid-template-columns: repeat(2, 1fr); } }
+.urm-stat { background: white; border-radius: 10px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); display: flex; align-items: center; gap: 12px; }
+.urm-stat-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.urm-stat-icon.blue { background: #EFF6FF; color: #2563EB; }
+.urm-stat-icon.green { background: #F0FDF4; color: #16A34A; }
+.urm-stat-icon.purple { background: #F5F3FF; color: #7C3AED; }
+.urm-stat-icon.orange { background: #FFF7ED; color: #EA580C; }
+.urm-stat-label { font-size: 12px; color: #6B7280; }
+.urm-stat-value { font-size: 22px; font-weight: 700; }
+
+/* Main grid */
+.urm-main { display: grid; grid-template-columns: 1fr 400px; gap: 20px; margin-bottom: 20px; }
+@media (max-width: 1200px) { .urm-main { grid-template-columns: 1fr; } }
+
+/* Cards */
+.urm-card { background: white; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden; }
+.urm-card-header { padding: 14px 18px; border-bottom: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: space-between; }
+.urm-card-header h3 { font-size: 15px; font-weight: 600; color: #1E293B; }
+.urm-card-body { padding: 16px 18px; }
+
+/* Table */
+.urm-table { width: 100%; border-collapse: collapse; }
+.urm-table th { padding: 10px 12px; text-align: left; font-size: 11px; font-weight: 600; color: #6B7280; background: #F9FAFB; border-bottom: 1px solid #E5E7EB; text-transform: uppercase; }
+.urm-table td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #F3F4F6; }
+.urm-table tr { cursor: pointer; transition: background 0.15s; }
+.urm-table tr:hover td { background: #F0F4F8; }
+.urm-table tr.selected td { background: #EFF6FF; }
+
+/* Badges */
+.urm-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-right: 4px; margin-bottom: 2px; }
+.urm-badge.admin { background: #FEF2F2; color: #DC2626; }
+.urm-badge.doctor { background: #EFF6FF; color: #2563EB; }
+.urm-badge.nurse { background: #F0FDF4; color: #16A34A; }
+.urm-badge.engineer { background: #F5F3FF; color: #7C3AED; }
+.urm-badge.data { background: #FFF7ED; color: #EA580C; }
+.urm-badge.active { background: #F0FDF4; color: #16A34A; }
+.urm-badge.inactive { background: #F3F4F6; color: #6B7280; }
+
+/* Toggle switch */
+.urm-toggle { position: relative; width: 36px; height: 20px; display: inline-block; cursor: pointer; }
+.urm-toggle input { display: none; }
+.urm-toggle .slider { position: absolute; inset: 0; background: #D1D5DB; border-radius: 20px; transition: 0.2s; }
+.urm-toggle .slider::before { content: ''; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: white; top: 2px; left: 2px; transition: 0.2s; }
+.urm-toggle input:checked + .slider { background: #1565C0; }
+.urm-toggle input:checked + .slider::before { transform: translateX(16px); }
+
+/* Action buttons */
+.urm-action-btn { padding: 4px 10px; border: 1px solid #E2E8F0; border-radius: 4px; background: white; cursor: pointer; font-size: 11px; margin-right: 4px; transition: all 0.15s; }
+.urm-action-btn:hover { background: #EFF6FF; border-color: #1565C0; color: #1565C0; }
+.urm-action-btn.primary { background: #1565C0; color: white; border-color: #1565C0; }
+
+/* Detail sections */
+.urm-detail-section { margin-bottom: 16px; }
+.urm-detail-title { font-size: 13px; font-weight: 600; color: #1E293B; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #E5E7EB; display: flex; align-items: center; gap: 6px; }
+.urm-detail-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 12px; border-bottom: 1px solid #F3F4F6; }
+.urm-detail-row:last-child { border-bottom: none; }
+.urm-detail-label { color: #6B7280; }
+.urm-detail-value { color: #1E293B; font-weight: 500; }
+
+/* Permission matrix */
+.urm-matrix { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.urm-perm-item { padding: 6px 8px; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 11px; display: flex; align-items: center; gap: 6px; }
+.urm-perm-item.granted { background: #F0FDF4; border-color: #BBF7D0; color: #15803D; }
+.urm-perm-item.denied { background: #F9FAFB; border-color: #E5E7EB; color: #9CA3AF; }
+
+/* Log items */
+.urm-log-item { padding: 8px 10px; background: #F8FAFC; border-radius: 6px; margin-bottom: 6px; font-size: 11px; color: #475569; border-left: 3px solid #CBD5E1; }
+.urm-log-time { font-size: 10px; color: #9CA3AF; margin-right: 6px; }
+
+/* Bottom bar */
+.urm-bottom-bar { background: white; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; }
+.urm-bottom-actions { display: flex; gap: 8px; }
+.urm-btn { padding: 8px 18px; border: 1px solid #E2E8F0; border-radius: 8px; background: white; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.15s; }
+.urm-btn:hover { box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+.urm-btn-primary { background: #1565C0; color: white; border-color: #1565C0; }
+.urm-btn-primary:hover { background: #0D47A1; }
+
+/* SSO section */
+.urm-sso-card { background: white; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); padding: 18px; margin-top: 16px; }
+.urm-sso-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.urm-sso-title { font-size: 15px; font-weight: 600; color: #1E293B; }
+.urm-sso-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.urm-sso-item { padding: 12px; border: 1px solid #E5E7EB; border-radius: 8px; display: flex; align-items: center; gap: 12px; }
+.urm-sso-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.urm-sso-icon.active { background: #F0FDF4; color: #16A34A; }
+.urm-sso-icon.inactive { background: #F3F4F6; color: #9CA3AF; }
+.urm-sso-name { font-size: 13px; font-weight: 500; color: #1E293B; }
+.urm-sso-status { font-size: 11px; color: #6B7280; }
+
+/* Toast */
+.urm-toast { position: fixed; top: 16px; right: 16px; padding: 12px 20px; border-radius: 8px; font-weight: 600; z-index: 500; animation: urmFadeIn 0.3s; font-size: 13px; }
+.urm-toast.success { background: #16A34A; color: white; }
+.urm-toast.error { background: #DC2626; color: white; }
+@keyframes urmFadeIn { from { opacity: 0; transform: translateY(-10px); } }
+</style>
+</head>
+<body>
+
+<div class="cc-warning-banner">
+  ⚠️ 仅限开发演示，不可用于临床使用 — 非生产环境 · 服务重启后数据丢失 · 所有患者数据为虚构合成数据
+</div>
+
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo">
+      <div class="logo-icon">🏥</div>
+      <div><div class="logo-text">CCERRP</div><div class="logo-sub">全院危重症早期预警平台</div></div>
+    </div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/user-role-mgmt" class="cc-nav-item active">
+        <span class="nav-icon">👥</span><span class="nav-label">用户与权限</span>
+      </a>
+      <a href="/device-mgmt" class="cc-nav-item">
+        <span class="nav-icon">📟</span><span class="nav-label">设备管理</span>
+      </a>
+      <a href="/data-source-monitor" class="cc-nav-item">
+        <span class="nav-icon">🔗</span><span class="nav-label">数据源监控</span>
+      </a>
+      <a href="/data-anomaly" class="cc-nav-item">
+        <span class="nav-icon">🔧</span><span class="nav-label">异常处理</span>
+      </a>
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item">
+        <span class="nav-icon">📊</span><span class="nav-label">工作台</span>
+      </a>
+      <a href="/patient-monitor" class="cc-nav-item">
+        <span class="nav-icon">👤</span><span class="nav-label">患者列表</span>
+      </a>
+      <a href="/monitoring-dashboard" class="cc-nav-item">
+        <span class="nav-icon">📈</span><span class="nav-label">监测大屏</span>
+      </a>
+    </nav>
+    <div class="cc-sidebar-footer">≡ 收起菜单</div>
+  </aside>
+
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-title">👥 用户与角色权限管理</div>
+      <div class="cc-header-right">
+        <div class="cc-header-search">
+          <span class="search-icon">🔍</span>
+          <input type="text" placeholder="搜索工号、姓名、角色...">
+        </div>
+        <div class="cc-header-bell">🔔<span class="bell-count">3</span></div>
+        <div class="cc-header-user">
+          <div class="user-info">
+            <div class="user-name">赵管理员</div>
+            <div class="user-role">系统管理员</div>
+          </div>
+          <div class="user-avatar">赵</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="cc-content">
+      <!-- Tabs -->
+      <div class="urm-tabs">
+        <button class="urm-tab active" onclick="switchTab('users',this)">用户管理</button>
+        <button class="urm-tab" onclick="switchTab('roles',this)">角色管理</button>
+        <button class="urm-tab" onclick="switchTab('matrix',this)">权限矩阵</button>
+        <button class="urm-tab" onclick="switchTab('sso',this)">SSO配置</button>
+        <button class="urm-tab" onclick="switchTab('audit',this)">操作审计</button>
+      </div>
+
+      <!-- Tab: Users -->
+      <div id="tab-users" class="urm-tab-content">
+        <!-- Stats -->
+        <div class="urm-stats">
+          <div class="urm-stat">
+            <div class="urm-stat-icon blue">👥</div>
+            <div><div class="urm-stat-label">总用户数</div><div class="urm-stat-value" style="color:#2563EB;">10</div></div>
+          </div>
+          <div class="urm-stat">
+            <div class="urm-stat-icon green">✅</div>
+            <div><div class="urm-stat-label">活跃用户</div><div class="urm-stat-value" style="color:#16A34A;">8</div></div>
+          </div>
+          <div class="urm-stat">
+            <div class="urm-stat-icon purple">🔐</div>
+            <div><div class="urm-stat-label">MFA已启用</div><div class="urm-stat-value" style="color:#7C3AED;">7</div></div>
+          </div>
+          <div class="urm-stat">
+            <div class="urm-stat-icon orange">⚠️</div>
+            <div><div class="urm-stat-label">待审核</div><div class="urm-stat-value" style="color:#EA580C;">2</div></div>
+          </div>
+        </div>
+
+        <!-- Main: Table + Detail -->
+        <div class="urm-main">
+          <div class="urm-card">
+            <div class="urm-card-header">
+              <h3>用户列表</h3>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select style="padding:5px 10px;border:1px solid #E2E8F0;border-radius:6px;font-size:12px;">
+                  <option>全部角色</option>
+                  <option>医生</option>
+                  <option>护士</option>
+                  <option>工程师</option>
+                  <option>管理员</option>
+                </select>
+                <button class="urm-action-btn primary" onclick="showToast('新建用户')">+ 新建</button>
+              </div>
+            </div>
+            <div style="max-height: 460px; overflow-y: auto;">
+              <table class="urm-table">
+                <thead>
+                  <tr><th>工号</th><th>姓名</th><th>角色</th><th>病区</th><th>状态</th><th>MFA</th><th>操作</th></tr>
+                </thead>
+                <tbody id="user-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Detail Panel -->
+          <div class="urm-card">
+            <div class="urm-card-header">
+              <h3>用户详情</h3>
+            </div>
+            <div class="urm-card-body" style="max-height: 520px; overflow-y: auto;" id="detail-panel">
+              <div style="text-align:center;padding:30px;color:#9CA3AF;font-size:13px;" id="detail-empty">📋 选择左侧用户查看详情</div>
+              <div id="detail-content" style="display:none;">
+                <div class="urm-detail-section">
+                  <div class="urm-detail-title">📋 基本信息</div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">工号</span><span class="urm-detail-value" id="d-id">--</span></div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">姓名</span><span class="urm-detail-value" id="d-name">--</span></div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">科室</span><span class="urm-detail-value" id="d-dept">--</span></div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">联系电话</span><span class="urm-detail-value" id="d-phone">--</span></div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">邮箱</span><span class="urm-detail-value" id="d-email">--</span></div>
+                </div>
+                <div class="urm-detail-section">
+                  <div class="urm-detail-title">🏥 数据范围权限</div>
+                  <div id="d-scope">
+                    <div style="padding:4px 8px;background:#F8FAFC;border-radius:4px;font-size:12px;margin-bottom:4px;border:1px solid #E5E7EB;">ICU-A 全部床位</div>
+                    <div style="padding:4px 8px;background:#F8FAFC;border-radius:4px;font-size:12px;border:1px solid #E5E7EB;">ICU-B 全部床位</div>
+                  </div>
+                </div>
+                <div class="urm-detail-section">
+                  <div class="urm-detail-title">🔧 功能权限</div>
+                  <div class="urm-matrix" id="d-perms"></div>
+                </div>
+                <div class="urm-detail-section">
+                  <div class="urm-detail-title">🔔 通知通道</div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">站内通知</span><span class="urm-detail-value" style="color:#16A34A;">✓ 已启用</span></div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">短信通知</span><span class="urm-detail-value" id="d-sms">--</span></div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">企业微信</span><span class="urm-detail-value" id="d-wechat">--</span></div>
+                </div>
+                <div class="urm-detail-section">
+                  <div class="urm-detail-title">⏰ 班次偏好</div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">默认班次</span><span class="urm-detail-value" id="d-shift">--</span></div>
+                  <div class="urm-detail-row"><span class="urm-detail-label">提醒方式</span><span class="urm-detail-value">提前30分钟</span></div>
+                </div>
+                <div class="urm-detail-section">
+                  <div class="urm-detail-title">📝 操作日志</div>
+                  <div id="d-logs">
+                    <div class="urm-log-item"><span class="urm-log-time">09:00</span> 系统初始化加载</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Roles (hidden) -->
+      <div id="tab-roles" class="urm-tab-content" style="display:none;">
+        <div class="urm-card" style="margin-top:16px;">
+          <div class="urm-card-header"><h3>角色列表</h3></div>
+          <div style="padding:16px;">
+            <table class="urm-table">
+              <thead><tr><th>角色名称</th><th>描述</th><th>用户数</th><th>数据范围</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr><td><span class="urm-badge admin">系统管理员</span></td><td>全平台系统管理权限</td><td>1</td><td>全院</td><td><button class="urm-action-btn">编辑</button></td></tr>
+                <tr><td><span class="urm-badge doctor">主治医生</span></td><td>查看患者数据，下达医嘱</td><td>3</td><td>本病区</td><td><button class="urm-action-btn">编辑</button></td></tr>
+                <tr><td><span class="urm-badge nurse">责任护士</span></td><td>执行医嘱，护理记录</td><td>3</td><td>本病区</td><td><button class="urm-action-btn">编辑</button></td></tr>
+                <tr><td><span class="urm-badge engineer">设备工程师</span></td><td>设备管理与维护</td><td>1</td><td>全院设备</td><td><button class="urm-action-btn">编辑</button></td></tr>
+                <tr><td><span class="urm-badge data">数据分析师</span></td><td>数据统计与报表</td><td>2</td><td>全院脱敏</td><td><button class="urm-action-btn">编辑</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Permission Matrix (hidden) -->
+      <div id="tab-matrix" class="urm-tab-content" style="display:none;">
+        <div class="urm-card" style="margin-top:16px;">
+          <div class="urm-card-header"><h3>权限矩阵</h3></div>
+          <div style="padding:16px;overflow-x:auto;">
+            <table class="urm-table">
+              <thead>
+                <tr><th>功能模块</th><th>系统管理员</th><th>主治医生</th><th>责任护士</th><th>设备工程师</th><th>数据分析师</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>患者列表</td><td style="color:#16A34A">✓</td><td style="color:#16A34A">✓</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#16A34A">✓</td></tr>
+                <tr><td>风险预警</td><td style="color:#16A34A">✓</td><td style="color:#16A34A">✓</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#16A34A">✓</td></tr>
+                <tr><td>医嘱管理</td><td style="color:#16A34A">✓</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td></tr>
+                <tr><td>护理记录</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td></tr>
+                <tr><td>设备管理</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td></tr>
+                <tr><td>数据报表</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#16A34A">✓</td></tr>
+                <tr><td>系统配置</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td></tr>
+                <tr><td>用户管理</td><td style="color:#16A34A">✓</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td><td style="color:#9CA3AF">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: SSO (hidden) -->
+      <div id="tab-sso" class="urm-tab-content" style="display:none;">
+        <div class="urm-sso-card">
+          <div class="urm-sso-header">
+            <div class="urm-sso-title">🔐 SSO / OIDC 配置</div>
+            <button class="urm-action-btn primary" onclick="showToast('保存SSO配置')">保存配置</button>
+          </div>
+          <div class="urm-sso-grid">
+            <div class="urm-sso-item">
+              <div class="urm-sso-icon active">🏥</div>
+              <div><div class="urm-sso-name">院内CAS</div><div class="urm-sso-status" style="color:#16A34A;">● 已连接</div></div>
+            </div>
+            <div class="urm-sso-item">
+              <div class="urm-sso-icon active">🔑</div>
+              <div><div class="urm-sso-name">Azure AD</div><div class="urm-sso-status" style="color:#16A34A;">● 已连接</div></div>
+            </div>
+            <div class="urm-sso-item">
+              <div class="urm-sso-icon inactive">📘</div>
+              <div><div class="urm-sso-name">LDAP</div><div class="urm-sso-status">○ 未配置</div></div>
+            </div>
+            <div class="urm-sso-item">
+              <div class="urm-sso-icon inactive">🔒</div>
+              <div><div class="urm-sso-name">SAML 2.0</div><div class="urm-sso-status">○ 未配置</div></div>
+            </div>
+          </div>
+          <div style="margin-top:16px;">
+            <div class="urm-detail-title">⚙️ OIDC 参数</div>
+            <div class="urm-detail-row"><span class="urm-detail-label">Client ID</span><span class="urm-detail-value" style="font-family:monospace;">ccerrp-prod-001</span></div>
+            <div class="urm-detail-row"><span class="urm-detail-label">Issuer URL</span><span class="urm-detail-value" style="font-family:monospace;">https://auth.hospital.cn/oidc</span></div>
+            <div class="urm-detail-row"><span class="urm-detail-label">Scopes</span><span class="urm-detail-value" style="font-family:monospace;">openid profile email</span></div>
+            <div class="urm-detail-row"><span class="urm-detail-label">Token过期</span><span class="urm-detail-value">3600 秒</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Audit (hidden) -->
+      <div id="tab-audit" class="urm-tab-content" style="display:none;">
+        <div class="urm-card" style="margin-top:16px;">
+          <div class="urm-card-header"><h3>操作审计日志</h3></div>
+          <div style="padding:16px;">
+            <table class="urm-table">
+              <thead><tr><th>时间</th><th>操作人</th><th>操作类型</th><th>目标</th><th>详情</th><th>IP</th></tr></thead>
+              <tbody>
+                <tr><td>10:23</td><td>赵管理员</td><td>修改角色</td><td>张医生</td><td>角色变更: 住院医生→主治医生</td><td>192.168.1.100</td></tr>
+                <tr><td>09:45</td><td>赵管理员</td><td>新建用户</td><td>刘护士</td><td>创建用户工号10010</td><td>192.168.1.100</td></tr>
+                <tr><td>09:30</td><td>系统</td><td>SSO同步</td><td>--</td><td>CAS同步8名用户信息</td><td>系统</td></tr>
+                <tr><td>09:15</td><td>赵管理员</td><td>禁用用户</td><td>王工程师</td><td>账号已停用，原因: 离职</td><td>192.168.1.100</td></tr>
+                <tr><td>08:50</td><td>赵管理员</td><td>权限变更</td><td>数据分析师</td><td>新增: 数据导出权限</td><td>192.168.1.100</td></tr>
+                <tr><td>08:30</td><td>系统</td><td>MFA告警</td><td>李工程师</td><td>MFA验证失败3次，账号已锁定</td><td>10.0.0.55</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom -->
+      <div class="urm-bottom-bar">
+        <div style="font-size:13px;color:#6B7280;">共 10 名用户 · 5 个角色</div>
+        <div class="urm-bottom-actions">
+          <button class="urm-btn" onclick="showToast('批量导入用户')">📥 批量导入</button>
+          <button class="urm-btn" onclick="showToast('批量导出用户')">📤 批量导出</button>
+          <button class="urm-btn urm-btn-primary" onclick="showToast('SSO同步完成')">🔄 SSO同步</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="urm-toast" style="display:none;"></div>
+
+<script>
+const users = [
+  { id:'10001', name:'赵德明', roles:['系统管理员'], roleClasses:['admin'], dept:'信息科', status:'active', mfa:true, phone:'138-0000-1001', email:'zhao.dm@hospital.cn', shift:'日班', sms:true, wechat:true, perms:['患者列表','风险预警','医嘱管理','护理记录','设备管理','数据报表','系统配置','用户管理'] },
+  { id:'10002', name:'张医生', roles:['主治医生'], roleClasses:['doctor'], dept:'ICU-A', status:'active', mfa:true, phone:'138-0000-1002', email:'zhang.dr@hospital.cn', shift:'日班', sms:true, wechat:true, perms:['患者列表','风险预警','医嘱管理'] },
+  { id:'10003', name:'李医生', roles:['主治医生'], roleClasses:['doctor'], dept:'ICU-B', status:'active', mfa:true, phone:'138-0000-1003', email:'li.dr@hospital.cn', shift:'夜班', sms:true, wechat:true, perms:['患者列表','风险预警','医嘱管理'] },
+  { id:'10004', name:'王护士', roles:['责任护士'], roleClasses:['nurse'], dept:'ICU-A', status:'active', mfa:true, phone:'138-0000-1004', email:'wang.ns@hospital.cn', shift:'日班', sms:true, wechat:false, perms:['患者列表','风险预警','护理记录'] },
+  { id:'10005', name:'刘护士', roles:['责任护士'], roleClasses:['nurse'], dept:'ICU-B', status:'active', mfa:false, phone:'138-0000-1005', email:'liu.ns@hospital.cn', shift:'夜班', sms:false, wechat:true, perms:['患者列表','风险预警','护理记录'] },
+  { id:'10006', name:'陈护士', roles:['责任护士'], roleClasses:['nurse'], dept:'CCU', status:'active', mfa:true, phone:'138-0000-1006', email:'chen.ns@hospital.cn', shift:'日班', sms:true, wechat:true, perms:['患者列表','风险预警','护理记录'] },
+  { id:'10007', name:'周工程师', roles:['设备工程师'], roleClasses:['engineer'], dept:'设备科', status:'active', mfa:true, phone:'138-0000-1007', email:'zhou.eng@hospital.cn', shift:'日班', sms:true, wechat:true, perms:['患者列表','设备管理'] },
+  { id:'10008', name:'吴分析师', roles:['数据分析师'], roleClasses:['data'], dept:'信息科', status:'active', mfa:true, phone:'138-0000-1008', email:'wu.da@hospital.cn', shift:'日班', sms:false, wechat:true, perms:['患者列表','风险预警','数据报表'] },
+  { id:'10009', name:'孙医生', roles:['主治医生'], roleClasses:['doctor'], dept:'ICU-A', status:'inactive', mfa:false, phone:'138-0000-1009', email:'sun.dr@hospital.cn', shift:'日班', sms:false, wechat:false, perms:['患者列表','风险预警','医嘱管理'] },
+  { id:'10010', name:'周护士', roles:['责任护士'], roleClasses:['nurse'], dept:'ICU-B', status:'active', mfa:false, phone:'138-0000-1010', email:'zhou.ns@hospital.cn', shift:'夜班', sms:true, wechat:false, perms:['患者列表','风险预警','护理记录'] }
+];
+
+const allPerms = ['患者列表','风险预警','医嘱管理','护理记录','设备管理','数据报表','系统配置','用户管理'];
+
+let selectedUser = null;
+
+function renderUsers() {
+  const tbody = document.getElementById('user-tbody');
+  tbody.innerHTML = users.map(u => 
+    <tr data-id="" onclick="selectUser('')" class="">
+      <td style="font-family:monospace;font-weight:600;"></td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td><span class="urm-badge "></span></td>
+      <td>
+        <label class="urm-toggle"><input type="checkbox"  onchange="toggleMfa('',this.checked)"><span class="slider"></span></label>
+      </td>
+      <td>
+        <button class="urm-action-btn" onclick="event.stopPropagation();selectUser('')">查看</button>
+        <button class="urm-action-btn primary" onclick="event.stopPropagation();showToast('编辑 ')">编辑</button>
+      </td>
+    </tr>
+  ).join('');
+}
+
+function selectUser(id) {
+  selectedUser = id;
+  const u = users.find(x => x.id === id);
+  if (!u) return;
+
+  document.getElementById('detail-empty').style.display = 'none';
+  document.getElementById('detail-content').style.display = 'block';
+
+  document.getElementById('d-id').textContent = u.id;
+  document.getElementById('d-name').textContent = u.name;
+  document.getElementById('d-dept').textContent = u.dept;
+  document.getElementById('d-phone').textContent = u.phone;
+  document.getElementById('d-email').textContent = u.email;
+  document.getElementById('d-sms').textContent = u.sms ? '✓ 已启用' : '✕ 未启用';
+  document.getElementById('d-sms').style.color = u.sms ? '#16A34A' : '#9CA3AF';
+  document.getElementById('d-wechat').textContent = u.wechat ? '✓ 已启用' : '✕ 未启用';
+  document.getElementById('d-wechat').style.color = u.wechat ? '#16A34A' : '#9CA3AF';
+  document.getElementById('d-shift').textContent = u.shift;
+
+  const permsHtml = allPerms.map(p => {
+    const granted = u.perms.includes(p);
+    return '<div class="urm-perm-item ' + (granted ? 'granted' : 'denied') + '">' + (granted ? '✓' : '✕') + ' ' + p + '</div>';
+  }).join('');
+  document.getElementById('d-perms').innerHTML = permsHtml;
+
+  const logsHtml = [
+    { t: '10:00', m: '登录系统' },
+    { t: '09:30', m: '查看患者列表' },
+    { t: '09:15', m: '修改个人设置' }
+  ].map(l => '<div class="urm-log-item"><span class="urm-log-time">' + l.t + '</span> ' + l.m + '</div>').join('');
+  document.getElementById('d-logs').innerHTML = logsHtml;
+
+  renderUsers();
+}
+
+function toggleMfa(id, val) {
+  const u = users.find(x => x.id === id);
+  if (u) { u.mfa = val; showToast(u.name + ' MFA ' + (val ? '已启用' : '已禁用')); }
+}
+
+function switchTab(tab, el) {
+  document.querySelectorAll('.urm-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.urm-tab-content').forEach(c => c.style.display = 'none');
+  document.getElementById('tab-' + tab).style.display = 'block';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'urm-toast success';
+  t.style.display = 'block';
+  setTimeout(() => { t.style.display = 'none'; }, 2500);
+}
+
+document.addEventListener('DOMContentLoaded', function() { renderUsers(); });
+</script>
+</body>
+</html>

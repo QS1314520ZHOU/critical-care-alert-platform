@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>医院感染管理联动 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦠</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.hai-tabs{display:flex;gap:0;border-bottom:2px solid var(--cc-border);margin-bottom:16px;}
+.hai-tab{padding:10px 20px;cursor:pointer;font-size:14px;font-weight:600;color:var(--cc-text-secondary);border-bottom:2px solid transparent;margin-bottom:-2px;transition:all 0.2s;}
+.hai-tab.active{color:var(--cc-primary);border-bottom-color:var(--cc-primary);background:var(--cc-info-bg);border-radius:var(--cc-radius-md) var(--cc-radius-md) 0 0;}
+.hai-tab:hover{color:var(--cc-primary);}
+.hai-stat-row{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:16px;}
+@media(max-width:1200px){.hai-stat-row{grid-template-columns:repeat(4,1fr);}}
+.hai-stat{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:14px 16px;text-align:center;}
+.hai-stat .icon{font-size:24px;margin-bottom:4px;}
+.hai-stat .val{font-size:22px;font-weight:800;font-family:var(--cc-font-mono);}
+.hai-stat .label{font-size:11px;color:var(--cc-text-secondary);margin-top:2px;}
+.hai-stat .change{font-size:10px;margin-top:2px;}
+.hai-stat .change.up{color:var(--cc-danger);}
+.hai-stat .change.down{color:var(--cc-success);}
+.hai-stat .sub{font-size:10px;color:var(--cc-text-secondary);margin-top:1px;}
+.hai-two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+.hai-three-col{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:16px;margin-bottom:16px;}
+@media(max-width:1200px){.hai-two-col,.hai-three-col{grid-template-columns:1fr;}}
+.hai-heatmap{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:12px;}
+.hai-ward{padding:10px 8px;border-radius:var(--cc-radius-md);text-align:center;cursor:pointer;transition:all 0.2s;border:2px solid transparent;}
+.hai-ward:hover{border-color:var(--cc-primary);box-shadow:var(--cc-shadow-card);}
+.hai-ward .name{font-size:11px;font-weight:700;margin-bottom:4px;}
+.hai-ward .dots{display:flex;gap:3px;justify-content:center;}
+.hai-ward .dot{width:8px;height:8px;border-radius:50%;}
+.hai-ward .dot.green{background:#22C55E;}
+.hai-ward .dot.yellow{background:#EAB308;}
+.hai-ward .dot.red{background:#EF4444;}
+.hai-ward .dot.orange{background:#F97316;}
+.hai-ward.alert{border-color:var(--cc-danger);background:#FEF2F2;}
+.hai-ward.caution{border-color:var(--cc-warning);background:#FFFBEB;}
+.hai-event-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--cc-border-light);font-size:12px;}
+.hai-event-row:hover{background:var(--cc-bg-hover);}
+.hai-event-time{font-family:var(--cc-font-mono);white-space:nowrap;width:50px;color:var(--cc-text-secondary);}
+.hai-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;}
+.hai-badge.high{background:#FEF2F2;color:#DC2626;}
+.hai-badge.medium{background:#FFF7ED;color:#EA580C;}
+.hai-badge.low{background:#F0FDF4;color:#16A34A;}
+.hai-badge.pending{background:#FFF7ED;color:#EA580C;}
+.hai-badge.done{background:#F0FDF4;color:#16A34A;}
+.hai-badge.alert{background:#FEF2F2;color:#DC2626;}
+.hai-isolation-map{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:12px;}
+.hai-bed{padding:8px 6px;border-radius:var(--cc-radius-md);text-align:center;font-size:10px;border:1px solid var(--cc-border);}
+.hai-bed .bed-id{font-weight:700;font-size:11px;margin-bottom:2px;}
+.hai-bed .patient{color:var(--cc-text-secondary);font-size:9px;}
+.hai-bed .type-tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:8px;font-weight:600;margin-top:3px;}
+.hai-bed.contact{background:#FFF7ED;border-color:#FDBA74;}
+.hai-bed.contact .type-tag{background:#FED7AA;color:#C2410C;}
+.hai-bed.droplet{background:#EFF6FF;border-color:#93C5FD;}
+.hai-bed.droplet .type-tag{background:#BFDBFE;color:#1D4ED8;}
+.hai-bed.air{background:#F5F3FF;border-color:#C4B5FD;}
+.hai-bed.air .type-tag{background:#DDD6FE;color:#6D28D9;}
+.hai-bed.mdr{background:#ECFDF5;border-color:#6EE7B7;}
+.hai-bed.mdr .type-tag{background:#A7F3D0;color:#065F46;}
+.hai-bed.empty{background:var(--cc-bg);border-color:var(--cc-border);opacity:0.6;}
+.hai-timeline{display:flex;gap:0;padding:12px 16px;overflow-x:auto;}
+.hai-tl-item{text-align:center;flex:1;min-width:100px;position:relative;}
+.hai-tl-item::after{content:'';position:absolute;top:16px;left:50%;width:100%;height:2px;background:var(--cc-border);}
+.hai-tl-item:last-child::after{display:none;}
+.hai-tl-dot{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;position:relative;z-index:1;font-size:14px;}
+.hai-tl-dot.done{background:var(--cc-success);color:white;}
+.hai-tl-dot.active{background:var(--cc-primary);color:white;animation:pulse 2s infinite;}
+.hai-tl-dot.pending{background:var(--cc-border);color:var(--cc-text-secondary);}
+.hai-tl-label{font-size:11px;font-weight:600;}
+.hai-tl-time{font-size:10px;color:var(--cc-text-secondary);font-family:var(--cc-font-mono);}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,0.4);}50%{box-shadow:0 0 0 8px rgba(37,99,235,0);}}
+.hai-report-row{display:flex;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid var(--cc-border-light);font-size:12px;}
+.hai-report-row:last-child{border-bottom:none;}
+.hai-report-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;}
+.hai-contact-item{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:11px;}
+.hai-contact-arrow{color:var(--cc-text-secondary);font-size:10px;}
+.hai-bottom-actions{display:flex;gap:10px;justify-content:center;padding:16px 0;border-top:1px solid var(--cc-border);margin-top:8px;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">感染管理</div>
+      <a href="/hospital-infection" class="cc-nav-item active"><span class="nav-icon">🦠</span><span class="nav-label">感染联动</span></a>
+      <a href="/quality-dashboard" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">质控管理</span></a>
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">监测大屏</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统设置</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left"><h1 style="font-size:18px;font-weight:700;">医院感染管理联动</h1></div>
+      <div class="cc-header-right">
+        <div class="cc-header-search"><span class="search-icon">🔍</span><input type="text" placeholder="搜索患者/病区..."></div>
+        <div class="cc-header-bell">🔔<span class="bell-count">8</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">张医生</div><div class="user-role">感染管理科</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="hai-tabs" id="main-tabs">
+        <div class="hai-tab active" onclick="switchTab(this)">实时监测</div>
+        <div class="hai-tab" onclick="switchTab(this)">感染预警</div>
+        <div class="hai-tab" onclick="switchTab(this)">隔离管理</div>
+        <div class="hai-tab" onclick="switchTab(this)">数据上报</div>
+      </div>
+
+      <div class="hai-stat-row">
+        <div class="hai-stat"><div class="icon">🏥</div><div class="val" style="color:var(--cc-danger);">23</div><div class="label">在院感染</div><div class="sub">例</div><div class="change up">较昨日 ↑3</div></div>
+        <div class="hai-stat"><div class="icon">⚠️</div><div class="val" style="color:var(--cc-warning);">4</div><div class="label">本日新增感染预警</div><div class="sub">例</div><div class="change up">较昨日 ↑2</div></div>
+        <div class="hai-stat"><div class="icon">🔬</div><div class="val" style="color:#7C3AED;">5</div><div class="label">多重耐药</div><div class="sub">例</div><div class="change up">较昨日 ↑1</div></div>
+        <div class="hai-stat"><div class="icon">🛏️</div><div class="val">18/60</div><div class="label">隔离床位</div><div class="sub">占用率 30%</div></div>
+        <div class="hai-stat"><div class="icon">🤝</div><div class="val" style="color:var(--cc-info);">12</div><div class="label">接触隔离</div><div class="sub">占用率 24%</div></div>
+        <div class="hai-stat"><div class="icon">💧</div><div class="val" style="color:var(--cc-warning);">4</div><div class="label">飞沫隔离</div><div class="sub">占用率 8%</div></div>
+        <div class="hai-stat"><div class="icon">🌬️</div><div class="val" style="color:#7C3AED;">2</div><div class="label">空气隔离</div><div class="sub">占用率 4%</div></div>
+      </div>
+
+      <div class="hai-three-col">
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>🗺️ 实时感染监测（病区热力图）</h3></div>
+          <div class="hai-heatmap" id="ward-heatmap"></div>
+          <div style="padding:8px 12px;border-top:1px solid var(--cc-border);">
+            <table class="cc-table" style="font-size:11px;">
+              <thead><tr><th>病区</th><th>当前在院</th><th>新发感染(今日)</th><th>在院感染率</th><th>趋势</th><th>重占关注</th></tr></thead>
+              <tbody id="ward-table"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>📊 感染预警事件流</h3><div class="cc-card-actions"><select class="cc-form-select" style="font-size:11px;padding:3px 6px;width:auto;"><option>全部类型</option><option>VAP</option><option>CAUTI</option><option>CRBSI</option><option>MDR</option></select> <span style="font-size:12px;color:var(--cc-primary);cursor:pointer;">更多 ></span></div></div>
+          <div id="infection-events" style="max-height:280px;overflow-y:auto;"></div>
+          <div id="event-detail-panel" style="padding:12px;border-top:1px solid var(--cc-border);display:none;">
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px;" id="event-detail-title"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div>
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">📅 事件时间线</div>
+                <div id="event-timeline"></div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">🤖 AI辅助生成的感染源分析</div>
+                <div id="event-ai-analysis" style="font-size:11px;color:var(--cc-text-secondary);line-height:1.6;"></div>
+              </div>
+            </div>
+            <div style="margin-top:10px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:6px;">💊 抗菌药物使用建议（AI推荐）</div>
+              <div id="event-drugs" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            </div>
+            <div style="margin-top:8px;font-size:11px;color:var(--cc-text-secondary);">置信度: <b style="color:var(--cc-text);">87%</b></div>
+          </div>
+        </div>
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>🏠 隔离管理 - 在用隔离床位分布</h3><div class="cc-card-actions"><span style="font-size:12px;color:var(--cc-primary);cursor:pointer;">更多 ></span></div></div>
+          <div style="padding:4px 12px;font-size:11px;color:var(--cc-text-secondary);margin-bottom:4px;">ICU 病区（共 24 张床位，已用 10 张）</div>
+          <div class="hai-isolation-map" id="isolation-map"></div>
+          <div style="padding:8px 12px;border-top:1px solid var(--cc-border);">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px;">👥 接触人员追踪（ICU-12 | Y.S.）</div>
+            <div id="contact-trace"></div>
+            <div style="font-size:10px;color:var(--cc-text-secondary);margin-top:6px;">近 7 天密切接触者：5 人（已追踪 5 人，待观察 0 人）</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hai-two-col">
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>📤 数据上报 - 上报国家医院感染监测系统</h3></div>
+          <div style="padding:12px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr 2fr;gap:16px;">
+              <div>
+                <div style="font-size:12px;color:var(--cc-text-secondary);">本月上报批次</div>
+                <div style="font-size:28px;font-weight:800;">2/4</div>
+                <div style="font-size:11px;color:var(--cc-text-secondary);">已上报 2 次，计划 4 次</div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">上报状态</div>
+                <div style="font-size:11px;line-height:2;">
+                  <div>✅ 第 1 批（05/01-05/07）<span style="color:var(--cc-success);">已上报</span> 05/08 10:30</div>
+                  <div>🔄 第 2 批（05/08-05/14）<span style="color:var(--cc-warning);">待审核</span> 05/15 09:20</div>
+                  <div>⏳ 第 3 批（05/15-05/21）<span style="color:var(--cc-text-secondary);">待上报</span></div>
+                  <div>⏳ 第 4 批（05/22-05/31）<span style="color:var(--cc-text-secondary);">待上报</span></div>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">报告预览（第 2 批 05/08-05/14）</div>
+                <div style="display:flex;gap:16px;margin-bottom:8px;">
+                  <div><div style="font-size:10px;color:var(--cc-text-secondary);">医院感染率</div><div style="font-size:16px;font-weight:800;">3.21%</div><div style="font-size:9px;color:var(--cc-text-secondary);">(95%CI 2.45%~4.11%)</div></div>
+                  <div><div style="font-size:10px;color:var(--cc-text-secondary);">手术部位感染率</div><div style="font-size:16px;font-weight:800;">1.25%</div><div style="font-size:9px;color:var(--cc-text-secondary);">(95%CI 0.76%~1.95%)</div></div>
+                  <div><div style="font-size:10px;color:var(--cc-text-secondary);">MDR 检出率</div><div style="font-size:16px;font-weight:800;">6.78%</div><div style="font-size:9px;color:var(--cc-text-secondary);">(95%CI 5.12%~8.71%)</div></div>
+                </div>
+                <div style="font-size:11px;color:var(--cc-text-secondary);">上报说明：数据来源：医院 HIS + LIS + 护理系统<br>上报标准：国家医院感染监测方案（2024 版）<br>上报截止：每周三 24:00 前</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="cc-card">
+          <div class="cc-card-header"><h3>📊 闭环追踪（当前危急值闭环进度）</h3></div>
+          <div class="hai-timeline" id="closure-timeline"></div>
+          <div style="padding:12px;border-top:1px solid var(--cc-border);">
+            <div style="font-size:12px;font-weight:600;margin-bottom:8px;">⚙️ 规则设置</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
+              <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--cc-text-secondary);width:100px;">危急值等级定义</span><select class="cc-form-select" style="font-size:11px;padding:3px 6px;flex:1;"><option>医院默认规则（2025-01-01）</option></select></div>
+              <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--cc-text-secondary);width:100px;">自动通知路由</span><select class="cc-form-select" style="font-size:11px;padding:3px 6px;flex:1;"><option>重症医学科值班医生组</option></select></div>
+              <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--cc-text-secondary);width:100px;">通知超时升级策略</span><select class="cc-form-select" style="font-size:11px;padding:3px 6px;flex:1;"><option>5分钟未响应 → 升级至上级医生</option></select></div>
+              <div style="display:flex;align-items:center;gap:6px;"><span style="color:var(--cc-text-secondary);width:100px;">复查要求时限</span><input class="cc-form-input" type="number" value="30" style="font-size:11px;padding:3px 6px;width:50px;"> <span style="font-size:11px;">分钟</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hai-bottom-actions">
+        <button class="cc-btn cc-btn-primary" style="min-width:140px;" onclick="showToast('监测规则已配置','success')">⚙️ 配置监测规则</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:140px;" onclick="showToast('感染月报已导出','success')">📊 导出感染月报</button>
+      </div>
+      <div style="text-align:right;font-size:11px;color:var(--cc-text-secondary);">🕐 数据更新时间：2024-05-08 10:30:45</div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/clinical-api.js"></script>
+<script>
+function showToast(msg, type) {
+  var existing = document.querySelector('.cc-toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'cc-toast';
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity .3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; t.style.border = '1px solid #BBF7D0'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; t.style.border = '1px solid #FECACA'; }
+  else { t.style.background = '#EFF6FF'; t.style.color = '#2563EB'; t.style.border = '1px solid #BFDBFE'; }
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+
+function switchTab(el) {
+  document.querySelectorAll('.hai-tab').forEach(function(t) { t.classList.remove('active'); });
+  el.classList.add('active');
+  showToast('切换至: ' + el.textContent, 'info');
+}
+
+/* ============================================================
+   Ward heatmap
+   ============================================================ */
+var wards = [
+  { name: '神经外科ICU', infected: 0, status: 'normal' },
+  { name: '心外科ICU', infected: 0, status: 'normal' },
+  { name: '心内科CCU', infected: 0, status: 'normal' },
+  { name: '呼吸与危重症医学科ICU', infected: 3, status: 'alert' },
+  { name: '血液科病区', infected: 0, status: 'normal' },
+  { name: '骨科病区', infected: 0, status: 'normal' },
+  { name: '普外科病区', infected: 2, status: 'caution' },
+  { name: '消化内科病区', infected: 0, status: 'normal' },
+  { name: '内分泌科病区', infected: 0, status: 'normal' },
+  { name: '肿瘤科病区', infected: 1, status: 'caution' },
+  { name: '电梯厅', infected: 0, status: 'normal' },
+  { name: '急诊ICU', infected: 2, status: 'alert' },
+  { name: '感染科病区', infected: 3, status: 'alert' },
+  { name: '肾内科病区', infected: 0, status: 'normal' },
+  { name: '产科病区', infected: 0, status: 'normal' },
+  { name: '电梯厅', infected: 0, status: 'normal' }
+];
+
+function renderWardHeatmap() {
+  var container = document.getElementById('ward-heatmap');
+  container.innerHTML = wards.map(function(w) {
+    var cls = w.status === 'alert' ? ' hai-ward alert' : w.status === 'caution' ? ' hai-ward caution' : ' hai-ward';
+    var dots = '';
+    for (var i = 0; i < 3; i++) {
+      dots += '<div class="dot ' + (i < w.infected ? 'red' : 'green') + '"></div>';
+    }
+    return '<div class="' + cls + '"><div class="name">' + w.name + '</div><div class="dots">' + dots + '</div></div>';
+  }).join('');
+}
+renderWardHeatmap();
+
+var wardTableData = [
+  { name: '呼吸与危重症医学科ICU', total: 28, new: 3, rate: '10.71%', trend: '↑', focus: true },
+  { name: '急诊ICU', total: 20, new: 2, rate: '10.00%', trend: '↑', focus: true },
+  { name: '感染科病区', total: 25, new: 2, rate: '8.00%', trend: '↑', focus: true },
+  { name: '普外科病区', total: 32, new: 2, rate: '6.25%', trend: '↑', focus: false },
+  { name: '消化内科病区', total: 30, new: 1, rate: '3.33%', trend: '↑', focus: false },
+  { name: '心内科CCU', total: 18, new: 0, rate: '0%', trend: '—', focus: false },
+  { name: '神经外科ICU', total: 16, new: 0, rate: '0%', trend: '—', focus: false }
+];
+
+function renderWardTable() {
+  var tbody = document.getElementById('ward-table');
+  tbody.innerHTML = wardTableData.map(function(w) {
+    return '<tr><td style="font-size:11px;">' + w.name + '</td><td>' + w.total + '</td><td>' + w.new + '</td><td>' + w.rate + '</td><td>' + w.trend + '</td><td>' + (w.focus ? '<span class="hai-badge high">聚集预警</span>' : '—') + '</td></tr>';
+  }).join('');
+}
+renderWardTable();
+
+/* ============================================================
+   Infection events
+   ============================================================ */
+var events = [
+  { time: '10:24', bed: 'ICU-12', type: '呼吸机相关肺炎 (VAP)', rule: '呼吸机使用≥48h + 发热', severity: '高', action: '待处置' },
+  { time: '09:48', bed: 'ICU-05', type: '导尿管相关 UTI', rule: '留置导尿 ≥48h + 尿培养阳性', severity: '中', action: '已提醒' },
+  { time: '09:12', bed: 'ICU-08', type: '中心静脉 CRBSI', rule: '中心静脉留置 ≥48h + 血培养阳性', severity: '高', action: '待处置' },
+  { time: '08:31', bed: 'ICU-03', type: '多重耐药菌检出 (MDR)', rule: 'MDR 细菌检出', severity: '高', action: '待隔离' },
+  { time: '08:02', bed: 'ICU-15', type: '手术部位感染 (SSI)', rule: '术后 30 天内切口感染', severity: '中', action: '已提醒' }
+];
+
+function renderEvents() {
+  var container = document.getElementById('infection-events');
+  container.innerHTML = events.map(function(e, idx) {
+    var sevCls = e.severity === '高' ? 'high' : 'medium';
+    return '<div class="hai-event-row" onclick="showEventDetail(' + idx + ')">' +
+      '<div class="hai-event-time">' + e.time + '</div>' +
+      '<div style="width:50px;font-weight:600;">' + e.bed + '</div>' +
+      '<div style="flex:1;font-weight:600;">' + e.type + '</div>' +
+      '<div style="flex:1;color:var(--cc-text-secondary);font-size:11px;">' + e.rule + '</div>' +
+      '<div><span class="hai-badge ' + sevCls + '">' + e.severity + '</span></div>' +
+      '<div><span class="hai-badge ' + (e.action === '待处置' || e.action === '待隔离' ? 'pending' : 'done') + '">' + e.action + '</span></div>' +
+      '</div>';
+  }).join('');
+}
+renderEvents();
+
+function showEventDetail(idx) {
+  var e = events[idx];
+  var panel = document.getElementById('event-detail-panel');
+  panel.style.display = 'block';
+  document.getElementById('event-detail-title').innerHTML = '选中事件详情（' + e.bed + ' | ' + e.type + '）';
+
+  var timeline = [
+    { time: '05/20 08:00', event: '呼吸机使用开始' },
+    { time: '05/22 10:30', event: '体温 38.3°C' },
+    { time: '05/22 11:15', event: '送痰培养送检' },
+    { time: '05/23 09:40', event: '痰培养：铜绿假单胞菌' },
+    { time: '05/23 10:24', event: '触发预警：VAP' }
+  ];
+  document.getElementById('event-timeline').innerHTML = timeline.map(function(t) {
+    return '<div style="display:flex;gap:8px;font-size:11px;padding:3px 0;"><span style="color:var(--cc-text-secondary);white-space:nowrap;">' + t.time + '</span><span>' + t.event + '</span></div>';
+  }).join('');
+
+  document.getElementById('event-ai-analysis').innerHTML =
+    '<div style="margin-bottom:6px;"><b style="color:var(--cc-danger);">⚠️ 高风险因素：</b></div>' +
+    '<div>1. 呼吸机使用时长 ≥48h</div>' +
+    '<div>2. 气道分泌物增多</div>' +
+    '<div>3. ICU 病房密度较高</div>' +
+    '<div style="margin:8px 0 4px;"><b style="color:var(--cc-warning);">🔍 可能感染源：</b></div>' +
+    '<div>1. 呼吸机湿化器冷凝水</div>' +
+    '<div>2. 吸痰操作污染</div>' +
+    '<div>3. 医护手卫生依从性偏低</div>';
+
+  var drugs = ['哌拉西林/他唑巴坦', '美罗培南', '头孢他啶', '左氧氟沙星', '多粘菌素 B'];
+  document.getElementById('event-drugs').innerHTML = drugs.map(function(d) {
+    return '<span style="padding:4px 10px;background:var(--cc-info-bg);border-radius:var(--cc-radius-md);font-size:11px;font-weight:600;color:var(--cc-primary);cursor:pointer;" onclick="showToast(\'' + d + ' 已选择\',\'success\')">' + d + '</span>';
+  }).join('');
+}
+
+/* ============================================================
+   Isolation map
+   ============================================================ */
+var isolationBeds = [
+  { id: 'ICU-01', patient: 'L.Z.', type: 'contact', label: '接触隔离' },
+  { id: 'ICU-02', patient: 'W.H.', type: 'droplet', label: '飞沫隔离' },
+  { id: 'ICU-03', patient: 'Z.Y.', type: 'mdr', label: 'MDR' },
+  { id: 'ICU-04', patient: '', type: 'empty', label: '空闲' },
+  { id: 'ICU-05', patient: 'X.M.', type: 'contact', label: '接触隔离' },
+  { id: 'ICU-06', patient: '', type: 'empty', label: '可用' },
+  { id: 'ICU-07', patient: '', type: 'empty', label: '可用' },
+  { id: 'ICU-08', patient: 'G.L.', type: 'droplet', label: '飞沫隔离' },
+  { id: 'ICU-09', patient: '', type: 'empty', label: '空闲' },
+  { id: 'ICU-10', patient: 'Q.L.', type: 'droplet', label: '飞沫隔离' },
+  { id: 'ICU-11', patient: '', type: 'empty', label: '可用' },
+  { id: 'ICU-12', patient: 'Y.S.', type: 'contact', label: '接触隔离' },
+  { id: 'ICU-13', patient: '', type: 'empty', label: '空闲' },
+  { id: 'ICU-14', patient: '', type: 'empty', label: '可用' },
+  { id: 'ICU-15', patient: 'H.T.', type: 'mdr', label: 'MDR' },
+  { id: 'ICU-16', patient: '', type: 'empty', label: '可用' }
+];
+
+function renderIsolationMap() {
+  var container = document.getElementById('isolation-map');
+  container.innerHTML = isolationBeds.map(function(b) {
+    var cls = b.type === 'empty' ? 'hai-bed empty' : 'hai-bed ' + b.type;
+    var content = b.type === 'empty'
+      ? '<div class="bed-id">' + b.id + '</div><div class="patient">' + b.label + '</div>'
+      : '<div class="bed-id">' + b.id + '</div><div class="patient">' + b.patient + '</div><div class="type-tag">' + b.label + '</div>';
+    return '<div class="' + cls + '">' + content + '</div>';
+  }).join('');
+}
+renderIsolationMap();
+
+var contactTrace = [
+  { time: '05/21 09:12', person: '护理 Nurse A', arrow: '→' },
+  { time: '05/21 11:30', person: '医师 Dr. Li', arrow: '→' },
+  { time: '05/21 14:05', person: '护理 Nurse B', arrow: '→' },
+  { time: '05/21 16:20', person: '护工 Worker C', arrow: '' }
+];
+
+function renderContactTrace() {
+  var container = document.getElementById('contact-trace');
+  container.innerHTML = contactTrace.map(function(c) {
+    return '<div class="hai-contact-item"><span style="color:var(--cc-text-secondary);white-space:nowrap;width:80px;">' + c.time + '</span><span style="font-weight:600;">' + c.person + '</span>' + (c.arrow ? '<span class="hai-contact-arrow">' + c.arrow + '</span>' : '') + '</div>';
+  }).join('');
+}
+renderContactTrace();
+
+/* ============================================================
+   Closure timeline
+   ============================================================ */
+var closureSteps = [
+  { icon: '📋', label: 'LIS原始报告', time: '10:15:23', status: 'done' },
+  { icon: '🔬', label: '本平台识别危机', time: '10:15:24', status: 'done' },
+  { icon: '👨‍⚕️', label: '医生接收响应', time: '10:15:30\n(已读)', status: 'done' },
+  { icon: '💊', label: '临床处置', time: '10:18:02', status: 'done' },
+  { icon: '🔄', label: '标本复查', time: '10:32:10', status: 'active' },
+  { icon: '✅', label: '状态恢复', time: '', status: 'pending' }
+];
+
+function renderClosureTimeline() {
+  var container = document.getElementById('closure-timeline');
+  container.innerHTML = closureSteps.map(function(s) {
+    return '<div class="hai-tl-item"><div class="hai-tl-dot ' + s.status + '">' + s.icon + '</div><div class="hai-tl-label">' + s.label + '</div><div class="hai-tl-time">' + s.time + '</div></div>';
+  }).join('');
+}
+renderClosureTimeline();
+</script>
+</body>
+</html>

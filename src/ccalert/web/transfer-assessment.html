@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>转出评估 — CCERRP</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔄</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
+<style>
+.ta-patient-bar{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:14px 20px;margin-bottom:16px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;}
+.ta-patient-bar .item{display:flex;flex-direction:column;gap:2px;}
+.ta-patient-bar .item .label{font-size:11px;color:var(--cc-text-secondary);}
+.ta-patient-bar .item .value{font-size:14px;font-weight:700;}
+.ta-section{background:var(--cc-bg-card);border-radius:var(--cc-radius-lg);box-shadow:var(--cc-shadow-card);padding:16px 20px;margin-bottom:16px;}
+.ta-section h3{font-size:14px;font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+.ta-section h3 .num{width:22px;height:22px;border-radius:50%;background:var(--cc-primary);color:white;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;}
+.ta-two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+@media(max-width:1024px){.ta-two-col{grid-template-columns:1fr;}}
+.ta-score-card{text-align:center;padding:16px;background:var(--cc-bg);border-radius:var(--cc-radius-md);min-width:120px;}
+.ta-score-card .val{font-size:32px;font-weight:800;font-family:var(--cc-font-mono);}
+.ta-score-card .label{font-size:11px;color:var(--cc-text-secondary);margin-top:4px;}
+.ta-score-card .tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;margin-top:4px;}
+.ta-score-card .tag.low{background:#F0FDF4;color:#16A34A;}
+.ta-score-card .tag.mid{background:#FEFCE8;color:#CA8A04;}
+.ta-organ-grid{display:flex;gap:10px;flex-wrap:wrap;}
+.ta-organ-item{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--cc-bg);border-radius:var(--cc-radius-md);font-size:12px;}
+.ta-organ-item .icon{font-size:16px;}
+.ta-organ-item .status{font-weight:600;}
+.ta-organ-item .status.done{color:var(--cc-success);}
+.ta-organ-item .check{color:var(--cc-success);font-size:14px;}
+.ta-canvas-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+.ta-canvas-box{background:var(--cc-bg);border-radius:var(--cc-radius-md);padding:10px;}
+.ta-canvas-box .title{font-size:11px;font-weight:600;margin-bottom:6px;}
+.ta-canvas-box canvas{width:100%;height:80px;}
+.ta-canvas-box .legend{display:flex;gap:10px;font-size:9px;color:var(--cc-text-secondary);margin-top:4px;}
+.ta-canvas-box .legend span{display:flex;align-items:center;gap:3px;}
+.ta-canvas-box .legend .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.ta-lab-card{background:var(--cc-bg);border-radius:var(--cc-radius-md);padding:10px 14px;}
+.ta-lab-card .title{font-size:11px;font-weight:600;margin-bottom:6px;color:var(--cc-text-secondary);}
+.ta-lab-row{display:flex;justify-content:space-between;font-size:12px;padding:2px 0;}
+.ta-review-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+.ta-review-item{background:var(--cc-bg);border-radius:var(--cc-radius-md);padding:10px;text-align:center;}
+.ta-review-item .icon{font-size:18px;margin-bottom:4px;}
+.ta-review-item .label{font-size:10px;color:var(--cc-text-secondary);margin-bottom:2px;}
+.ta-review-item .value{font-size:12px;font-weight:600;}
+.ta-review-item .time{font-size:10px;color:var(--cc-text-secondary);margin-top:2px;}
+.ta-mortality{position:relative;width:140px;height:140px;margin:0 auto;}
+.ta-mortality canvas{width:100%;height:100%;}
+.ta-mortality .center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;}
+.ta-mortality .center .val{font-size:28px;font-weight:800;color:var(--cc-success);font-family:var(--cc-font-mono);}
+.ta-mortality .center .label{font-size:10px;color:var(--cc-text-secondary);}
+.ta-risk-list{font-size:12px;line-height:2;}
+.ta-risk-list .item{display:flex;justify-content:space-between;border-bottom:1px solid var(--cc-border-light);}
+.ta-radio-group{display:flex;gap:12px;margin-bottom:8px;}
+.ta-radio{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;padding:6px 12px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);transition:all 0.2s;}
+.ta-radio.selected{border-color:var(--cc-primary);background:var(--cc-info-bg);color:var(--cc-primary);font-weight:600;}
+.ta-radio:hover{border-color:var(--cc-primary);}
+.ta-plan-timeline{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:12px 0;}
+.ta-plan-phase{text-align:center;position:relative;padding:10px;}
+.ta-plan-phase::after{content:'→';position:absolute;right:-10px;top:50%;transform:translateY(-50%);color:var(--cc-text-secondary);font-size:16px;}
+.ta-plan-phase:last-child::after{display:none;}
+.ta-plan-phase .time{font-size:12px;font-weight:700;color:var(--cc-primary);margin-bottom:6px;}
+.ta-plan-phase .items{font-size:11px;color:var(--cc-text-secondary);line-height:1.8;text-align:left;}
+.ta-alert-box{background:#FEF2F2;border:1px solid #FECACA;border-radius:var(--cc-radius-md);padding:12px;font-size:12px;}
+.ta-alert-box .title{font-weight:700;color:var(--cc-danger);margin-bottom:6px;}
+.ta-alert-box .items{line-height:1.8;color:#991B1B;}
+.ta-bottom-actions{display:flex;gap:10px;justify-content:center;padding:16px 0;}
+.ta-checkbox{display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;}
+.ta-checkbox input{width:16px;height:16px;}
+.ta-toggle{position:relative;width:36px;height:20px;background:var(--cc-border);border-radius:10px;cursor:pointer;transition:all 0.2s;}
+.ta-toggle.on{background:var(--cc-primary);}
+.ta-toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:white;transition:all 0.2s;}
+.ta-toggle.on::after{left:18px;}
+</style>
+</head>
+<body>
+<div class="cc-layout">
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo"><div class="logo-icon">🏥</div><div><div class="logo-text">CCERRP</div><div class="logo-sub">重症监护平台</div></div></div>
+    <nav class="cc-sidebar-nav">
+      <div class="cc-nav-group-label">临床业务</div>
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+      <div class="cc-nav-group-label">转科管理</div>
+      <a href="/transfer-assessment" class="cc-nav-item active"><span class="nav-icon">🔄</span><span class="nav-label">转出评估</span></a>
+      <a href="/icu-transfer" class="cc-nav-item"><span class="nav-icon">📋</span><span class="nav-label">转科记录</span></a>
+      <a href="/icu-bed-pool" class="cc-nav-item"><span class="nav-icon">🛏️</span><span class="nav-label">ICU床位池</span></a>
+      <div class="cc-nav-group-label">系统管理</div>
+      <a href="/user-role-mgmt" class="cc-nav-item"><span class="nav-icon">⚙️</span><span class="nav-label">系统设置</span></a>
+    </nav>
+  </aside>
+  <div class="cc-main">
+    <header class="cc-header">
+      <div class="cc-header-left">
+        <div style="font-size:12px;color:var(--cc-text-secondary);margin-bottom:2px;"><a href="/icu-transfer" style="color:var(--cc-primary);text-decoration:none;">← 返回</a> &nbsp; ICU / 心内科 / 转出评估列表 / 转出评估</div>
+        <h1 style="font-size:18px;font-weight:700;">🔄 转出评估</h1>
+      </div>
+      <div class="cc-header-right">
+        <div class="cc-header-bell">🔔<span class="bell-count">12</span></div>
+        <div class="cc-header-user"><div class="user-info"><div class="user-name">ICU医师</div></div></div>
+      </div>
+    </header>
+    <div class="cc-content">
+      <div class="ta-patient-bar">
+        <div class="item"><span class="label">🛏️ 床号</span><span class="value" style="font-size:20px;">ICU-12</span></div>
+        <div class="item"><span class="label">👤 姓名</span><span class="value">王XX ♂</span></div>
+        <div class="item"><span class="label">📅 年龄</span><span class="value">68岁</span></div>
+        <div class="item"><span class="label">🏥 入院日期</span><span class="value">2025-05-18 10:35</span></div>
+        <div class="item"><span class="label">📋 当前诊断</span><span class="value">急性冠状动脉综合征；心力衰竭；Ⅱ型呼吸衰竭</span></div>
+        <div class="item"><span class="label">⏱️ 当前ICU住院天数</span><span class="value" style="color:var(--cc-primary);">7 天</span></div>
+        <div class="item"><span class="label">👨‍⚕️ 当前主治团队</span><span class="value">心内科重症团队A组</span></div>
+      </div>
+
+      <div class="ta-two-col">
+        <!-- Left: Transfer Assessment -->
+        <div>
+          <div class="ta-section">
+            <h3><span class="num">1</span>当前风险</h3>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <div class="ta-score-card">
+                <div class="val" style="color:var(--cc-primary);">4<span style="font-size:12px;">分</span></div>
+                <div class="label">MEWS评分</div>
+                <div class="tag low">低风险</div>
+              </div>
+              <div class="ta-score-card">
+                <div class="val" style="color:var(--cc-warning);">5<span style="font-size:12px;">分</span></div>
+                <div class="label">脓毒症评估(SOFA)</div>
+                <div class="tag mid">中风险</div>
+              </div>
+              <div class="ta-score-card">
+                <div style="font-size:24px;font-weight:800;color:var(--cc-success);">改善中 ↗</div>
+                <div class="label">AKI评估</div>
+              </div>
+            </div>
+            <div style="margin-top:10px;">
+              <div style="font-size:12px;font-weight:600;margin-bottom:4px;">最近 72 小时趋势</div>
+              <canvas id="mews-chart" style="width:100%;height:80px;"></canvas>
+            </div>
+          </div>
+
+          <div class="ta-section">
+            <h3><span class="num">2</span>器官支持状态</h3>
+            <div class="ta-organ-grid">
+              <div class="ta-organ-item"><div class="icon">🫁</div><div>呼吸机</div><div class="status done">已撤离</div><div class="check">✓</div></div>
+              <div class="ta-organ-item"><div class="icon">🩸</div><div>CRRT</div><div class="status done">已停止</div><div class="check">✓</div></div>
+              <div class="ta-organ-item"><div class="icon">💉</div><div>血管活性药</div><div class="status done">已减停</div><div class="check">✓</div></div>
+              <div class="ta-organ-item"><div class="icon">🔧</div><div>气管插管</div><div class="status done">已拔除</div><div class="check">✓</div></div>
+              <div class="ta-organ-item"><div class="icon">🔬</div><div>中心静脉通路</div><div class="status done">已拔除</div><div class="check">✓</div></div>
+            </div>
+          </div>
+
+          <div class="ta-section">
+            <h3><span class="num">3</span>处置后反应</h3>
+            <div class="ta-canvas-row">
+              <div class="ta-canvas-box">
+                <div class="title">生命体征平稳趋势（最近72小时）</div>
+                <canvas id="vitals-chart" style="width:100%;height:80px;"></canvas>
+                <div class="legend"><span><span class="dot" style="background:#EF4444;"></span>心率(次/分)</span><span><span class="dot" style="background:#3B82F6;"></span>收缩压(mmHg)</span><span><span class="dot" style="background:#22C55E;"></span>呼吸频率(次/分)</span></div>
+              </div>
+              <div class="ta-canvas-box">
+                <div class="title">感染指标下降曲线</div>
+                <canvas id="infection-chart" style="width:100%;height:80px;"></canvas>
+                <div class="legend"><span><span class="dot" style="background:#F59E0B;"></span>PCT(ng/mL)</span><span><span class="dot" style="background:#22C55E;"></span>CRP(mg/L)</span></div>
+              </div>
+              <div class="ta-lab-card">
+                <div class="title">末次血气分析结果（2025-05-24 08:30）</div>
+                <div class="ta-lab-row"><span>pH</span><span style="font-weight:600;">7.42</span></div>
+                <div class="ta-lab-row"><span>PaCO₂</span><span style="font-weight:600;">40 mmHg</span></div>
+                <div class="ta-lab-row"><span>PaO₂</span><span style="font-weight:600;">88 mmHg</span></div>
+                <div class="ta-lab-row"><span>HCO₃⁻</span><span style="font-weight:600;">25.1 mmol/L</span></div>
+                <div class="ta-lab-row"><span>Lac</span><span style="font-weight:600;">1.2 mmol/L</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ta-section">
+            <h3><span class="num">4</span>复核结果</h3>
+            <div class="ta-review-grid">
+              <div class="ta-review-item"><div class="icon">👨‍⚕️</div><div class="label">最近一次医生复核</div><div class="value">张医生</div><div class="time">2025-05-24 09:15 <span style="color:var(--cc-success);">通过 ✓</span></div></div>
+              <div class="ta-review-item"><div class="icon">👩‍⚕️</div><div class="label">最近一次护士复核</div><div class="value">李护士</div><div class="time">2025-05-24 09:20 <span style="color:var(--cc-success);">通过 ✓</span></div></div>
+              <div class="ta-review-item"><div class="icon">📋</div><div class="label">最近一次会诊意见</div><div class="value">心内科会诊</div><div class="time">2025-05-24 08:50 <span style="color:var(--cc-success);">建议可转出 ✓</span></div></div>
+              <div class="ta-review-item"><div class="icon">🔍</div><div class="label">24小时观察期内</div><div class="value">新发异常</div><div class="time" style="color:var(--cc-success);">无 ✓</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Transfer Decision -->
+        <div>
+          <div class="ta-section">
+            <h3><span class="num">1</span>目标科室</h3>
+            <div class="ta-radio-group" id="target-dept">
+              <div class="ta-radio selected" onclick="selectRadio(this,'target-dept')">🏠 普通病房</div>
+              <div class="ta-radio" onclick="selectRadio(this,'target-dept')">🏥 亚重症</div>
+              <div class="ta-radio" onclick="selectRadio(this,'target-dept')">❤️ 心内普通病区</div>
+            </div>
+            <div style="margin-top:8px;">
+              <div style="font-size:12px;color:var(--cc-text-secondary);margin-bottom:4px;">床位类型</div>
+              <select class="cc-form-select" style="width:100%;font-size:12px;"><option>普通病床</option><option>监护病床</option><option>隔离病床</option></select>
+            </div>
+          </div>
+
+          <div class="ta-section">
+            <h3><span class="num">2</span>家属沟通状态</h3>
+            <div style="display:flex;gap:12px;margin-bottom:8px;">
+              <div style="font-size:12px;"><b>沟通时间:</b> <input type="datetime-local" value="2025-05-24T09:30" style="font-size:11px;padding:4px 8px;border:1px solid var(--cc-border);border-radius:4px;"></div>
+              <div style="font-size:12px;display:flex;gap:8px;align-items:center;"><b>沟通结果:</b>
+                <div class="ta-radio-group" style="margin-bottom:0;">
+                  <div class="ta-radio selected" onclick="selectRadio(this,'comm-result')" style="margin-bottom:0;">✅ 同意</div>
+                  <div class="ta-radio" onclick="selectRadio(this,'comm-result')" style="margin-bottom:0;">⏳ 待沟通</div>
+                  <div class="ta-radio" onclick="selectRadio(this,'comm-result')" style="margin-bottom:0;">❌ 拒绝</div>
+                </div>
+              </div>
+            </div>
+            <div style="font-size:12px;"><b>沟通记录:</b></div>
+            <textarea style="width:100%;min-height:50px;border:1px solid var(--cc-border);border-radius:var(--cc-radius-md);padding:8px;font-size:12px;margin-top:4px;resize:vertical;">已向患者家属说明病情及转出后可能风险，家属理解并同意转出至普通病房继续治疗。——王XX之子</textarea>
+          </div>
+
+          <div class="ta-section">
+            <h3><span class="num">3</span>接收科室确认</h3>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+              <div class="ta-checkbox"><input type="checkbox" checked> 接收科室已评估并同意接收</div>
+            </div>
+            <div style="font-size:12px;"><b>接收医生:</b> 刘医生（心内科）</div>
+          </div>
+
+          <div class="ta-section">
+            <h3><span class="num">4</span>ICU再入风险评估（自动计算）</h3>
+            <div style="display:flex;gap:16px;align-items:center;">
+              <div class="ta-mortality"><canvas id="risk-gauge" width="140" height="140"></canvas><div class="center"><div class="val">17%</div><div class="label">低风险</div></div></div>
+              <div style="flex:1;">
+                <div style="font-size:11px;color:var(--cc-text-secondary);margin-bottom:6px;">自动生成再入ICU概率 <span style="color:var(--cc-text-secondary);">(参考阈值: 20%)</span></div>
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">风险因素</div>
+                <div class="ta-risk-list">
+                  <div class="item"><span>年龄 ≥ 65岁</span><span style="color:var(--cc-danger);">+3%</span></div>
+                  <div class="item"><span>心力衰竭病史</span><span style="color:var(--cc-danger);">+4%</span></div>
+                  <div class="item"><span>SOFA评分 5分</span><span style="color:var(--cc-danger);">+5%</span></div>
+                  <div class="item"><span>感染未完全控制</span><span style="color:var(--cc-danger);">+3%</span></div>
+                  <div class="item"><span>无创呼吸支持撤离 < 48h</span><span style="color:var(--cc-danger);">+2%</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ta-section">
+            <h3><span class="num">5</span>转出后观察计划</h3>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+              <div>
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">观察等级</div>
+                <div class="ta-radio-group" style="margin-bottom:0;">
+                  <div class="ta-radio selected" onclick="selectRadio(this,'obs-level')" style="margin-bottom:0;">🔴 重点</div>
+                  <div class="ta-radio" onclick="selectRadio(this,'obs-level')" style="margin-bottom:0;">🟡 一般</div>
+                  <div class="ta-radio" onclick="selectRadio(this,'obs-level')" style="margin-bottom:0;">⚪ 普通</div>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:600;margin-bottom:6px;">监测频次</div>
+                <select class="cc-form-select" style="width:100%;font-size:12px;"><option>每2小时</option><option>每4小时</option><option>每6小时</option></select>
+              </div>
+            </div>
+            <div style="display:flex;gap:16px;font-size:12px;margin-bottom:8px;">
+              <div class="ta-checkbox"><input type="checkbox" checked> 48小时内重点监护</div>
+              <div class="ta-checkbox"><input type="checkbox" checked> 自动生成随访任务</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom: Post-transfer plan -->
+      <div class="ta-section">
+        <h3>📅 转出后 24-72小时 重点观察计划</h3>
+        <div class="ta-plan-timeline">
+          <div class="ta-plan-phase">
+            <div class="time">0-24小时</div>
+            <div class="items">• 每2小时监测生命体征<br>• 关注呼吸、循环、意识变化</div>
+          </div>
+          <div class="ta-plan-phase">
+            <div class="time">24-48小时</div>
+            <div class="items">• 每4小时监测生命体征<br>• 复查血常规、CRP、PCT、电解质</div>
+          </div>
+          <div class="ta-plan-phase">
+            <div class="time">48-72小时</div>
+            <div class="items">• 每6小时监测生命体征<br>• 评估活动耐力、进食情况、排泄情况</div>
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <div class="ta-alert-box">
+            <div class="title">⚠️ 预警指标</div>
+            <div class="items">• 体温 > 38.5°C 或 < 36°C<br>• SpO₂ < 92%<br>• 收缩压 < 90 mmHg 或 MAP < 65 mmHg<br>• 意识改变或呼吸困难加重</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ta-bottom-actions">
+        <button class="cc-btn cc-btn-primary" style="min-width:140px;" onclick="showToast('转出申请已提交','success')">📤 提交转出</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:140px;" onclick="showToast('已暂缓转出','info')">⏸️ 暂缓转出</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:120px;" onclick="showToast('草稿已保存','success')">💾 保存草稿</button>
+        <button class="cc-btn cc-btn-outline" style="min-width:120px;">✕ 取消</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/clinical-api.js"></script>
+<script>
+function showToast(msg, type) {
+  var existing = document.querySelector('.cc-toast');
+  if (existing) existing.remove();
+  var t = document.createElement('div');
+  t.className = 'cc-toast';
+  t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:8px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.15);transition:opacity .3s;';
+  if (type === 'success') { t.style.background = '#F0FDF4'; t.style.color = '#16A34A'; t.style.border = '1px solid #BBF7D0'; }
+  else if (type === 'error') { t.style.background = '#FEF2F2'; t.style.color = '#DC2626'; t.style.border = '1px solid #FECACA'; }
+  else { t.style.background = '#EFF6FF'; t.style.color = '#2563EB'; t.style.border = '1px solid #BFDBFE'; }
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(function() { t.style.opacity = '0'; setTimeout(function() { t.remove(); }, 300); }, 2500);
+}
+
+function selectRadio(el, groupId) {
+  el.parentElement.querySelectorAll('.ta-radio').forEach(function(r) { r.classList.remove('selected'); });
+  el.classList.add('selected');
+}
+
+/* Draw charts */
+function drawChart(id, datasets, options) {
+  var c = document.getElementById(id);
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  c.width = c.parentElement.clientWidth - 20;
+  c.height = options.height || 80;
+  var w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+
+  datasets.forEach(function(ds) {
+    var max = Math.max.apply(null, ds.data);
+    var min = Math.min.apply(null, ds.data);
+    var range = max - min || 1;
+    ctx.beginPath();
+    ctx.strokeStyle = ds.color;
+    ctx.lineWidth = 2;
+    ds.data.forEach(function(v, i) {
+      var x = w * (i / (ds.data.length - 1));
+      var y = h - ((v - min) / range) * h * 0.7 - h * 0.15;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  });
+
+  if (options.labels) {
+    ctx.fillStyle = '#9CA3AF';
+    ctx.font = '9px sans-serif';
+    ctx.textAlign = 'center';
+    options.labels.forEach(function(l, i) {
+      ctx.fillText(l, w * (i / (options.labels.length - 1)), h - 2);
+    });
+  }
+}
+
+drawChart('mews-chart', [{ data: [6, 8, 5, 4, 4, 4], color: '#2563EB' }], { labels: ['72h前', '48h前', '24h前', '现在'], height: 80 });
+
+drawChart('vitals-chart', [
+  { data: [128, 115, 108, 95, 90, 88], color: '#EF4444' },
+  { data: [95, 100, 108, 115, 120, 125], color: '#3B82F6' },
+  { data: [22, 20, 18, 17, 16, 16], color: '#22C55E' }
+], { labels: ['72h前', '48h前', '24h前', '现在'], height: 80 });
+
+drawChart('infection-chart', [
+  { data: [8.5, 5.2, 3.1, 1.8, 1.2], color: '#F59E0B' },
+  { data: [156, 120, 85, 52, 35], color: '#22C55E' }
+], { labels: ['72h前', '48h前', '24h前', '现在'], height: 80 });
+
+/* Risk gauge */
+(function() {
+  var c = document.getElementById('risk-gauge');
+  if (!c) return;
+  var ctx = c.getContext('2d');
+  var cx = 70, cy = 80, r = 55;
+  ctx.clearRect(0, 0, 140, 140);
+  // Background arc
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI, 2 * Math.PI);
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#E5E7EB';
+  ctx.stroke();
+  // Green portion (17% = ~30 degrees)
+  var angle = Math.PI + (0.17 * Math.PI);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI, angle);
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#22C55E';
+  ctx.lineCap = 'round';
+  ctx.stroke();
+})();
+</script>
+</body>
+</html>

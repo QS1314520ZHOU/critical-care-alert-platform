@@ -5,33 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>临床任务中心 — 临床风险事件工作台</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+<link rel="stylesheet" href="/static/design-system.css">
 <style>
+/* CCERRP Design System Override for Task Center */
 :root {
-  --bg: #f0f2f5; --card: #ffffff; --border: #e2e8f0;
-  --text: #1a202c; --text-muted: #718096;
-  --primary: #3182ce; --primary-light: #ebf8ff;
-  --danger: #e53e3e; --danger-light: #fff5f5;
-  --warning: #dd6b20; --warning-light: #fffaf0;
-  --success: #38a169; --success-light: #f0fff4;
-  --info: #3182ce; --info-light: #ebf8ff;
-  --unknown: #718096; --unknown-light: #f7fafc;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --radius: 8px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
+  --bg: #F5F7FA; --card: #ffffff; --border: #E5E7EB;
+  --text: #1A2332; --text-muted: #6B7280;
+  --primary: #1565C0; --primary-light: #E3F2FD;
+  --danger: #DC2626; --danger-light: #FEF2F2;
+  --warning: #D97706; --warning-light: #FFFBEB;
+  --success: #16A34A; --success-light: #F0FDF4;
+  --info: #2563EB; --info-light: #EFF6FF;
+  --unknown: #6B7280; --unknown-light: #F3F4F6;
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --radius: 10px; --shadow: 0 2px 12px rgba(0,0,0,0.06);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; min-height: 100vh; }
-.header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; min-height: 100vh; -webkit-font-smoothing: antialiased; }
+.header { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
 .header h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .header-right { display: flex; align-items: center; gap: 12px; }
-.user-card { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--primary-light); border-radius: 6px; font-size: 12px; }
+.user-card { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--primary-light); border-radius: 8px; font-size: 12px; }
 .user-card .user-name { font-weight: 700; font-size: 13px; color: var(--primary); }
 .user-card .user-org { color: var(--text-muted); }
-.refresh-btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; font-weight: 600; }
-.refresh-btn:hover { background: var(--primary-light); border-color: var(--primary); }
+.refresh-btn { padding: 6px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s; }
+.refresh-btn:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 .refresh-btn.primary { background: var(--primary); color: white; border-color: var(--primary); }
 .refresh-btn.primary:hover { opacity: 0.85; }
-.interval-select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--card); }
-.pause-btn { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 12px; }
+.interval-select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); }
+.pause-btn { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; font-size: 12px; transition: all 0.2s; }
 .pause-btn:hover { background: var(--primary-light); border-color: var(--primary); }
 .pause-btn.paused { background: var(--warning); color: white; border-color: var(--warning); }
 .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
@@ -39,8 +41,9 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .status-dot.paused { background: var(--warning); }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 .stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; padding: 16px 24px; background: var(--bg); }
-.stat-card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); text-align: center; }
-.stat-card .label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.3px; }
+.stat-card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); text-align: center; transition: transform 0.2s; }
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
+.stat-card .label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
 .stat-card .value { font-size: 26px; font-weight: 700; }
 .stat-card .value.danger { color: var(--danger); }
 .stat-card .value.warning { color: var(--warning); }
@@ -48,15 +51,15 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .stat-card .value.info { color: var(--info); }
 .stat-card .value.primary { color: var(--primary); }
 .view-tabs { display: flex; gap: 4px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); }
-.view-tab { padding: 8px 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 14px; font-weight: 600; }
-.view-tab:hover { background: var(--primary-light); border-color: var(--primary); }
+.view-tab { padding: 8px 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s; }
+.view-tab:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 .view-tab.active { background: var(--primary); color: white; border-color: var(--primary); }
 .filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .filter-bar label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
-.filter-bar select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--card); }
+.filter-bar select { padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; background: var(--card); }
 .task-list { padding: 16px 24px; max-width: 1000px; margin: 0 auto; }
-.task-item { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); margin-bottom: 12px; overflow: hidden; transition: border-color 0.2s; }
-.task-item:hover { border-color: var(--primary); }
+.task-item { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); margin-bottom: 12px; overflow: hidden; transition: all 0.2s; }
+.task-item:hover { border-color: var(--primary); box-shadow: 0 4px 16px rgba(0,0,0,0.1); }
 .task-item.overdue { border-left: 4px solid var(--danger); }
 .task-item.due_soon { border-left: 4px solid var(--warning); }
 .task-item.in_progress { border-left: 4px solid var(--info); }
@@ -71,8 +74,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .task-footer { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--bg); font-size: 12px; }
 .task-tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .task-actions { display: flex; gap: 6px; }
-.task-actions button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--card); cursor: pointer; font-size: 11px; font-weight: 600; }
-.task-actions button:hover { background: var(--primary-light); border-color: var(--primary); }
+.task-actions button { padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.15s; }
+.task-actions button:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 .task-actions button.assign { background: var(--primary-light); color: var(--primary); border-color: var(--primary); }
 .task-actions button.assign:hover { background: var(--primary); color: white; }
 .task-actions button.start { background: var(--info-light); color: var(--info); border-color: var(--info); }
@@ -82,56 +85,77 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 .task-actions button.reassign { background: var(--warning-light); color: var(--warning); border-color: var(--warning); }
 .task-actions button.reassign:hover { background: var(--warning); color: white; }
 .task-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
-.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600; }
-.badge.priority-urgent { background: var(--danger-light); color: var(--danger); }
-.badge.priority-high { background: var(--warning-light); color: var(--warning); }
-.badge.priority-medium { background: var(--info-light); color: var(--info); }
-.badge.priority-low { background: var(--unknown-light); color: var(--unknown); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+.badge.priority-urgent { background: var(--danger-light); color: var(--danger); border: 1px solid #FECACA; }
+.badge.priority-high { background: var(--warning-light); color: var(--warning); border: 1px solid #FDE68A; }
+.badge.priority-medium { background: var(--info-light); color: var(--info); border: 1px solid #BFDBFE; }
+.badge.priority-low { background: var(--unknown-light); color: var(--unknown); border: 1px solid #E5E7EB; }
 .badge.status-pending { background: var(--unknown-light); color: var(--unknown); }
 .badge.status-assigned { background: var(--info-light); color: var(--info); }
 .badge.status-in_progress { background: var(--primary-light); color: var(--primary); }
 .badge.status-completed { background: var(--success-light); color: var(--success); }
 .badge.status-overdue { background: var(--danger-light); color: var(--danger); }
-.badge.status-escalated { background: #faf5ff; color: #805ad5; }
+.badge.status-escalated { background: #F5F3FF; color: #7C3AED; }
 .badge.status-cancelled { background: var(--unknown-light); color: var(--unknown); }
 .badge.time-overdue { background: var(--danger-light); color: var(--danger); }
 .badge.time-due_soon { background: var(--warning-light); color: var(--warning); }
 .badge.time-normal { background: var(--success-light); color: var(--success); }
 .load-more { text-align: center; padding: 16px; }
-.load-more button { padding: 8px 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 13px; font-weight: 600; }
-.load-more button:hover { background: var(--primary-light); border-color: var(--primary); }
+.load-more button { padding: 8px 24px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.2s; }
+.load-more button:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
 .loading { text-align: center; padding: 40px; color: var(--text-muted); }
 .empty { text-align: center; padding: 60px 20px; color: var(--text-muted); }
 .empty .icon { font-size: 48px; margin-bottom: 12px; }
 .empty .title { font-size: 16px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
 .error { text-align: center; padding: 40px; color: var(--danger); }
 .error .icon { font-size: 48px; margin-bottom: 12px; }
-.retry-btn { padding: 8px 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 12px; }
-.retry-btn:hover { background: var(--primary-light); border-color: var(--primary); }
-.conflict-toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; background: var(--warning); color: white; border-radius: 6px; font-size: 13px; font-weight: 600; z-index: 1000; display: none; }
+.retry-btn { padding: 8px 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; font-size: 13px; font-weight: 600; margin-top: 12px; transition: all 0.2s; }
+.retry-btn:hover { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
+.conflict-toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; background: var(--warning); color: white; border-radius: 8px; font-size: 13px; font-weight: 600; z-index: 1000; display: none; box-shadow: 0 4px 16px rgba(0,0,0,0.15); }
 .conflict-toast.show { display: block; animation: fadeIn 0.3s; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
 </style>
 </head>
 <body>
 
-<div class="header">
-  <h1>📋 临床任务中心</h1>
-  <div class="header-right">
-    <div id="user-card" class="user-card">
-      <span class="user-name" id="user-name">加载中...</span>
-      <span class="user-org" id="user-org"></span>
+<div class="cc-layout">
+  <!-- Sidebar -->
+  <aside class="cc-sidebar">
+    <div class="cc-sidebar-logo">
+      <div class="logo-icon">🏥</div>
+      <div>
+        <div class="logo-text">CCERRP</div>
+        <div class="logo-sub">临床任务中心</div>
+      </div>
     </div>
-    <div style="display:flex;align-items:center;gap:6px;">
-      <span id="status-dot" class="status-dot live"></span>
-      <label style="font-size:12px;color:var(--text-muted);">自动刷新</label>
-    </div>
-    <select id="interval-select" class="interval-select">
-      <option value="10">10秒</option>
-      <option value="30" selected>30秒</option>
-      <option value="60">60秒</option>
-      <option value="0">关闭</option>
-    </select>
+    <nav class="cc-sidebar-nav">
+      <a href="/workbench" class="cc-nav-item"><span class="nav-icon">📊</span><span class="nav-label">工作台</span></a>
+      <a href="/patient-monitor" class="cc-nav-item"><span class="nav-icon">👤</span><span class="nav-label">患者列表</span></a>
+      <a href="/monitoring-dashboard" class="cc-nav-item"><span class="nav-icon">📈</span><span class="nav-label">实时监测</span></a>
+      <a href="/clinical-task-center" class="cc-nav-item active"><span class="nav-icon">📋</span><span class="nav-label">临床任务</span></a>
+      <a href="/notification-center" class="cc-nav-item"><span class="nav-icon">🔔</span><span class="nav-label">通知中心</span></a>
+    </nav>
+    <div class="cc-sidebar-footer">≡ 收起菜单</div>
+  </aside>
+
+  <div class="cc-main">
+    <div class="header">
+      <h1>📋 临床任务中心</h1>
+      <div class="header-right">
+        <div id="user-card" class="user-card">
+          <span class="user-name" id="user-name">加载中...</span>
+          <span class="user-org" id="user-org"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span id="status-dot" class="status-dot live"></span>
+          <label style="font-size:12px;color:var(--text-muted);">自动刷新</label>
+        </div>
+        <select id="interval-select" class="interval-select">
+          <option value="10">10秒</option>
+          <option value="30" selected>30秒</option>
+          <option value="60">60秒</option>
+          <option value="0">关闭</option>
+        </select>
     <button id="pause-btn" class="pause-btn" title="暂停/恢复轮询">⏸ 暂停</button>
     <button id="refresh-btn" class="refresh-btn primary">🔄 刷新</button>
   </div>
@@ -196,6 +220,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); font
 </div>
 
 <div id="conflict-toast" class="conflict-toast">⚠️ 任务已被其他用户更新，正在重新加载...</div>
+  </div><!-- /cc-main -->
+</div><!-- /cc-layout -->
 
 <script>
 (function() {
