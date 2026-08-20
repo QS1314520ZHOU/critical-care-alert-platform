@@ -1,0 +1,12 @@
+{
+  "name": "critical-care-alert-platform",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "typecheck": "npm --prefix frontend run typecheck",
+    "test": "npm --prefix frontend run test",
+    "lint": "npm --prefix frontend run lint"
+  }
+}

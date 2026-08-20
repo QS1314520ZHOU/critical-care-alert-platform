@@ -1798,7 +1798,6 @@ class TestClinicalWorkflowService:
         if tasks:
             assigned = tasks[0].model_copy(
                 update={
-                    "assigned_actor_id": "nurse-001",
                     "status": TaskStatus.ASSIGNED,
                     "version": 2,
                 }
@@ -2381,8 +2380,6 @@ class TestTaskCompletionAPI:
         res = await client.post(
             f"/api/v1/tasks/{task['task_id']}/complete",
             json={
-                "organization_id": "org-demo",
-                "assigned_actor_id": "nurse-001",
                 "expected_version": task["source_event_version"],
             },
         )
@@ -2471,8 +2468,6 @@ class TestFullClinicalWorkflowAPI:
         res = await client.post(
             f"/api/v1/risk-events/{event_id}/acknowledge",
             json={
-                "organization_id": "org-demo",
-                "actor_id": "nurse-001",
                 "occurred_at": now,
                 "expected_version": event["version"],
                 "note": "确认事件",
@@ -2485,8 +2480,6 @@ class TestFullClinicalWorkflowAPI:
         res = await client.post(
             f"/api/v1/risk-events/{event_id}/start-assessment",
             json={
-                "organization_id": "org-demo",
-                "actor_id": "doctor-001",
                 "occurred_at": now,
                 "expected_version": res.json()["version"],
             },
@@ -2498,8 +2491,6 @@ class TestFullClinicalWorkflowAPI:
         res = await client.post(
             f"/api/v1/risk-events/{event_id}/actions",
             json={
-                "organization_id": "org-demo",
-                "actor_id": "doctor-001",
                 "occurred_at": now,
                 "expected_version": res.json()["version"],
                 "action_type": "medication",
@@ -2513,8 +2504,6 @@ class TestFullClinicalWorkflowAPI:
         res = await client.post(
             f"/api/v1/risk-events/{event_id}/schedule-review",
             json={
-                "organization_id": "org-demo",
-                "actor_id": "doctor-001",
                 "occurred_at": now,
                 "expected_version": res.json()["version"],
             },
@@ -2526,8 +2515,6 @@ class TestFullClinicalWorkflowAPI:
         res = await client.post(
             f"/api/v1/risk-events/{event_id}/resolve",
             json={
-                "organization_id": "org-demo",
-                "actor_id": "doctor-001",
                 "occurred_at": now,
                 "expected_version": res.json()["version"],
                 "note": "患者恢复稳定",
@@ -2627,8 +2614,6 @@ class TestCurrentActorAndTaskVisibility:
             res = await client.post(
                 f"/api/v1/tasks/{task['task_id']}/assign",
                 json={
-                    "organization_id": "org-demo",
-                    "assigned_actor_id": "demo-clinician-001",
                     "expected_version": task["version"],
                 },
             )
@@ -3133,8 +3118,6 @@ class TestClaimFlowIntegration:
             res = await client.post(
                 f"/api/v1/tasks/{task['task_id']}/assign",
                 json={
-                    "organization_id": "org-demo",
-                    "assigned_actor_id": "demo-clinician-001",
                     "expected_version": task["version"],
                 },
             )
@@ -3172,8 +3155,6 @@ class TestClaimFlowIntegration:
             res1 = await client.post(
                 f"/api/v1/tasks/{task['task_id']}/assign",
                 json={
-                    "organization_id": "org-demo",
-                    "assigned_actor_id": "demo-clinician-001",
                     "expected_version": task["version"],
                 },
             )
@@ -3183,8 +3164,6 @@ class TestClaimFlowIntegration:
             res2 = await client.post(
                 f"/api/v1/tasks/{task['task_id']}/assign",
                 json={
-                    "organization_id": "org-demo",
-                    "assigned_actor_id": "demo-clinician-001",
                     "expected_version": task["version"],
                 },
             )

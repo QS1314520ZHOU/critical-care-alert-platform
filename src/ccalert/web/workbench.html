@@ -563,6 +563,7 @@ let currentAvailableTasks = [];
 let currentNotifications = [];
 let unreadCount = 0;
 let taskFilter = 'my';
+let searchQuery = '';
 
 // ====================================================================
 // Toast
@@ -733,13 +734,52 @@ async function loadEventDetail(eventId) {
 }
 
 // ====================================================================
+// Patient search
+// ====================================================================
+
+function filterPatients(query) {
+  if (!query) return currentPatients;
+  const q = query.toLowerCase();
+  return currentPatients.filter(p => {
+    const name = (p.patient_name || '').toLowerCase();
+    const bed = (p.bed_code || '').toLowerCase();
+    const id = (p.patient_id || '').toLowerCase();
+    const age = String(p.age || '');
+    const gender = (p.gender || '').toLowerCase();
+    return name.includes(q) || bed.includes(q) || id.includes(q) || age.includes(q) || gender.includes(q);
+  });
+}
+
+function onSearchInput(e) {
+  searchQuery = e.target.value.trim();
+  renderPatientList();
+}
+
+function setupSearch() {
+  const el = document.getElementById('global-search');
+  if (el) {
+    el.addEventListener('input', onSearchInput);
+    el.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        el.value = '';
+        searchQuery = '';
+        renderPatientList();
+      }
+    });
+  }
+}
+
+// ====================================================================
 // Render - Patient List (Table style)
 // ====================================================================
 
-function renderPatients() {
+function renderPatientList() {
   const c = document.getElementById('patient-list');
-  if (!currentPatients.length) {
-    c.innerHTML = '<div class="cc-empty"><div class="cc-empty-icon">👤</div><div class="cc-empty-title">无活跃患者</div></div>';
+  const displayPatients = searchQuery ? filterPatients(searchQuery) : currentPatients;
+
+  if (!displayPatients.length) {
+    const msg = searchQuery ? `未找到匹配 "${searchQuery}" 的患者` : '无活跃患者';
+    c.innerHTML = '<div class="cc-empty"><div class="cc-empty-icon">👤</div><div class="cc-empty-title">' + msg + '</div></div>';
     return;
   }
 
@@ -748,7 +788,7 @@ function renderPatients() {
       <th>床位</th><th>患者姓名</th><th>年龄/性别</th><th>风险等级</th><th>评分</th><th>最近事件</th><th>状态</th><th>操作</th>
     </tr></thead><tbody>`;
 
-  currentPatients.forEach(p => {
+  displayPatients.forEach(p => {
     const severityClass = cn({critical:'critical',high:'high',warning:'medium',low:'low'}, p.highest_severity, 'info');
     const scoreClass = cn({critical:'critical',high:'high',warning:'medium',low:'low'}, p.highest_severity, '');
     const isSelected = selectedPatient && selectedPatient.patient_id === p.patient_id;
@@ -774,10 +814,14 @@ function renderPatients() {
 
   // Pagination
   const pagination = document.getElementById('pagination');
-  if (currentPatients.length > 0) {
+  if (displayPatients.length > 0) {
     pagination.style.display = 'flex';
-    document.getElementById('pagination-info').textContent = `共 ${currentPatients.length} 条`;
+    document.getElementById('pagination-info').textContent = `共 ${displayPatients.length} 条` + (searchQuery ? ` (筛选自 ${currentPatients.length} 条)` : '');
   }
+}
+
+function renderPatients() {
+  renderPatientList();
 }
 
 // ====================================================================
@@ -856,11 +900,11 @@ function renderEventDetail(event, history) {
       <details class="tech-info" style="margin-top:12px;">
         <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#6B7280;">技术信息</summary>
         <div style="padding:8px 0;font-size:12px;color:#6B7280;line-height:1.8;">
-          <div><b>事件ID:</b> ${event.event_id || '}</div>
-          <div><b>规则ID:</b> ${event.rule_id || '}</div>
-          <div><b>数据源:</b> ${event.data_source || '}</div>
-          <div><b>模型版本:</b> ${event.model_version || '}</div>
-          <div><b>触发条件:</b> ${event.trigger_condition || '}</div>
+          <div><b>事件ID:</b> ${event.event_id || ''}</div>
+          <div><b>规则ID:</b> ${event.rule_id || ''}</div>
+          <div><b>数据源:</b> ${event.data_source || ''}</div>
+          <div><b>模型版本:</b> ${event.model_version || ''}</div>
+          <div><b>触发条件:</b> ${event.trigger_condition || ''}</div>
         </div>
       </details>
     </div>`;
@@ -1307,6 +1351,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   document.getElementById('modal-confirm-button').addEventListener('click', confirmModalAction);
   document.getElementById('notification-bell').addEventListener('click', toggleNotifications);
 
+  setupSearch();
   loadScenarios();
   await loadCurrentActor();
   if (currentActor) {

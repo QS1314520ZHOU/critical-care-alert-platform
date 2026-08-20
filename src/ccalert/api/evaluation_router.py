@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 from datetime import datetime
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from ..application.event_generation_models import EventGenerationCommand
@@ -14,7 +14,7 @@ from ..domain.enums import ScoreVariant
 from ..domain.observation import Observation
 from ..domain.patient_context import PatientContext
 from ..domain.scoring.missing_policy import MissingDataPolicy
-from .deps import AppState
+from .deps import AppState, CurrentActor, get_current_actor
 from .dto import EvidenceItemDTO, MissingDataItemDTO
 from .m7_dto import (
     EvaluateRequest,
@@ -101,15 +101,19 @@ async def evaluate_encounter(
     encounter_id: str,
     body: EvaluateRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> EvaluationResponseDTO | JSONResponse:
     """对住院记录执行风险评估。
 
     复用现有 EvaluationService 和 RiskEventService。
     """
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     state = _get_state(request)
+    organization_id = actor.organization_id
 
     # Verify encounter exists and belongs to the same org
-    encounter = await state.encounter_record_repo.find_by_id(body.organization_id, encounter_id)
+    encounter = await state.encounter_record_repo.find_by_id(organization_id, encounter_id)
     if encounter is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
@@ -123,7 +127,7 @@ async def evaluate_encounter(
     try:
         patient_context = await _build_patient_context(
             state=state,
-            organization_id=body.organization_id,
+            organization_id=organization_id,
             facility_id=encounter.facility_id,
             patient_id=encounter.patient_id,
             encounter_id=encounter_id,
@@ -136,7 +140,7 @@ async def evaluate_encounter(
     from ..application.evaluation_service import EvaluationRequest
 
     eval_request = EvaluationRequest(
-        organization_id=body.organization_id,
+        organization_id=organization_id,
         facility_id=encounter.facility_id,
         patient_id=encounter.patient_id,
         encounter_id=encounter_id,
@@ -168,7 +172,7 @@ async def evaluate_encounter(
             command = EventGenerationCommand(
                 finding=eval_result.finding,
                 evaluation_result_status=eval_result.result_status,
-                organization_id=body.organization_id,
+                organization_id=organization_id,
                 facility_id=encounter.facility_id,
                 patient_id=encounter.patient_id,
                 encounter_id=encounter_id,
@@ -187,7 +191,7 @@ async def evaluate_encounter(
                 event_version = event_result.event.version
 
                 # Try to get generated task
-                tasks = await state.task_repo.find_open_by_event(body.organization_id, event_id)
+                tasks = await state.task_repo.find_open_by_event(organization_id, event_id)
                 if tasks:
                     generated_task_id = tasks[0].task_id
 

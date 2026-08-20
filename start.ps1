@@ -33,17 +33,18 @@ if (-not (Test-Path ".venv")) {
 Write-Host ""
 
 # 3. Start server
+$env:CCALERT_DEMO_MODE = "true"
 Write-Host "[3/3] Starting server..." -ForegroundColor Yellow
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host " URLs:" -ForegroundColor White
-Write-Host "   http://localhost:8000/" -ForegroundColor Green
-Write-Host "   http://localhost:8000/patient-monitor" -ForegroundColor Green
-Write-Host "   http://localhost:8000/workbench" -ForegroundColor Green
-Write-Host "   http://localhost:8000/docs" -ForegroundColor Green
+Write-Host "   http://localhost:8000/           (Vue SPA)" -ForegroundColor Green
+Write-Host "   http://localhost:8000/docs       (Swagger API)" -ForegroundColor Green
 Write-Host ""
 Write-Host " Press Ctrl+C to stop" -ForegroundColor Yellow
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
 python -m uvicorn ccalert.api.app:create_app --factory --reload --host 0.0.0.0 --port 8000
+
+

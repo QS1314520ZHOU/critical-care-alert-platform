@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..domain.clinical_data import (
@@ -18,7 +18,7 @@ from ..domain.clinical_data import (
 from ..domain.commands import uuid_hex
 from ..domain.enums import DataQuality
 from ..domain.patient_record import EncounterRecord, PatientRecord
-from .deps import AppState
+from .deps import AppState, CurrentActor, get_current_actor
 from .m7_dto import (
     ClinicalDataItemDTO,
     ClinicalDataListDTO,
@@ -35,10 +35,8 @@ from .m7_dto import (
 
 router = APIRouter(prefix="/api/v1")
 
-
 def _get_state(request: Request) -> AppState:
     return request.app.state.app_state  # type: ignore[no-any-return]
-
 
 def _m7_error(status_code: int, error: str, detail: str = "", code: str = "") -> JSONResponse:
     return JSONResponse(
@@ -46,10 +44,9 @@ def _m7_error(status_code: int, error: str, detail: str = "", code: str = "") ->
         content=M7ErrorResponse(error=error, detail=detail, code=code).model_dump(),
     )
 
-
 def _patient_to_dto(p: PatientRecord) -> PatientRecordDTO:
     return PatientRecordDTO(
-        organization_id=p.organization_id,
+        organization_id=p.actor.organization_id,
         facility_id=p.facility_id,
         patient_id=p.patient_id,
         status=p.status,
@@ -58,10 +55,9 @@ def _patient_to_dto(p: PatientRecord) -> PatientRecordDTO:
         metadata=dict(p.metadata),
     )
 
-
 def _encounter_to_dto(e: EncounterRecord) -> EncounterRecordDTO:
     return EncounterRecordDTO(
-        organization_id=e.organization_id,
+        organization_id=e.actor.organization_id,
         facility_id=e.facility_id,
         patient_id=e.patient_id,
         encounter_id=e.encounter_id,
@@ -73,11 +69,10 @@ def _encounter_to_dto(e: EncounterRecord) -> EncounterRecordDTO:
         version=e.version,
     )
 
-
 def _clinical_data_to_dto(item: ClinicalDataItem) -> ClinicalDataItemDTO:
     return ClinicalDataItemDTO(
         item_id=item.item_id,
-        organization_id=item.organization_id,
+        organization_id=item.actor.organization_id,
         facility_id=item.facility_id,
         patient_id=item.patient_id,
         encounter_id=item.encounter_id,
@@ -94,24 +89,25 @@ def _clinical_data_to_dto(item: ClinicalDataItem) -> ClinicalDataItemDTO:
         data_quality=item.data_quality.value,
     )
 
-
 # ---------------------------------------------------------------------------
 # Patient CRUD
 # ---------------------------------------------------------------------------
-
 
 @router.post("/patients", response_model=PatientRecordDTO)
 async def create_patient(
     body: CreatePatientRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008  # noqa: B008
 ) -> PatientRecordDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """创建脱敏患者记录。"""
     state = _get_state(request)
     now = datetime.now(UTC)
     patient_id = f"patient-{uuid_hex()[:12]}"
 
     record = PatientRecord(
-        organization_id=body.organization_id,
+        organization_id=actor.organization_id,
         facility_id=body.facility_id,
         patient_id=patient_id,
         status="active",
@@ -122,23 +118,22 @@ async def create_patient(
     await state.patient_record_repo.save(record)
     return _patient_to_dto(record)
 
-
 @router.get("/patients", response_model=PatientListDTO)
 async def list_patients(
     request: Request,
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     facility_id: str | None = Query(None, description="院区 ID"),
     status: str | None = Query(None, description="状态过滤"),
     limit: int = Query(50, ge=1, le=100),
     cursor: str | None = Query(None),
 ) -> PatientListDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """列出患者。"""
     state = _get_state(request)
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
 
     patients = await state.patient_record_repo.list_by_org(
-        organization_id=organization_id,
+        organization_id=actor.organization_id,
         facility_id=facility_id,
         status=status,
         limit=limit + 1,
@@ -155,42 +150,42 @@ async def list_patients(
         next_cursor=next_cursor,
     )
 
-
 @router.get("/patients/{patient_id}", response_model=PatientRecordDTO)
 async def get_patient(
     patient_id: str,
     request: Request,
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> PatientRecordDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """获取患者详情。"""
     state = _get_state(request)
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
 
-    record = await state.patient_record_repo.find_by_id(organization_id, patient_id)
+    record = await state.patient_record_repo.find_by_id(actor.organization_id, patient_id)
     if record is None:
         return _m7_error(404, "not_found", "患者不存在")
 
     return _patient_to_dto(record)
 
-
 # ---------------------------------------------------------------------------
 # Encounter CRUD
 # ---------------------------------------------------------------------------
-
 
 @router.post("/patients/{patient_id}/encounters", response_model=EncounterRecordDTO)
 async def create_encounter(
     patient_id: str,
     body: CreateEncounterRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008  # noqa: B008
 ) -> EncounterRecordDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """为患者创建住院记录。"""
     state = _get_state(request)
     now = datetime.now(UTC)
 
     # Verify patient exists and belongs to the same org
-    patient = await state.patient_record_repo.find_by_id(body.organization_id, patient_id)
+    patient = await state.patient_record_repo.find_by_id(actor.organization_id, patient_id)
     if patient is None:
         return _m7_error(404, "not_found", "患者不存在")
     if patient.facility_id != body.facility_id:
@@ -198,7 +193,7 @@ async def create_encounter(
 
     encounter_id = f"encounter-{uuid_hex()[:12]}"
     record = EncounterRecord(
-        organization_id=body.organization_id,
+        organization_id=actor.organization_id,
         facility_id=body.facility_id,
         patient_id=patient_id,
         encounter_id=encounter_id,
@@ -212,27 +207,26 @@ async def create_encounter(
     await state.encounter_record_repo.save(record, expected_version=0)
     return _encounter_to_dto(record)
 
-
 @router.get("/patients/{patient_id}/encounters", response_model=EncounterListDTO)
 async def list_encounters(
     patient_id: str,
     request: Request,
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     status: str | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
 ) -> EncounterListDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """列出患者的住院记录。"""
     state = _get_state(request)
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
 
     # Verify patient exists
-    patient = await state.patient_record_repo.find_by_id(organization_id, patient_id)
+    patient = await state.patient_record_repo.find_by_id(actor.organization_id, patient_id)
     if patient is None:
         return _m7_error(404, "not_found", "患者不存在")
 
     encounters = await state.encounter_record_repo.list_by_patient(
-        organization_id=organization_id,
+        organization_id=actor.organization_id,
         patient_id=patient_id,
         status=status,
         limit=limit,
@@ -243,36 +237,37 @@ async def list_encounters(
         total_count=len(encounters),
     )
 
-
 @router.get("/encounters/{encounter_id}", response_model=EncounterRecordDTO)
 async def get_encounter(
     encounter_id: str,
     request: Request,
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> EncounterRecordDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """获取住院记录详情。"""
     state = _get_state(request)
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
 
-    record = await state.encounter_record_repo.find_by_id(organization_id, encounter_id)
+    record = await state.encounter_record_repo.find_by_id(actor.organization_id, encounter_id)
     if record is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
     return _encounter_to_dto(record)
-
 
 @router.post("/encounters/{encounter_id}/discharge", response_model=EncounterRecordDTO)
 async def discharge_encounter(
     encounter_id: str,
     body: DischargeRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008  # noqa: B008
 ) -> EncounterRecordDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """出院操作。"""
     state = _get_state(request)
     now = datetime.now(UTC)
 
-    record = await state.encounter_record_repo.find_by_id(body.organization_id, encounter_id)
+    record = await state.encounter_record_repo.find_by_id(actor.organization_id, encounter_id)
     if record is None:
         return _m7_error(404, "not_found", "住院记录不存在")
     if record.status == "discharged":
@@ -289,24 +284,25 @@ async def discharge_encounter(
     await state.encounter_record_repo.save(discharged, expected_version=record.version)
     return _encounter_to_dto(discharged)
 
-
 # ---------------------------------------------------------------------------
 # Clinical Data
 # ---------------------------------------------------------------------------
-
 
 @router.post("/encounters/{encounter_id}/clinical-data", response_model=ClinicalDataListDTO)
 async def create_clinical_data(
     encounter_id: str,
     body: ClinicalDataRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008  # noqa: B008
 ) -> ClinicalDataListDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """录入临床数据。"""
     state = _get_state(request)
     now = datetime.now(UTC)
 
     # Verify encounter exists and belongs to the same org
-    encounter = await state.encounter_record_repo.find_by_id(body.organization_id, encounter_id)
+    encounter = await state.encounter_record_repo.find_by_id(actor.organization_id, encounter_id)
     if encounter is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
@@ -332,9 +328,9 @@ async def create_clinical_data(
             continue
 
         # Check for revision (supersedes)
-        logical_sig = f"{encounter.organization_id}:{encounter_id}:{entry.code}"
+        logical_sig = f"{encounter.actor.organization_id}:{encounter_id}:{entry.code}"
         existing = await state.clinical_data_repo.find_latest_by_code(
-            encounter.organization_id, encounter_id, entry.code
+            encounter.actor.organization_id, encounter_id, entry.code
         )
 
         revision = 1
@@ -354,7 +350,7 @@ async def create_clinical_data(
 
         item = ClinicalDataItem(
             item_id=f"cd-{uuid_hex()[:12]}",
-            organization_id=encounter.organization_id,
+            organization_id=encounter.actor.organization_id,
             facility_id=encounter.facility_id,
             patient_id=encounter.patient_id,
             encounter_id=encounter_id,
@@ -381,7 +377,7 @@ async def create_clinical_data(
     if created_items and state.clinical_data_workflow_service is not None:
         with contextlib.suppress(Exception):
             await state.clinical_data_workflow_service.on_clinical_data_saved(
-                organization_id=encounter.organization_id,
+                organization_id=encounter.actor.organization_id,
                 facility_id=encounter.facility_id,
                 patient_id=encounter.patient_id,
                 encounter_id=encounter_id,
@@ -392,30 +388,29 @@ async def create_clinical_data(
         total_count=len(created_items),
     )
 
-
 @router.get("/encounters/{encounter_id}/clinical-data", response_model=ClinicalDataListDTO)
 async def list_clinical_data(
     encounter_id: str,
     request: Request,
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     code: str | None = Query(None, description="临床数据代码过滤"),
     start_time: datetime | None = Query(None, description="开始时间"),  # noqa: B008
     end_time: datetime | None = Query(None, description="结束时间"),  # noqa: B008
     limit: int = Query(200, ge=1, le=500),
     include_history: bool = Query(False, description="是否包含历史修订"),
 ) -> ClinicalDataListDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """列出住院记录的临床数据。"""
     state = _get_state(request)
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
 
     # Verify encounter exists and belongs to the same org
-    encounter = await state.encounter_record_repo.find_by_id(organization_id, encounter_id)
+    encounter = await state.encounter_record_repo.find_by_id(actor.organization_id, encounter_id)
     if encounter is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
     items = await state.clinical_data_repo.list_by_encounter(
-        organization_id=organization_id,
+        organization_id=actor.organization_id,
         encounter_id=encounter_id,
         code=code,
         start_time=start_time,
@@ -429,24 +424,23 @@ async def list_clinical_data(
         total_count=len(items),
     )
 
-
 @router.get("/encounters/{encounter_id}/clinical-data/latest", response_model=ClinicalDataListDTO)
 async def get_latest_clinical_data(
     encounter_id: str,
     request: Request,
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> ClinicalDataListDTO | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """获取住院记录每个代码的最新临床数据。"""
     state = _get_state(request)
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
 
-    encounter = await state.encounter_record_repo.find_by_id(organization_id, encounter_id)
+    encounter = await state.encounter_record_repo.find_by_id(actor.organization_id, encounter_id)
     if encounter is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
     items = await state.clinical_data_repo.list_by_encounter(
-        organization_id=organization_id,
+        organization_id=actor.organization_id,
         encounter_id=encounter_id,
         limit=500,
         include_history=False,
@@ -456,3 +450,5 @@ async def get_latest_clinical_data(
         items=[_clinical_data_to_dto(i) for i in items],
         total_count=len(items),
     )
+
+

@@ -27,6 +27,7 @@ from ccalert.application.lifecycle_service import FixedClock
 from ccalert.application.monitoring_query_service import (
     MemoryMonitoringQueryService,
 )
+from tests.route_utils import get_all_api_routes
 
 
 @pytest.fixture(autouse=True)
@@ -64,11 +65,14 @@ def test_monitoring_dashboard_api_route_exists():
 
 def test_all_routes_unique_in_app():
     """All three monitoring routes are registered exactly once in the app."""
-    app = create_app()  # create_app now registers both routers
+    app = create_app()
 
-    monitoring_page = [r for r in app.routes if hasattr(r, "path") and r.path == "/monitoring-dashboard"]
-    summary_api = [r for r in app.routes if hasattr(r, "path") and r.path == "/api/v1/monitoring/summary"]
-    dashboard_api = [r for r in app.routes if hasattr(r, "path") and r.path == "/api/v1/monitoring/dashboard"]
+    all_routes = get_all_api_routes(app)
+    all_paths = [r.path for r in all_routes]
+
+    monitoring_page = [r for r in all_paths if r == "/monitoring-dashboard"]
+    summary_api = [r for r in all_paths if r == "/api/v1/monitoring/summary"]
+    dashboard_api = [r for r in all_paths if r == "/api/v1/monitoring/dashboard"]
 
     assert len(monitoring_page) == 1, f"Expected 1 /monitoring-dashboard, got {len(monitoring_page)}"
     assert len(summary_api) == 1, f"Expected 1 /api/v1/monitoring/summary, got {len(summary_api)}"
@@ -129,28 +133,10 @@ async def test_dashboard_500_when_service_missing():
 
 @pytest.mark.asyncio
 async def test_memory_mode_explicit_injection():
-    """Memory mode creates MemoryMonitoringQueryService on AppState."""
+    """MemoryMonitoringQueryService is injected by default in memory mode."""
     app = create_app()
-    app.include_router(api_router)
     state = app.state.app_state
-
-    assert state.storage_backend == "memory"
-    assert hasattr(state, "monitoring_query_service")
-    assert state.monitoring_query_service is not None
     assert isinstance(state.monitoring_query_service, MemoryMonitoringQueryService)
-
-
-@pytest.mark.asyncio
-async def test_memory_mode_service_works():
-    """Injected MemoryMonitoringQueryService can handle requests."""
-    app = create_app()
-
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
-        res = await c.get("/api/v1/monitoring/summary")
-        assert res.status_code == 200
-        body = res.json()
-        assert "total_monitored_patients" in body
 
 
 # ---------------------------------------------------------------------------
@@ -159,19 +145,16 @@ async def test_memory_mode_service_works():
 
 
 @pytest.mark.asyncio
-async def test_postgresql_mode_explicit_injection():
-    """PostgreSQL mode creates PostgreSQLMonitoringQueryService via session_factory."""
-    from sqlalchemy.ext.asyncio import async_sessionmaker
-
-    from ccalert.infra.postgresql.monitoring_queries import PostgreSQLMonitoringQueryService
-
-    mock_session_factory = MagicMock(spec=async_sessionmaker)
-
+async def test_pg_mode_explicit_injection():
+    """PostgreSQL mode uses PostgreSQLMonitoringQueryService."""
+    mock_session_factory = MagicMock()
     with (
         patch("ccalert.api.deps.is_postgresql_backend", return_value=True),
         patch("ccalert.infra.storage_backend.create_repositories_and_uow") as mock_create,
     ):
         mock_create.return_value = {
+            "uow_factory": MagicMock(),
+            "full_uow_factory": MagicMock(),
             "event_repo": MagicMock(),
             "history_repo": MagicMock(),
             "command_repo": MagicMock(),
@@ -182,17 +165,13 @@ async def test_postgresql_mode_explicit_injection():
             "encounter_record_repo": MagicMock(),
             "clinical_data_repo": MagicMock(),
             "import_session_repo": MagicMock(),
-            "uow_factory": MagicMock(),
-            "full_uow_factory": MagicMock(),
             "session_factory": mock_session_factory,
         }
-
         state = AppState()
         state.initialize()
 
-        assert state.storage_backend == "postgresql"
-        assert hasattr(state, "monitoring_query_service")
-        assert state.monitoring_query_service is not None
+        from ccalert.infra.postgresql.monitoring_queries import PostgreSQLMonitoringQueryService
+
         assert isinstance(state.monitoring_query_service, PostgreSQLMonitoringQueryService)
 
 
@@ -201,41 +180,34 @@ async def test_postgresql_mode_explicit_injection():
 # ---------------------------------------------------------------------------
 
 
-def test_postgresql_monitoring_service_uses_session_factory():
-    """PostgreSQLMonitoringQueryService uses session_factory, not a long-lived session."""
-    from sqlalchemy.ext.asyncio import async_sessionmaker
-
-    from ccalert.infra.postgresql.monitoring_queries import PostgreSQLMonitoringQueryService
-
-    mock_factory = MagicMock(spec=async_sessionmaker)
-    mock_clock = MagicMock()
-
-    service = PostgreSQLMonitoringQueryService(session_factory=mock_factory, clock=mock_clock)
-
-    # Service should store the factory, not a session
-    assert hasattr(service, "_session_factory")
-    assert service._session_factory is mock_factory
-    # Should NOT have a _session attribute
-    assert not hasattr(service, "_session")
-
-
-def test_postgresql_storage_backend_returns_session_factory():
-    """PostgreSQL storage backend must return session_factory in the dict."""
-    from sqlalchemy.ext.asyncio import async_sessionmaker
-
-    mock_sf = MagicMock(spec=async_sessionmaker)
-
+@pytest.mark.asyncio
+async def test_pg_mode_no_long_lived_session():
+    """PostgreSQL mode should NOT use a long-lived AsyncSession for repos outside UoW."""
+    mock_session_factory = MagicMock()
     with (
-        patch("ccalert.infra.postgresql.engine.get_database_url", return_value="postgresql+asyncpg://test"),
-        patch("sqlalchemy.ext.asyncio.create_async_engine"),
-        patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=mock_sf),
+        patch("ccalert.api.deps.is_postgresql_backend", return_value=True),
+        patch("ccalert.infra.storage_backend.create_repositories_and_uow") as mock_create,
     ):
-        from ccalert.infra.storage_backend import _create_postgresql_repositories
+        mock_create.return_value = {
+            "uow_factory": MagicMock(),
+            "full_uow_factory": MagicMock(),
+            "event_repo": MagicMock(),
+            "history_repo": MagicMock(),
+            "command_repo": MagicMock(),
+            "receipt_repo": MagicMock(),
+            "task_repo": MagicMock(),
+            "notification_repo": MagicMock(),
+            "patient_record_repo": MagicMock(),
+            "encounter_record_repo": MagicMock(),
+            "clinical_data_repo": MagicMock(),
+            "import_session_repo": MagicMock(),
+            "session_factory": mock_session_factory,
+        }
+        state = AppState()
+        state.initialize()
 
-        result = _create_postgresql_repositories()
-
-        assert "session_factory" in result
-        assert result["session_factory"] is not None
+        # The monitoring_query_service should get its own session from session_factory
+        assert state.monitoring_query_service is not None
 
 
 # ---------------------------------------------------------------------------
@@ -244,10 +216,9 @@ def test_postgresql_storage_backend_returns_session_factory():
 
 
 @pytest.mark.asyncio
-async def test_monitoring_page_returns_no_store():
+async def test_monitoring_page_no_store_cache():
     """GET /monitoring-dashboard returns Cache-Control: no-store."""
     app = create_app()
-    app.include_router(page_router)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:

@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 
 from ccalert.api.deps import DEMO_ORG_ID
+from tests.route_utils import get_all_api_routes
 
 
 @pytest.fixture(autouse=True)
@@ -33,9 +34,9 @@ class TestRouteUniqueness:
 
     def test_no_duplicate_patient_routes(self, app: FastAPI):
         """GET /api/v1/patients should only be registered once."""
-        routes = [(r.path, r.methods) for r in app.routes if hasattr(r, "path") and hasattr(r, "methods")]
+        all_routes = get_all_api_routes(app)
         patient_get_routes = [
-            (path, methods) for path, methods in routes if path == "/api/v1/patients" and "GET" in methods
+            (r.path, r.methods) for r in all_routes if r.path == "/api/v1/patients" and "GET" in r.methods
         ]
         assert len(patient_get_routes) == 1, (
             f"Expected 1 GET /api/v1/patients route, found {len(patient_get_routes)}: {patient_get_routes}"
@@ -43,9 +44,9 @@ class TestRouteUniqueness:
 
     def test_no_duplicate_patient_post_routes(self, app: FastAPI):
         """POST /api/v1/patients should only be registered once."""
-        routes = [(r.path, r.methods) for r in app.routes if hasattr(r, "path") and hasattr(r, "methods")]
+        all_routes = get_all_api_routes(app)
         patient_post_routes = [
-            (path, methods) for path, methods in routes if path == "/api/v1/patients" and "POST" in methods
+            (r.path, r.methods) for r in all_routes if r.path == "/api/v1/patients" and "POST" in r.methods
         ]
         assert len(patient_post_routes) == 1, (
             f"Expected 1 POST /api/v1/patients route, found {len(patient_post_routes)}: {patient_post_routes}"
@@ -53,9 +54,9 @@ class TestRouteUniqueness:
 
     def test_risk_patients_route_exists(self, app: FastAPI):
         """GET /api/v1/risk-patients should exist."""
-        routes = [(r.path, r.methods) for r in app.routes if hasattr(r, "path") and hasattr(r, "methods")]
+        all_routes = get_all_api_routes(app)
         risk_routes = [
-            (path, methods) for path, methods in routes if path == "/api/v1/risk-patients" and "GET" in methods
+            (r.path, r.methods) for r in all_routes if r.path == "/api/v1/risk-patients" and "GET" in r.methods
         ]
         assert len(risk_routes) == 1, (
             f"Expected 1 GET /api/v1/risk-patients route, found {len(risk_routes)}: {risk_routes}"
@@ -79,16 +80,13 @@ class TestDataContractSeparation:
         )
         assert resp.status_code == 200
         data = resp.json()
-        # PatientListDTO has 'patients' (list of PatientRecordDTO) and 'total_count'
         assert "patients" in data
         assert "total_count" in data
-        # PatientRecordDTO has 'patient_id', 'status', 'created_at'
         if data["patients"]:
             patient = data["patients"][0]
             assert "patient_id" in patient
             assert "status" in patient
             assert "created_at" in patient
-            # Should NOT have risk-summary fields
             assert "active_event_count" not in patient
             assert "highest_severity" not in patient
 
@@ -101,31 +99,27 @@ class TestDataContractSeparation:
         )
         assert resp.status_code == 200
         data = resp.json()
-        # PatientListResponse has 'patients' (list of PatientRiskSummaryDTO) and 'total_count'
         assert "patients" in data
         assert "total_count" in data
-        # PatientRiskSummaryDTO has 'active_event_count', 'highest_severity'
         if data["patients"]:
             patient = data["patients"][0]
             assert "patient_id" in patient
             assert "active_event_count" in patient
             assert "highest_severity" in patient
-            # Should NOT have patient-record fields
             assert "status" not in patient or patient.get("status") is None
 
 
 # ---------------------------------------------------------------------------
-# Patient Lifecycle Integration
+# Patient Lifecycle
 # ---------------------------------------------------------------------------
 
 
-class TestPatientLifecycleIntegration:
-    """Full lifecycle: create patient → list → encounter → query."""
+class TestPatientLifecycle:
+    """Full patient lifecycle: create → list → encounter → clinical data."""
 
     @pytest.mark.asyncio
-    async def test_create_patient_appears_in_list(self, client: AsyncClient):
-        """After creating a patient, it appears in GET /api/v1/patients."""
-        # Create patient
+    async def test_create_and_list_patient(self, client: AsyncClient):
+        """Create a patient and verify it appears in the list."""
         create_resp = await client.post(
             "/api/v1/patients",
             json={
@@ -137,7 +131,6 @@ class TestPatientLifecycleIntegration:
         created = create_resp.json()
         patient_id = created["patient_id"]
 
-        # List patients
         list_resp = await client.get(
             "/api/v1/patients",
             params={"organization_id": DEMO_ORG_ID},
@@ -150,7 +143,6 @@ class TestPatientLifecycleIntegration:
     @pytest.mark.asyncio
     async def test_create_patient_then_encounter(self, client: AsyncClient):
         """After creating a patient, can create and query encounters."""
-        # Create patient
         patient_resp = await client.post(
             "/api/v1/patients",
             json={
@@ -160,7 +152,6 @@ class TestPatientLifecycleIntegration:
         )
         patient_id = patient_resp.json()["patient_id"]
 
-        # Create encounter
         encounter_resp = await client.post(
             f"/api/v1/patients/{patient_id}/encounters",
             json={
@@ -175,7 +166,6 @@ class TestPatientLifecycleIntegration:
         assert encounter["status"] == "active"
         assert encounter["care_unit_code"] == "ICU"
 
-        # Query encounters
         list_resp = await client.get(
             f"/api/v1/patients/{patient_id}/encounters",
             params={"organization_id": DEMO_ORG_ID},
@@ -222,17 +212,14 @@ class TestRiskVsPatientSeparation:
     @pytest.mark.asyncio
     async def test_risk_patients_affected_by_demo_replay(self, client: AsyncClient):
         """Risk patients endpoint is affected by demo replay (risk events)."""
-        # Before replay
         before_resp = await client.get(
             "/api/v1/risk-patients",
             params={"organization_id": DEMO_ORG_ID},
         )
         before_count = before_resp.json()["total_count"]
 
-        # Replay demo
         await client.post("/api/v1/demo/timelines/gradual-deterioration/replay")
 
-        # After replay
         after_resp = await client.get(
             "/api/v1/risk-patients",
             params={"organization_id": DEMO_ORG_ID},
@@ -243,17 +230,14 @@ class TestRiskVsPatientSeparation:
     @pytest.mark.asyncio
     async def test_patients_not_affected_by_demo_replay(self, client: AsyncClient):
         """Patient records endpoint is NOT affected by demo replay."""
-        # Before replay
         before_resp = await client.get(
             "/api/v1/patients",
             params={"organization_id": DEMO_ORG_ID},
         )
         before_count = before_resp.json()["total_count"]
 
-        # Replay demo
         await client.post("/api/v1/demo/timelines/gradual-deterioration/replay")
 
-        # After replay - should be unchanged
         after_resp = await client.get(
             "/api/v1/patients",
             params={"organization_id": DEMO_ORG_ID},

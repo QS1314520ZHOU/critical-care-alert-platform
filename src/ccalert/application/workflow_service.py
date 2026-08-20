@@ -21,13 +21,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from ..domain.alert_state_machine import AlertStateMachine
+from ..domain.alert_state_machine import ABSOLUTE_TERMINAL_STATES, AlertStateMachine, InvalidTransitionError
 from ..domain.clinical_task import ClinicalTask
 from ..domain.commands import LifecycleCommand, compute_fingerprint, uuid_hex
-from ..domain.enums import RiskEventStatus
+from ..domain.enums import Priority, RiskEventStatus
 from ..domain.event_history import (
     EventAcknowledgement,
     EventAction,
+    EventEscalation,
+    EventReopened,
     EventReview,
 )
 from ..domain.notification import InAppNotification
@@ -47,6 +49,15 @@ class WorkflowResult:
     current_allowed_actions: list[str]
 
 
+# Priority ordering for escalate validation
+_PRIORITY_ORDER: dict[Priority, int] = {
+    Priority.P3: 0,
+    Priority.P2: 1,
+    Priority.P1: 2,
+    Priority.P0: 3,
+}
+
+
 def _compute_allowed_actions(status: RiskEventStatus) -> list[str]:
     """从状态机计算允许的操作。"""
     _STATUS_TO_ACTION: dict[RiskEventStatus, str] = {
@@ -55,14 +66,24 @@ def _compute_allowed_actions(status: RiskEventStatus) -> list[str]:
         RiskEventStatus.ACTION_IN_PROGRESS: "record_action",
         RiskEventStatus.PENDING_REVIEW: "schedule_review",
         RiskEventStatus.RESOLVED: "resolve",
+        RiskEventStatus.OPEN: "reopen",
+        RiskEventStatus.DISMISSED_FALSE_POSITIVE: "",
+        RiskEventStatus.CANCELLED_DATA_ERROR: "",
     }
     allowed_targets = AlertStateMachine.allowed_transitions(status)
     actions: list[str] = []
     for target in allowed_targets:
         action = _STATUS_TO_ACTION.get(target)
-        if action is not None:
+        if action:
             actions.append(action)
-    return sorted(actions)
+    # escalate is always allowed for non-terminal, non-resolved events
+    if status not in ABSOLUTE_TERMINAL_STATES and status != RiskEventStatus.RESOLVED:
+        actions.append("escalate")
+    # dismiss and cancel are always available from non-terminal states
+    if status not in ABSOLUTE_TERMINAL_STATES and status != RiskEventStatus.RESOLVED:
+        actions.append("dismiss_false_positive")
+        actions.append("cancel_data_error")
+    return sorted(set(actions))
 
 
 class ClinicalWorkflowService:
@@ -99,6 +120,7 @@ class ClinicalWorkflowService:
         action_type: str = "",
         description: str = "",
         command_id: str | None = None,
+        to_priority: str = "",
     ) -> WorkflowResult:
         """执行生命周期操作，统一事务。
 
@@ -152,17 +174,43 @@ class ClinicalWorkflowService:
                 raise OptimisticLockError(event_id, expected_version, event.version)
 
             # 4. 执行状态转换
-            target_status = self._action_to_target_status(action)
-            AlertStateMachine.validate_transition(event.status, target_status)
-
             now = self._now()
-            new_event = self._advance_event(event, target_status, now)
+            if action == "escalate":
+                # Escalate does not change status, only priority
+                if AlertStateMachine.is_terminal(event.status) or event.status == RiskEventStatus.RESOLVED:
+                    raise InvalidTransitionError(event.status, event.status)
+                try:
+                    target_priority = Priority(to_priority)
+                except ValueError:
+                    raise ValueError(f"invalid priority: {to_priority}") from None
+                current_order = _PRIORITY_ORDER.get(event.priority, 0)
+                target_order = _PRIORITY_ORDER.get(target_priority, 0)
+                if target_order <= current_order:
+                    raise ValueError(
+                        f"escalate only allows higher priority: {event.priority.value} -> {to_priority} not allowed"
+                    )
+                new_event = self._advance_event(event, event.status, now, priority=target_priority)
+            else:
+                target_status = self._action_to_target_status(action)
+                AlertStateMachine.validate_transition(event.status, target_status)
+                new_event = self._advance_event(event, target_status, now)
 
             # 5. 保存 Event
             await uow.events.save(new_event, expected_version=event.version)
 
             # 保存历史记录
-            await self._append_history(uow, action, event_id, actor, note, action_type, description, now)
+            await self._append_history(
+                uow,
+                action,
+                event_id,
+                actor,
+                note,
+                action_type,
+                description,
+                now,
+                event=event,
+                to_priority=to_priority,
+            )
 
             # 记录命令（幂等）
             from ..infra.memory_repository import CommandRecord
@@ -232,26 +280,33 @@ class ClinicalWorkflowService:
             return tasks
 
     def _action_to_target_status(self, action: str) -> RiskEventStatus:
-        """将操作名映射为目标状态。"""
+        """将操作名映射为目标状态。escalate 不走此路径。"""
         mapping: dict[str, RiskEventStatus] = {
             "acknowledge": RiskEventStatus.ACKNOWLEDGED,
             "start_assessment": RiskEventStatus.ASSESSING,
             "record_action": RiskEventStatus.ACTION_IN_PROGRESS,
             "schedule_review": RiskEventStatus.PENDING_REVIEW,
             "resolve": RiskEventStatus.RESOLVED,
+            "dismiss_false_positive": RiskEventStatus.DISMISSED_FALSE_POSITIVE,
+            "cancel_data_error": RiskEventStatus.CANCELLED_DATA_ERROR,
+            "reopen": RiskEventStatus.OPEN,
         }
         target = mapping.get(action)
         if target is None:
             raise ValueError(f"未知操作: {action}")
         return target
 
-    def _advance_event(self, event: RiskEvent, target_status: RiskEventStatus, now: datetime) -> RiskEvent:
+    def _advance_event(
+        self, event: RiskEvent, target_status: RiskEventStatus, now: datetime, *, priority: Priority | None = None
+    ) -> RiskEvent:
         """创建新事件快照，version + 1。"""
         data = event.model_dump(mode="python")
         data["status"] = target_status
         data["version"] = event.version + 1
         data["updated_at"] = now
         data["last_evaluated_at"] = now
+        if priority is not None:
+            data["priority"] = priority
         return RiskEvent.model_validate(data)
 
     async def _append_history(
@@ -264,6 +319,9 @@ class ClinicalWorkflowService:
         action_type: str,
         description: str,
         now: datetime,
+        *,
+        event: Any = None,
+        to_priority: str = "",
     ) -> None:
         """追加历史记录。"""
         if action == "acknowledge":
@@ -296,6 +354,51 @@ class ClinicalWorkflowService:
                     reviewed_at=now,
                     outcome="resolved",
                     note=note,
+                )
+            )
+        elif action == "dismiss_false_positive":
+            await uow.history.append_review(
+                EventReview(
+                    review_id=uuid_hex(),
+                    event_id=event_id,
+                    reviewed_by=actor,
+                    reviewed_at=now,
+                    outcome="dismissed_false_positive",
+                    note=note,
+                )
+            )
+        elif action == "cancel_data_error":
+            await uow.history.append_review(
+                EventReview(
+                    review_id=uuid_hex(),
+                    event_id=event_id,
+                    reviewed_by=actor,
+                    reviewed_at=now,
+                    outcome="cancelled_data_error",
+                    note=note,
+                )
+            )
+        elif action == "reopen":
+            await uow.history.append_reopen(
+                EventReopened(
+                    reopen_id=uuid_hex(),
+                    event_id=event_id,
+                    reason=note,
+                    reopened_by=actor,
+                    reopened_at=now,
+                    from_status=RiskEventStatus.RESOLVED,
+                )
+            )
+        elif action == "escalate":
+            await uow.history.append_escalation(
+                EventEscalation(
+                    escalation_id=uuid_hex(),
+                    event_id=event_id,
+                    previous_priority=event.priority,
+                    new_priority=Priority(to_priority) if to_priority else event.priority,
+                    reason=note,
+                    escalated_by=actor,
+                    triggered_at=now,
                 )
             )
         # start_assessment 和 schedule_review 不需要额外历史记录

@@ -1,6 +1,7 @@
 """PostgreSQL async engine and session factory.
 
 Reads database URL from CCALERT_DATABASE_URL environment variable.
+Engine and session factory are managed by the FastAPI lifespan.
 """
 
 from __future__ import annotations
@@ -31,3 +32,9 @@ def create_engine_from_env() -> object:
 def create_session_factory(engine: object) -> async_sessionmaker[AsyncSession]:
     """Create async session factory."""
     return async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)  # type: ignore[arg-type]
+
+
+async def dispose_engine(engine: object) -> None:
+    """Dispose the async engine, closing all connections."""
+    if hasattr(engine, "dispose"):
+        await engine.dispose()  # type: ignore[union-attr]

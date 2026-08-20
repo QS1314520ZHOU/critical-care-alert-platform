@@ -149,16 +149,31 @@ def _create_postgresql_repositories() -> dict[str, Any]:
     # For standalone repo access (outside UoW), create a session
     # These are used by query services that don't go through UoW
     from .postgresql.repositories import (
+        PGCartCheckRecordRepository,
+        PGCartItemRepository,
         PGClinicalDataRepository,
         PGClinicalTaskRepository,
         PGCommandLogRepository,
+        PGConsultationRepository,
+        PGConsultationTimelineRepository,
+        PGEmergencyCartRepository,
         PGEncounterRecordRepository,
         PGEventGenerationReceiptRepository,
         PGEventHistoryRepository,
+        PGIcuBedRepository,
+        PGIcuTransferRepository,
+        PGIcuTransferTimelineRepository,
         PGImportSessionRepository,
         PGInAppNotificationRepository,
         PGPatientRecordRepository,
+        PGRescueRecordRepository,
+        PGRescueTeamRepository,
+        PGRescueTimelineRepository,
         PGRiskEventRepository,
+        PGRrtCallRepository,
+        PGRrtTimelineRepository,
+        PGTransferAssessmentRepository,
+        PGTransferAssessmentTimelineRepository,
     )
 
     # Create a long-lived session for read-only query services
@@ -173,6 +188,21 @@ def _create_postgresql_repositories() -> dict[str, Any]:
     encounter_record_repo = PGEncounterRecordRepository(session)
     clinical_data_repo = PGClinicalDataRepository(session)
     import_session_repo = PGImportSessionRepository(session)
+    rrt_call_repo = PGRrtCallRepository(session)
+    rrt_timeline_repo = PGRrtTimelineRepository(session)
+    consultation_repo = PGConsultationRepository(session)
+    consultation_timeline_repo = PGConsultationTimelineRepository(session)
+    icu_transfer_repo = PGIcuTransferRepository(session)
+    icu_transfer_timeline_repo = PGIcuTransferTimelineRepository(session)
+    icu_bed_repo = PGIcuBedRepository(session)
+    transfer_assessment_repo = PGTransferAssessmentRepository(session)
+    transfer_assessment_timeline_repo = PGTransferAssessmentTimelineRepository(session)
+    rescue_record_repo = PGRescueRecordRepository(session)
+    rescue_timeline_repo = PGRescueTimelineRepository(session)
+    rescue_team_repo = PGRescueTeamRepository(session)
+    emergency_cart_repo = PGEmergencyCartRepository(session)
+    cart_item_repo = PGCartItemRepository(session)
+    cart_check_record_repo = PGCartCheckRecordRepository(session)
 
     return {
         "uow_factory": uow_factory,
@@ -187,5 +217,21 @@ def _create_postgresql_repositories() -> dict[str, Any]:
         "encounter_record_repo": encounter_record_repo,
         "clinical_data_repo": clinical_data_repo,
         "import_session_repo": import_session_repo,
+        "rrt_call_repo": rrt_call_repo,
+        "rrt_timeline_repo": rrt_timeline_repo,
+        "consultation_repo": consultation_repo,
+        "consultation_timeline_repo": consultation_timeline_repo,
+        "icu_transfer_repo": icu_transfer_repo,
+        "icu_transfer_timeline_repo": icu_transfer_timeline_repo,
+        "icu_bed_repo": icu_bed_repo,
+        "transfer_assessment_repo": transfer_assessment_repo,
+        "transfer_assessment_timeline_repo": transfer_assessment_timeline_repo,
+        "rescue_record_repo": rescue_record_repo,
+        "rescue_timeline_repo": rescue_timeline_repo,
+        "rescue_team_repo": rescue_team_repo,
+        "emergency_cart_repo": emergency_cart_repo,
+        "cart_item_repo": cart_item_repo,
+        "cart_check_record_repo": cart_check_record_repo,
         "session_factory": session_factory,
+        "engine": engine,
     }

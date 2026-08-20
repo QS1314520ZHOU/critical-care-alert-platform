@@ -729,6 +729,28 @@ async def acknowledge_notification(
 # ---------------------------------------------------------------------------
 
 
+@router.get("/tasks/sla/status")
+async def get_sla_status(
+    request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
+) -> JSONResponse:
+    """获取 SLA 监控状态：即将超时和已超时任务。"""
+    if isinstance(actor, JSONResponse):
+        return actor
+    state = _get_state(request)
+    assert state.task_sla_service is not None
+    overdue_tasks = await state.task_sla_service.check_overdue_tasks()
+    due_soon_tasks = await state.task_sla_service.check_due_soon_tasks()
+    return JSONResponse(
+        content={
+            "overdue_count": len(overdue_tasks),
+            "due_soon_count": len(due_soon_tasks),
+            "overdue_tasks": overdue_tasks,
+            "due_soon_tasks": due_soon_tasks,
+        }
+    )
+
+
 @router.post("/demo/clock/advance")
 async def advance_demo_clock(
     body: ClockAdvanceRequest,

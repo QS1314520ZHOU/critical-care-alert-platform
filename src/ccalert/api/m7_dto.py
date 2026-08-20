@@ -267,21 +267,16 @@ class TrendsResponse(BaseModel):
 
 
 class EvaluateRequest(BaseModel):
-    """风险评估请求。"""
+    """风险评估请求。
+
+    organization_id is injected from auth context via CurrentActor.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    organization_id: str
     evaluation_time: datetime
     score_variant: str = "sofa_2_2025"
     correlation_id: str = ""
-
-    @field_validator("organization_id")
-    @classmethod
-    def _non_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("organization_id 不能为空")
-        return v
 
     @field_validator("evaluation_time")
     @classmethod
@@ -354,18 +349,13 @@ class ImportPreviewResponse(BaseModel):
 
 
 class ImportConfirmRequest(BaseModel):
-    """导入确认请求。"""
+    """导入确认请求。
+
+    organization_id is injected from auth context via CurrentActor.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
-
-    organization_id: str
-
-    @field_validator("organization_id")
-    @classmethod
-    def _non_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("organization_id 不能为空")
-        return v
+    pass  # No body fields needed; identity from auth context
 
 
 class ImportConfirmResponse(BaseModel):

@@ -262,6 +262,21 @@ function showToast(msg, type) {
 }
 function switchTab(el) { document.querySelectorAll('.gs-tab').forEach(function(t){t.classList.remove('active');}); el.classList.add('active'); }
 
+/* Test set search */
+document.addEventListener('DOMContentLoaded', function() {
+  var searchInput = document.querySelector('.cc-card-header input[type="text"]');
+  if (searchInput) {
+    searchInput.addEventListener('input', function() {
+      var q = this.value.toLowerCase();
+      var rows = document.querySelectorAll('#test-set-tbody tr');
+      for (var i = 0; i < rows.length; i++) {
+        var text = rows[i].textContent.toLowerCase();
+        rows[i].style.display = (q && text.indexOf(q) === -1) ? 'none' : '';
+      }
+    });
+  }
+});
+
 /* Test sets */
 var testSets = [
   { id: 'GS-VITAL-001', name: '生命体征恶化金标准集', source: '回顾性专家标注', version: 'v3', pos: 89, neg: 158, border: 23 },

@@ -203,22 +203,17 @@ class EventHistoryResponse(BaseModel):
 
 
 class LifecycleCommandRequest(BaseModel):
-    """Base for all lifecycle command requests."""
+    """Base for all lifecycle command requests.
+
+    Identity (actor_id, organization_id) is injected from auth context via CurrentActor.
+    Clients must NOT supply these fields.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    organization_id: str
-    actor_id: str
-    occurred_at: datetime
     expected_version: int
+    occurred_at: datetime | None = None
     correlation_id: str = ""
-
-    @field_validator("organization_id", "actor_id")
-    @classmethod
-    def _non_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Field cannot be empty")
-        return v
 
     @field_validator("occurred_at")
     @classmethod
@@ -254,6 +249,46 @@ class ScheduleReviewRequest(LifecycleCommandRequest):
 
 class ResolveRequest(LifecycleCommandRequest):
     note: str = ""
+
+
+class DismissFalsePositiveRequest(LifecycleCommandRequest):
+    """Dismiss a risk event as false positive."""
+
+    note: str = ""
+
+
+class CancelDataErrorRequest(LifecycleCommandRequest):
+    """Cancel a risk event due to data error."""
+
+    note: str = ""
+
+
+class ReopenRequest(LifecycleCommandRequest):
+    """Reopen a resolved risk event."""
+
+    reason: str = ""
+
+    @field_validator("reason")
+    @classmethod
+    def _non_empty_reason(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("reason cannot be empty")
+        return v
+
+
+class EscalateRequest(LifecycleCommandRequest):
+    """Escalate a risk event priority."""
+
+    to_priority: str
+    reason: str = ""
+
+    @field_validator("to_priority")
+    @classmethod
+    def _valid_priority(cls, v: str) -> str:
+        allowed = {"p0", "p1", "p2", "p3"}
+        if v not in allowed:
+            raise ValueError(f"to_priority must be one of {allowed}")
+        return v
 
 
 class ErrorResponse(BaseModel):

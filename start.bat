@@ -32,14 +32,13 @@ if not exist ".venv" (
 )
 echo.
 
+set CCALERT_DEMO_MODE=true
 echo [3/3] Starting server...
 echo.
 echo ========================================
 echo  URLs:
-echo    http://localhost:8000/
-echo    http://localhost:8000/patient-monitor
-echo    http://localhost:8000/workbench
-echo    http://localhost:8000/docs
+echo    http://localhost:8000/           (Vue SPA)
+echo    http://localhost:8000/docs       (Swagger API)
 echo.
 echo  Press Ctrl+C to stop
 echo ========================================
@@ -48,3 +47,5 @@ echo.
 python -m uvicorn ccalert.api.app:create_app --factory --reload --host 0.0.0.0 --port 8000
 
 pause
+
+

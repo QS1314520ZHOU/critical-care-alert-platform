@@ -4,19 +4,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..domain.clinical_data import CLINICAL_CODE_DISPLAY_NAME, CLINICAL_CODE_UNIT_MAP, VALID_CLINICAL_CODES
-from .deps import AppState
+from .deps import AppState, CurrentActor, get_current_actor
 from .m7_dto import M7ErrorResponse, TrendPointDTO, TrendSeriesDTO, TrendsResponse
 
 router = APIRouter(prefix="/api/v1")
 
-
 def _get_state(request: Request) -> AppState:
     return request.app.state.app_state  # type: ignore[no-any-return]
-
 
 def _m7_error(status_code: int, error: str, detail: str = "", code: str = "") -> JSONResponse:
     return JSONResponse(
@@ -24,28 +22,27 @@ def _m7_error(status_code: int, error: str, detail: str = "", code: str = "") ->
         content=M7ErrorResponse(error=error, detail=detail, code=code).model_dump(),
     )
 
-
 @router.get("/encounters/{encounter_id}/trends", response_model=TrendsResponse)
 async def get_trends(
     encounter_id: str,
     request: Request,
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     codes: str | None = Query(None, description="逗号分隔的临床数据代码"),
     start_time: datetime | None = Query(None, description="开始时间"),  # noqa: B008
     end_time: datetime | None = Query(None, description="结束时间"),  # noqa: B008
     limit: int = Query(200, ge=1, le=500, description="每个代码的最大数据点数"),
 ) -> TrendsResponse | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """查询临床数据趋势。
 
     返回按 clinical_time 升序排列的数据点。
     同一 logical_signature 只返回当前可用修订。
     """
     state = _get_state(request)
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
 
     # Verify encounter exists and belongs to the same org
-    encounter = await state.encounter_record_repo.find_by_id(organization_id, encounter_id)
+    encounter = await state.encounter_record_repo.find_by_id(actor.organization_id, encounter_id)
     if encounter is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
@@ -64,7 +61,7 @@ async def get_trends(
     series_list: list[TrendSeriesDTO] = []
     for code in code_list:
         items = await state.clinical_data_repo.list_by_encounter(
-            organization_id=organization_id,
+            organization_id=actor.organization_id,
             encounter_id=encounter_id,
             code=code,
             start_time=start_time,
@@ -101,3 +98,7 @@ async def get_trends(
         encounter_id=encounter_id,
         series=series_list,
     )
+
+
+
+

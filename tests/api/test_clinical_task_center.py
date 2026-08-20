@@ -124,7 +124,7 @@ class TestUnauthenticated:
         os.environ.pop("CCALERT_DEMO_MODE", None)
         resp = await client.post(
             "/api/v1/tasks/any-id/assign",
-            json={"organization_id": "org-demo", "assigned_actor_id": "actor-1", "expected_version": 1},
+            json={"assigned_actor_id": "actor-1", "expected_version": 1},
         )
         assert resp.status_code == 401
 
@@ -132,7 +132,7 @@ class TestUnauthenticated:
         os.environ.pop("CCALERT_DEMO_MODE", None)
         resp = await client.post(
             "/api/v1/tasks/any-id/start",
-            json={"organization_id": "org-demo", "assigned_actor_id": "actor-1", "expected_version": 1},
+            json={"assigned_actor_id": "actor-1", "expected_version": 1},
         )
         assert resp.status_code == 401
 
@@ -140,7 +140,7 @@ class TestUnauthenticated:
         os.environ.pop("CCALERT_DEMO_MODE", None)
         resp = await client.post(
             "/api/v1/tasks/any-id/complete",
-            json={"organization_id": "org-demo", "expected_version": 1},
+            json={"expected_version": 1},
         )
         assert resp.status_code == 401
 
@@ -148,7 +148,7 @@ class TestUnauthenticated:
         os.environ.pop("CCALERT_DEMO_MODE", None)
         resp = await client.post(
             "/api/v1/tasks/any-id/reassign",
-            json={"organization_id": "org-demo", "new_actor_id": "actor-2", "expected_version": 1},
+            json={"new_actor_id": "actor-2", "expected_version": 1},
         )
         assert resp.status_code == 401
 
@@ -156,7 +156,7 @@ class TestUnauthenticated:
         os.environ.pop("CCALERT_DEMO_MODE", None)
         resp = await client.post(
             "/api/v1/tasks/any-id/handoff",
-            json={"organization_id": "org-demo", "handoff_to_actor_id": "actor-2", "expected_version": 1},
+            json={"handoff_to_actor_id": "actor-2", "expected_version": 1},
         )
         assert resp.status_code == 401
 
@@ -207,7 +207,6 @@ class TestIdentityIsolation:
         resp = await client.post(
             "/api/v1/tasks/task-001/assign",
             json={
-                "organization_id": "evil-org",
                 "assigned_actor_id": "evil-actor",
                 "expected_version": 1,
             },
@@ -256,7 +255,6 @@ class TestTaskOperations:
         resp = await client.post(
             "/api/v1/tasks/task-001/assign",
             json={
-                "organization_id": "org-demo",
                 "assigned_actor_id": "actor-1",
                 "expected_version": 1,
             },
@@ -278,7 +276,6 @@ class TestTaskOperations:
         resp = await client.post(
             "/api/v1/tasks/task-001/start",
             json={
-                "organization_id": "org-demo",
                 "assigned_actor_id": "actor-1",
                 "expected_version": 1,
             },
@@ -304,7 +301,6 @@ class TestTaskOperations:
         resp = await client.post(
             "/api/v1/tasks/task-001/complete",
             json={
-                "organization_id": "org-demo",
                 "expected_version": 1,
             },
         )
@@ -326,7 +322,6 @@ class TestTaskOperations:
         resp = await client.post(
             "/api/v1/tasks/task-001/reassign",
             json={
-                "organization_id": "org-demo",
                 "new_actor_id": "new-actor",
                 "expected_version": 1,
             },
@@ -347,7 +342,6 @@ class TestTaskOperations:
         resp = await client.post(
             "/api/v1/tasks/task-001/handoff",
             json={
-                "organization_id": "org-demo",
                 "handoff_to_actor_id": "new-actor",
                 "handoff_to_role": "doctor",
                 "expected_version": 1,
@@ -370,7 +364,6 @@ class TestOptimisticLock:
         resp = await client.post(
             "/api/v1/tasks/task-001/assign",
             json={
-                "organization_id": "org-demo",
                 "assigned_actor_id": "actor-1",
                 "expected_version": 1,  # wrong version
             },
@@ -390,7 +383,6 @@ class TestOptimisticLock:
         resp = await client.post(
             "/api/v1/tasks/task-001/start",
             json={
-                "organization_id": "org-demo",
                 "assigned_actor_id": "actor-1",
                 "expected_version": 1,  # wrong version
             },
@@ -408,7 +400,6 @@ class TestOptimisticLock:
         resp = await client.post(
             "/api/v1/tasks/task-001/complete",
             json={
-                "organization_id": "org-demo",
                 "expected_version": 1,  # wrong version
             },
         )
@@ -427,7 +418,6 @@ class TestOptimisticLock:
         resp = await client.post(
             "/api/v1/tasks/task-001/reassign",
             json={
-                "organization_id": "org-demo",
                 "new_actor_id": "new-actor",
                 "expected_version": 1,  # wrong version
             },
@@ -445,7 +435,6 @@ class TestOptimisticLock:
         resp = await client.post(
             "/api/v1/tasks/task-001/handoff",
             json={
-                "organization_id": "org-demo",
                 "handoff_to_actor_id": "new-actor",
                 "expected_version": 1,  # wrong version
             },
@@ -470,7 +459,6 @@ class TestInvalidStateTransitions:
         resp = await client.post(
             "/api/v1/tasks/task-001/assign",
             json={
-                "organization_id": "org-demo",
                 "assigned_actor_id": "actor-1",
                 "expected_version": 1,
             },
@@ -487,7 +475,6 @@ class TestInvalidStateTransitions:
         resp = await client.post(
             "/api/v1/tasks/task-001/start",
             json={
-                "organization_id": "org-demo",
                 "assigned_actor_id": "actor-1",
                 "expected_version": 1,
             },
@@ -504,7 +491,6 @@ class TestInvalidStateTransitions:
         resp = await client.post(
             "/api/v1/tasks/task-001/complete",
             json={
-                "organization_id": "org-demo",
                 "expected_version": 1,
             },
         )
@@ -628,7 +614,6 @@ class TestNonexistentTask:
         resp = await client.post(
             "/api/v1/tasks/nonexistent-id/assign",
             json={
-                "organization_id": "org-demo",
                 "assigned_actor_id": "actor-1",
                 "expected_version": 1,
             },

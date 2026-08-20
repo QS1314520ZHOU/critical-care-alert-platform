@@ -30,14 +30,21 @@ def _create_test_app() -> FastAPI:
     This mirrors create_app() but also registers the monitoring_page_router
     so monitoring page tests can run without modifying the production app.py.
     """
+    from ccalert.api.consultation_router import router as consultation_router
+    from ccalert.api.emergency_cart_router import router as emergency_cart_router
     from ccalert.api.evaluation_router import router as evaluation_router
+    from ccalert.api.icu_bed_pool_router import router as icu_bed_pool_router
+    from ccalert.api.icu_transfer_router import router as icu_transfer_router
     from ccalert.api.import_router import router as import_router
     from ccalert.api.monitoring_page_router import router as monitoring_router
     from ccalert.api.notification_page_router import router as notification_page_router
     from ccalert.api.patient_router import router as patient_router
+    from ccalert.api.rescue_record_router import router as rescue_record_router
     from ccalert.api.router import router
+    from ccalert.api.rrt_router import router as rrt_router
     from ccalert.api.task_page_router import router as task_page_router
     from ccalert.api.task_router import router as task_router
+    from ccalert.api.transfer_assessment_router import router as transfer_assessment_router
     from ccalert.api.trends_router import router as trends_router
 
     app = FastAPI(
@@ -58,6 +65,13 @@ def _create_test_app() -> FastAPI:
     app.include_router(trends_router)
     app.include_router(import_router)
     app.include_router(evaluation_router)
+    app.include_router(rrt_router)
+    app.include_router(consultation_router)
+    app.include_router(icu_transfer_router)
+    app.include_router(icu_bed_pool_router)
+    app.include_router(transfer_assessment_router)
+    app.include_router(rescue_record_router)
+    app.include_router(emergency_cart_router)
 
     # Include monitoring page router (provides GET /monitoring-dashboard)
     app.include_router(monitoring_router)

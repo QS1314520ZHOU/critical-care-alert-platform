@@ -24,6 +24,7 @@ from .notification import InAppNotification
 from .patient_context import PatientContext
 from .patient_record import EncounterRecord, PatientRecord
 from .risk_event import RiskEvent
+from .scoring_rule import GoldStandardCase, RuleApprovalRecord, ScoringRuleVersion
 
 
 @runtime_checkable
@@ -478,4 +479,78 @@ class ImportSessionRepository(Protocol):
         version: int | None = None,
     ) -> None:
         """更新导入会话状态。"""
+        ...
+
+
+@runtime_checkable
+class ScoringRuleRepository(Protocol):
+    """评分规则版本持久化。"""
+
+    async def save(self, rule: ScoringRuleVersion) -> str:
+        """保存规则版本。返回 rule_id。"""
+        ...
+
+    async def find_by_id(self, rule_id: str, version: int) -> ScoringRuleVersion | None:
+        """查找指定版本。"""
+        ...
+
+    async def find_active_version(self, rule_id: str) -> ScoringRuleVersion | None:
+        """查找当前激活版本。"""
+        ...
+
+    async def list_rules(
+        self,
+        organization_id: str = "",
+        status: str | None = None,
+        rule_type: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[ScoringRuleVersion]:
+        """列出规则。"""
+        ...
+
+    async def count_rules(
+        self,
+        organization_id: str = "",
+        status: str | None = None,
+    ) -> int:
+        """统计规则数量。"""
+        ...
+
+    async def list_versions(self, rule_id: str) -> list[ScoringRuleVersion]:
+        """列出规则所有版本。"""
+        ...
+
+
+@runtime_checkable
+class RuleApprovalRepository(Protocol):
+    """规则审批记录持久化。"""
+
+    async def save(self, record: RuleApprovalRecord) -> str:
+        """保存审批记录。"""
+        ...
+
+    async def list_by_rule(self, rule_id: str, version: int | None = None) -> list[RuleApprovalRecord]:
+        """列出规则的审批记录。"""
+        ...
+
+
+@runtime_checkable
+class GoldStandardCaseRepository(Protocol):
+    """金标准病例持久化。"""
+
+    async def save(self, case: GoldStandardCase) -> str:
+        """保存金标准病例。"""
+        ...
+
+    async def find_by_id(self, case_id: str) -> GoldStandardCase | None:
+        """查找金标准病例。"""
+        ...
+
+    async def list_by_rule(self, rule_id: str) -> list[GoldStandardCase]:
+        """列出规则关联的金标准病例。"""
+        ...
+
+    async def list_all(self, organization_id: str = "", limit: int = 50) -> list[GoldStandardCase]:
+        """列出所有金标准病例。"""
         ...

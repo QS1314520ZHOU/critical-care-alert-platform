@@ -48,6 +48,7 @@ _PAGE_MAP: dict[str, str] = {
     "/transfer-assessment": "transfer-assessment.html",
     "/gold-standard": "gold-standard.html",
     "/system-ops": "system-ops.html",
+    "/mobile-pda": "mobile-pda.html",
 }
 
 
@@ -63,6 +64,7 @@ def _make_page_handler(filename: str):
             content=f"<h1>页面未找到: {filename}</h1>",
             status_code=404,
         )
+
     return handler
 
 

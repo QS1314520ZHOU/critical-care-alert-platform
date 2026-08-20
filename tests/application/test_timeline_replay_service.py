@@ -88,7 +88,6 @@ class ReplayContext:
         self.replay_service = TimelineReplayService(
             evaluation_service=self.evaluation_service,
             event_service=self.event_service,
-            lifecycle_service=self.lifecycle_service,
             clock=self.clock,
         )
 

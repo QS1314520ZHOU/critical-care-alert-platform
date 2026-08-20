@@ -47,7 +47,7 @@ async def test_full_lifecycle_create_ack_assess_action_review_resolve(client: As
     res = await client.get(f"/api/v1/risk-events?organization_id={ORG_ID}")
     event = res.json()["events"][0]
     eid = event["event_id"]
-    body = {"organization_id": ORG_ID, "actor_id": ACTOR, "occurred_at": _now_iso()}
+    body = {"occurred_at": _now_iso()}
 
     # ACK
     res = await client.post(

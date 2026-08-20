@@ -6,7 +6,7 @@ No direct mutation of RiskEvent fields from API input.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 
 from ..application.lifecycle_service import InvalidTransitionError, OptimisticLockError
@@ -15,10 +15,13 @@ from ..domain.alert_state_machine import AlertStateMachine
 from ..domain.commands import uuid_hex
 from ..domain.enums import RiskEventStatus
 from ..domain.risk_event import RiskEvent
-from .deps import AppState
+from .deps import AppState, CurrentActor, get_current_actor
 from .dto import (
     AcknowledgeRequest,
+    CancelDataErrorRequest,
+    DismissFalsePositiveRequest,
     ErrorResponse,
+    EscalateRequest,
     EventHistoryResponse,
     EventListResponse,
     EvidenceItemDTO,
@@ -28,6 +31,7 @@ from .dto import (
     PatientListResponse,
     PatientRiskSummaryDTO,
     RecordActionRequest,
+    ReopenRequest,
     ReplayReportDTO,
     ReplayStepDTO,
     ResolveRequest,
@@ -47,7 +51,6 @@ _STATUS_TO_ACTION: dict[RiskEventStatus, str] = {
     RiskEventStatus.RESOLVED: "resolve",
 }
 
-
 def _compute_allowed_actions(status: RiskEventStatus) -> list[str]:
     """Compute allowed lifecycle actions from the domain state machine.
 
@@ -61,10 +64,8 @@ def _compute_allowed_actions(status: RiskEventStatus) -> list[str]:
             actions.append(action)
     return sorted(actions)
 
-
 def _get_state(request: Request) -> AppState:
     return request.app.state.app_state  # type: ignore[no-any-return]
-
 
 def _event_to_dto(event: RiskEvent) -> RiskEventDTO:
     """Convert a RiskEvent to a RiskEventDTO."""
@@ -123,7 +124,6 @@ def _event_to_dto(event: RiskEvent) -> RiskEventDTO:
         updated_at=event.updated_at.isoformat(),
     )
 
-
 def _error_response(
     status_code: int,
     error: str,
@@ -144,21 +144,17 @@ def _error_response(
         ).model_dump(),
     )
 
-
 # ---------------------------------------------------------------------------
 # Health
 # ---------------------------------------------------------------------------
-
 
 @router.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
     return HealthResponse()
 
-
 # ---------------------------------------------------------------------------
 # Demo: Timeline Replay
 # ---------------------------------------------------------------------------
-
 
 @router.post("/demo/timelines/{scenario}/replay", response_model=ReplayReportDTO)
 async def replay_demo_timeline(scenario: str, request: Request) -> ReplayReportDTO | JSONResponse:
@@ -228,22 +224,19 @@ async def replay_demo_timeline(scenario: str, request: Request) -> ReplayReportD
         replay_hash=report.replay_hash,
     )
 
-
 @router.get("/demo/scenarios")
 async def list_demo_scenarios() -> dict[str, str]:
     """List available demo scenarios."""
     return SCENARIOS
 
-
 # ---------------------------------------------------------------------------
 # Risk Patients (risk summaries only — NOT patient records)
 # ---------------------------------------------------------------------------
 
-
 @router.get("/risk-patients", response_model=PatientListResponse)
 async def list_risk_patients(
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     facility_id: str | None = Query(None, description="Facility ID filter"),
     event_status: str | None = Query(None, description="Event status filter"),
     minimum_severity: str | None = Query(None, description="Minimum severity filter"),
@@ -253,13 +246,10 @@ async def list_risk_patients(
     """List patient risk summaries (from risk events, not patient records)."""
     state = _get_state(request)
 
-    if not organization_id.strip():
-        return _error_response(422, "invalid_param", "organization_id is required")
-
     try:
         assert state.patient_query is not None
         summaries = await state.patient_query.list_patients(
-            organization_id=organization_id,
+            organization_id=actor.organization_id,
             facility_id=facility_id,
             event_status=event_status,
             minimum_severity=minimum_severity,
@@ -292,29 +282,24 @@ async def list_risk_patients(
         total_count=len(summaries),
     )
 
-
 # ---------------------------------------------------------------------------
 # Patient Events
 # ---------------------------------------------------------------------------
-
 
 @router.get("/patients/{patient_id}/events", response_model=EventListResponse)
 async def list_patient_events(
     patient_id: str,
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     encounter_id: str = Query(..., description="Encounter ID (required)"),
 ) -> EventListResponse | JSONResponse:
     """List events for a specific patient encounter."""
     state = _get_state(request)
 
-    if not organization_id.strip() or not encounter_id.strip():
-        return _error_response(422, "invalid_param", "organization_id and encounter_id are required")
-
     try:
         assert state.event_query is not None
         events = await state.event_query.get_events_for_patient(
-            organization_id=organization_id,
+            organization_id=actor.organization_id,
             patient_id=patient_id,
             encounter_id=encounter_id,
         )
@@ -326,16 +311,14 @@ async def list_patient_events(
         total_count=len(events),
     )
 
-
 # ---------------------------------------------------------------------------
 # Risk Events
 # ---------------------------------------------------------------------------
 
-
 @router.get("/risk-events", response_model=EventListResponse)
 async def list_risk_events(
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     facility_id: str | None = Query(None),
     patient_id: str | None = Query(None),
     encounter_id: str | None = Query(None),
@@ -350,13 +333,10 @@ async def list_risk_events(
     """List risk events with filtering."""
     state = _get_state(request)
 
-    if not organization_id.strip():
-        return _error_response(422, "invalid_param", "organization_id is required")
-
     try:
         assert state.event_query is not None
         result = await state.event_query.list_events(
-            organization_id=organization_id,
+            organization_id=actor.organization_id,
             facility_id=facility_id,
             patient_id=patient_id,
             encounter_id=encounter_id,
@@ -377,41 +357,38 @@ async def list_risk_events(
         total_count=result.total_count,
     )
 
-
 @router.get("/risk-events/{event_id}", response_model=RiskEventDTO)
 async def get_risk_event(
     event_id: str,
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> RiskEventDTO | JSONResponse:
     """Get a single risk event by ID."""
     state = _get_state(request)
 
     assert state.event_query is not None
-    event = await state.event_query.get_event(event_id=event_id, organization_id=organization_id)
+    event = await state.event_query.get_event(event_id=event_id, organization_id=actor.organization_id)
     if event is None:
         return _error_response(404, "not_found", "Event not found")
 
     return _event_to_dto(event)
 
-
 # ---------------------------------------------------------------------------
 # Event History
 # ---------------------------------------------------------------------------
-
 
 @router.get("/risk-events/{event_id}/history", response_model=EventHistoryResponse)
 async def get_event_history(
     event_id: str,
     request: Request,
-    organization_id: str = Query(..., description="Organization ID (required)"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> EventHistoryResponse | JSONResponse:
     """Get lifecycle history for a risk event."""
     state = _get_state(request)
 
     # Verify event exists and belongs to the org
     assert state.event_query is not None
-    event = await state.event_query.get_event(event_id=event_id, organization_id=organization_id)
+    event = await state.event_query.get_event(event_id=event_id, organization_id=actor.organization_id)
     if event is None:
         return _error_response(404, "not_found", "Event not found")
 
@@ -431,11 +408,9 @@ async def get_event_history(
         ],
     )
 
-
 # ---------------------------------------------------------------------------
 # Lifecycle Commands (via ClinicalWorkflowService)
 # ---------------------------------------------------------------------------
-
 
 async def _execute_workflow(
     state: AppState,
@@ -449,6 +424,7 @@ async def _execute_workflow(
     action_type: str = "",
     description: str = "",
     command_id: str | None = None,
+    to_priority: str = "",
 ) -> RiskEventDTO | JSONResponse:
     """Execute a lifecycle action via ClinicalWorkflowService."""
     try:
@@ -457,12 +433,13 @@ async def _execute_workflow(
             action=action,
             event_id=event_id,
             actor=actor,
-            organization_id=organization_id,
+            organization_id=actor.organization_id,
             expected_version=expected_version,
             note=note,
             action_type=action_type,
             description=description,
             command_id=command_id,
+            to_priority=to_priority,
         )
     except OptimisticLockError:
         return _error_response(
@@ -485,96 +462,193 @@ async def _execute_workflow(
 
     return _event_to_dto(result.event)
 
-
 @router.post("/risk-events/{event_id}/acknowledge", response_model=RiskEventDTO)
 async def acknowledge_event(
     event_id: str,
     body: AcknowledgeRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> RiskEventDTO | JSONResponse:
     """Acknowledge a risk event."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     return await _execute_workflow(
         _get_state(request),
         "acknowledge",
         event_id,
-        actor=body.actor_id,
-        organization_id=body.organization_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
         expected_version=body.expected_version,
         note=body.note,
         command_id=body.correlation_id or None,
     )
-
 
 @router.post("/risk-events/{event_id}/start-assessment", response_model=RiskEventDTO)
 async def start_assessment(
     event_id: str,
     body: StartAssessmentRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> RiskEventDTO | JSONResponse:
     """Start assessment of a risk event."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     return await _execute_workflow(
         _get_state(request),
         "start_assessment",
         event_id,
-        actor=body.actor_id,
-        organization_id=body.organization_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
         expected_version=body.expected_version,
         command_id=body.correlation_id or None,
     )
-
 
 @router.post("/risk-events/{event_id}/actions", response_model=RiskEventDTO)
 async def record_action(
     event_id: str,
     body: RecordActionRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> RiskEventDTO | JSONResponse:
     """Record an intervention action on a risk event."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     return await _execute_workflow(
         _get_state(request),
         "record_action",
         event_id,
-        actor=body.actor_id,
-        organization_id=body.organization_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
         expected_version=body.expected_version,
         action_type=body.action_type,
         description=body.description,
         command_id=body.correlation_id or None,
     )
 
-
 @router.post("/risk-events/{event_id}/schedule-review", response_model=RiskEventDTO)
 async def schedule_review(
     event_id: str,
     body: ScheduleReviewRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> RiskEventDTO | JSONResponse:
     """Schedule a review for a risk event."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     return await _execute_workflow(
         _get_state(request),
         "schedule_review",
         event_id,
-        actor=body.actor_id,
-        organization_id=body.organization_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
         expected_version=body.expected_version,
         command_id=body.correlation_id or None,
     )
-
 
 @router.post("/risk-events/{event_id}/resolve", response_model=RiskEventDTO)
 async def resolve_event(
     event_id: str,
     body: ResolveRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> RiskEventDTO | JSONResponse:
     """Resolve a risk event."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     return await _execute_workflow(
         _get_state(request),
         "resolve",
         event_id,
-        actor=body.actor_id,
-        organization_id=body.organization_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
         expected_version=body.expected_version,
         note=body.note,
         command_id=body.correlation_id or None,
     )
+
+@router.post("/risk-events/{event_id}/dismiss", response_model=RiskEventDTO)
+async def dismiss_false_positive(
+    event_id: str,
+    body: DismissFalsePositiveRequest,
+    request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
+) -> RiskEventDTO | JSONResponse:
+    """Dismiss a risk event as false positive."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
+    return await _execute_workflow(
+        _get_state(request),
+        "dismiss_false_positive",
+        event_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
+        expected_version=body.expected_version,
+        note=body.note,
+        command_id=body.correlation_id or None,
+    )
+
+@router.post("/risk-events/{event_id}/cancel", response_model=RiskEventDTO)
+async def cancel_data_error(
+    event_id: str,
+    body: CancelDataErrorRequest,
+    request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
+) -> RiskEventDTO | JSONResponse:
+    """Cancel a risk event due to data error."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
+    return await _execute_workflow(
+        _get_state(request),
+        "cancel_data_error",
+        event_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
+        expected_version=body.expected_version,
+        note=body.note,
+        command_id=body.correlation_id or None,
+    )
+
+@router.post("/risk-events/{event_id}/reopen", response_model=RiskEventDTO)
+async def reopen_event(
+    event_id: str,
+    body: ReopenRequest,
+    request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
+) -> RiskEventDTO | JSONResponse:
+    """Reopen a resolved risk event."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
+    return await _execute_workflow(
+        _get_state(request),
+        "reopen",
+        event_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
+        expected_version=body.expected_version,
+        note=body.reason,
+        command_id=body.correlation_id or None,
+    )
+
+@router.post("/risk-events/{event_id}/escalate", response_model=RiskEventDTO)
+async def escalate_event(
+    event_id: str,
+    body: EscalateRequest,
+    request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
+) -> RiskEventDTO | JSONResponse:
+    """Escalate a risk event priority."""
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
+    return await _execute_workflow(
+        _get_state(request),
+        "escalate",
+        event_id,
+        actor=actor.actor_id,
+        organization_id=actor.organization_id,
+        expected_version=body.expected_version,
+        note=body.reason,
+        to_priority=body.to_priority,
+        command_id=body.correlation_id or None,
+    )
+
+

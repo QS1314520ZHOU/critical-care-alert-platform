@@ -19,3 +19,9 @@ Thumbs.db
 
 # Local reference materials (copyrighted, not for public repo)
 local-references/
+
+# Node.js
+node_modules/
+dist/
+
+docs/images.zip

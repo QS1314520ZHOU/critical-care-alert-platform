@@ -118,6 +118,10 @@ _PRIORITY_ORDER: dict[Priority, int] = {
 class RiskEventLifecycleService:
     """风险事件生命周期管理。
 
+    .. deprecated:: 3.2
+        已废弃。所有 RiskEvent 状态变更必须通过 ClinicalWorkflowService。
+        此类仅保留用于测试和兼容性。新代码不得直接调用此类方法。
+
     RiskEvent 是不可变快照，所有修改通过 model_dump + model_validate 创建新快照。
     幂等检查在状态机校验之前执行，确保重放命令直接返回缓存结果。
     """

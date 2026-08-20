@@ -34,8 +34,6 @@ async def test_acknowledge_success(replayed_client: AsyncClient):
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now_iso(),
             "expected_version": event["version"],
             "correlation_id": "test-ack-1",
@@ -56,8 +54,6 @@ async def test_start_assessment_success(replayed_client: AsyncClient):
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now_iso(),
             "expected_version": event["version"],
         },
@@ -67,8 +63,6 @@ async def test_start_assessment_success(replayed_client: AsyncClient):
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/start-assessment",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now_iso(),
             "expected_version": acked["version"],
         },
@@ -85,8 +79,6 @@ async def test_record_action_success(replayed_client: AsyncClient):
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now_iso(),
             "expected_version": event["version"],
         },
@@ -94,15 +86,13 @@ async def test_record_action_success(replayed_client: AsyncClient):
     v = res.json()["version"]
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/start-assessment",
-        json={"organization_id": ORG_ID, "actor_id": ACTOR, "occurred_at": _now_iso(), "expected_version": v},
+        json={"occurred_at": _now_iso(), "expected_version": v},
     )
     v = res.json()["version"]
 
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/actions",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now_iso(),
             "expected_version": v,
             "action_type": "medication_change",
@@ -118,8 +108,6 @@ async def test_schedule_review_success(replayed_client: AsyncClient):
     """Test 9: schedule-review succeeds after action_in_progress."""
     event = await _get_first_event(replayed_client)
     body = {
-        "organization_id": ORG_ID,
-        "actor_id": ACTOR,
         "occurred_at": _now_iso(),
     }
 
@@ -158,8 +146,6 @@ async def test_resolve_success(replayed_client: AsyncClient):
     """Test 10: resolve succeeds via full lifecycle path."""
     event = await _get_first_event(replayed_client)
     body = {
-        "organization_id": ORG_ID,
-        "actor_id": ACTOR,
         "occurred_at": _now_iso(),
     }
 
@@ -207,8 +193,6 @@ async def test_version_conflict_returns_409(replayed_client: AsyncClient):
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now_iso(),
             "expected_version": 999,  # wrong version
         },
@@ -225,8 +209,6 @@ async def test_invalid_transition_returns_409(replayed_client: AsyncClient):
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/resolve",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now_iso(),
             "expected_version": event["version"],
         },
@@ -242,8 +224,6 @@ async def test_naive_datetime_rejected(replayed_client: AsyncClient):
     res = await replayed_client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": "2025-06-15T08:00:00",  # naive, no timezone
             "expected_version": event["version"],
         },

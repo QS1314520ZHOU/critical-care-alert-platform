@@ -25,7 +25,7 @@ async def _get_first_event(client: AsyncClient) -> dict:
 
 
 async def _cmd(client: AsyncClient, eid: str, action: str, version: int, **extra: object) -> dict:
-    body = {"organization_id": ORG_ID, "actor_id": ACTOR, "occurred_at": _now(), "expected_version": version, **extra}
+    body = {"occurred_at": _now(), "expected_version": version, **extra}
     cfg = {
         "acknowledge": ("acknowledge", {}),
         "start_assessment": ("start-assessment", {}),
@@ -145,8 +145,6 @@ async def test_acknowledged_direct_record_action_returns_409(client: AsyncClient
     res = await client.post(
         f"/api/v1/risk-events/{event['event_id']}/actions",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
             "action_type": "intervention",
@@ -169,8 +167,6 @@ async def test_illegal_transition_no_version_increase(client: AsyncClient):
     await client.post(
         f"/api/v1/risk-events/{event['event_id']}/actions",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": v_before,
             "action_type": "intervention",
@@ -195,8 +191,6 @@ async def test_illegal_transition_no_new_history(client: AsyncClient):
     await client.post(
         f"/api/v1/risk-events/{event['event_id']}/actions",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
             "action_type": "intervention",
@@ -218,8 +212,6 @@ async def test_illegal_transition_returns_stable_error_code(client: AsyncClient)
     res = await client.post(
         f"/api/v1/risk-events/{event['event_id']}/actions",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
             "action_type": "intervention",
@@ -247,8 +239,6 @@ async def test_optimistic_lock_returns_stable_code(client: AsyncClient):
     res1 = await client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
         },
@@ -259,8 +249,6 @@ async def test_optimistic_lock_returns_stable_code(client: AsyncClient):
     res2 = await client.post(
         f"/api/v1/risk-events/{event['event_id']}/start-assessment",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
         },
@@ -482,8 +470,6 @@ async def test_double_click_only_one_transition(client: AsyncClient):
     res1 = await client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
         },
@@ -496,8 +482,6 @@ async def test_double_click_only_one_transition(client: AsyncClient):
     res2 = await client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
         },
@@ -527,8 +511,6 @@ async def test_old_version_conflict_no_duplicate_history(client: AsyncClient):
     await client.post(
         f"/api/v1/risk-events/{event['event_id']}/acknowledge",
         json={
-            "organization_id": ORG_ID,
-            "actor_id": ACTOR,
             "occurred_at": _now(),
             "expected_version": event["version"],
         },

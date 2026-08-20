@@ -20,6 +20,7 @@ from ..domain.clinical_task import ClinicalTask
 from ..domain.commands import uuid_hex
 from ..domain.enums import (
     NotificationStatus,
+    NotificationType,
     RiskEventStatus,
     TaskPriority,
     TaskStatus,
@@ -368,17 +369,15 @@ class TaskSlaService:
         return result
 
     async def check_overdue_tasks(self) -> list[dict[str, Any]]:
-        """检查超时任务，生成通知。
+        """检查超时任务，标记 OVERDUE 并创建 TASK_OVERDUE 通知。
 
-        返回被标记为超时的任务信息。
-        不自动修改 RiskEvent severity。
+        幂等：已 OVERDUE/ESCALATED 的任务跳过；已发过通知的跳过。
         """
         now = self._now()
         results: list[dict[str, Any]] = []
 
-        # 获取所有开放任务
         all_tasks = await self._task_repo.list_tasks(
-            organization_id="",  # 空字符串匹配所有
+            organization_id="",
             limit=10000,
         )
 
@@ -390,11 +389,9 @@ class TaskSlaService:
             if task.due_at > now:
                 continue
 
-            # 已经是 OVERDUE 或 ESCALATED 的跳过
             if task.status in {TaskStatus.OVERDUE, TaskStatus.ESCALATED}:
                 continue
 
-            # 标记为超时
             overdue_task = task.model_copy(
                 update={
                     "status": TaskStatus.OVERDUE,
@@ -403,19 +400,47 @@ class TaskSlaService:
             )
             await self._task_repo.save(overdue_task)
 
+            dedup_key = f"task_overdue:{task.task_id}"
+            existing = await self._notification_repo.find_by_dedup_key(dedup_key)
+            notification_created = False
+            if existing is None:
+                notification = InAppNotification(
+                    notification_id=uuid_hex(),
+                    deduplication_key=dedup_key,
+                    organization_id=task.organization_id,
+                    facility_id=task.facility_id,
+                    recipient_actor_id=task.assigned_actor_id or task.event_id,
+                    recipient_role=task.assigned_role,
+                    event_id=task.event_id,
+                    task_id=task.task_id,
+                    notification_type=NotificationType.TASK_OVERDUE,  # type: ignore[arg-type]
+                    severity="warning",
+                    title_code="notification.task_overdue",
+                    message_code="notification.task_overdue.message",
+                    message_params={"task_title": task.title},
+                    status=NotificationStatus.UNREAD,  # type: ignore[arg-type]
+                    created_at=now,
+                )
+                await self._notification_repo.save(notification)
+                notification_created = True
+
             results.append(
                 {
                     "task_id": task.task_id,
                     "task_type": task.task_type.value,
                     "event_id": task.event_id,
                     "priority": task.priority.value,
+                    "notification_created": notification_created,
                 }
             )
 
         return results
 
     async def check_due_soon_tasks(self) -> list[dict[str, Any]]:
-        """检查即将超时的任务，生成通知。"""
+        """检查即将超时的任务，创建 TASK_DUE_SOON 通知。
+
+        幂等：同一任务只发一次 due_soon 通知。
+        """
         now = self._now()
         results: list[dict[str, Any]] = []
 
@@ -438,11 +463,29 @@ class TaskSlaService:
             if remaining < 0 or remaining > rule.due_soon_threshold.total_seconds():
                 continue
 
-            # 检查是否已经发过 due_soon 通知
             dedup_key = f"due_soon:{task.task_id}"
             existing = await self._notification_repo.find_by_dedup_key(dedup_key)
             if existing is not None:
                 continue
+
+            notification = InAppNotification(
+                notification_id=uuid_hex(),
+                deduplication_key=dedup_key,
+                organization_id=task.organization_id,
+                facility_id=task.facility_id,
+                recipient_actor_id=task.assigned_actor_id or task.event_id,
+                recipient_role=task.assigned_role,
+                event_id=task.event_id,
+                task_id=task.task_id,
+                notification_type=NotificationType.TASK_DUE_SOON,  # type: ignore[arg-type]
+                severity="warning",
+                title_code="notification.task_due_soon",
+                message_code="notification.task_due_soon.message",
+                message_params={"task_title": task.title, "remaining_seconds": str(int(remaining))},
+                status=NotificationStatus.UNREAD,  # type: ignore[arg-type]
+                created_at=now,
+            )
+            await self._notification_repo.save(notification)
 
             results.append(
                 {
@@ -451,6 +494,7 @@ class TaskSlaService:
                     "event_id": task.event_id,
                     "priority": task.priority.value,
                     "remaining_seconds": remaining,
+                    "notification_created": True,
                 }
             )
 

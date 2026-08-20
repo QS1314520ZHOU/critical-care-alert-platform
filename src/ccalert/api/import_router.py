@@ -10,7 +10,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from ..domain.clinical_data import (
@@ -23,7 +23,7 @@ from ..domain.clinical_data import (
 from ..domain.commands import uuid_hex
 from ..domain.enums import DataQuality
 from ..domain.import_session import ImportRow, ImportRowStatus, ImportSession, ImportStatus
-from .deps import AppState
+from .deps import AppState, CurrentActor, get_current_actor
 from .m7_dto import (
     ImportConfirmRequest,
     ImportConfirmResponse,
@@ -42,17 +42,14 @@ ALLOWED_MIME_TYPES = {"text/csv", "application/json", "text/plain"}
 # 导入会话过期时间
 IMPORT_SESSION_TTL_HOURS = 2
 
-
 def _get_state(request: Request) -> AppState:
     return request.app.state.app_state  # type: ignore[no-any-return]
-
 
 def _m7_error(status_code: int, error: str, detail: str = "", code: str = "") -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content=M7ErrorResponse(error=error, detail=detail, code=code).model_dump(),
     )
-
 
 def _validate_file(filename: str, content_type: str, size: int) -> str | None:
     """验证文件安全性。返回错误信息或 None。"""
@@ -77,7 +74,6 @@ def _validate_file(filename: str, content_type: str, size: int) -> str | None:
         return "文件名包含非法字符"
 
     return None
-
 
 def _parse_csv(content: str) -> tuple[list[dict[str, Any]], list[str]]:
     """解析 CSV 内容。返回 (行数据, 错误列表)。"""
@@ -111,7 +107,6 @@ def _parse_csv(content: str) -> tuple[list[dict[str, Any]], list[str]]:
 
     return rows, errors
 
-
 def _parse_json(content: str) -> tuple[list[dict[str, Any]], list[str]]:
     """解析 JSON 内容。返回 (行数据, 错误列表)。"""
     rows: list[dict[str, Any]] = []
@@ -137,7 +132,6 @@ def _parse_json(content: str) -> tuple[list[dict[str, Any]], list[str]]:
         errors.append(f"JSON 解析错误: {e}")
 
     return rows, errors
-
 
 def _validate_row(row: dict[str, Any], row_num: int) -> tuple[dict[str, Any] | None, list[str]]:
     """验证单行数据。返回 (标准化数据, 错误列表)。"""
@@ -201,14 +195,15 @@ def _validate_row(row: dict[str, Any], row_num: int) -> tuple[dict[str, Any] | N
         "display_name": CLINICAL_CODE_DISPLAY_NAME.get(code, code),
     }, errors
 
-
 @router.post("/imports/clinical-data/preview", response_model=ImportPreviewResponse)
 async def preview_import(
     request: Request,
     encounter_id: str = Query(..., description="住院记录 ID"),
-    organization_id: str = Query(..., description="组织 ID"),
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
     file: UploadFile | None = None,
 ) -> ImportPreviewResponse | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """预览导入数据。
 
     第一阶段：解析文件，验证数据，返回预览结果。
@@ -216,13 +211,11 @@ async def preview_import(
     """
     state = _get_state(request)
 
-    if not organization_id.strip():
-        return _m7_error(422, "invalid_param", "organization_id 不能为空")
     if not encounter_id.strip():
         return _m7_error(422, "invalid_param", "encounter_id 不能为空")
 
     # Verify encounter exists
-    encounter = await state.encounter_record_repo.find_by_id(organization_id, encounter_id)
+    encounter = await state.encounter_record_repo.find_by_id(actor.organization_id, encounter_id)
     if encounter is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
@@ -289,7 +282,7 @@ async def preview_import(
     now = datetime.now(UTC)
     session = ImportSession(
         import_id=import_id,
-        organization_id=organization_id,
+        organization_id=actor.organization_id,
         facility_id=encounter.facility_id,
         encounter_id=encounter_id,
         actor_id="system",  # Will be updated with actual actor
@@ -334,13 +327,15 @@ async def preview_import(
         content_hash=content_hash,
     )
 
-
 @router.post("/imports/clinical-data/{import_id}/confirm", response_model=ImportConfirmResponse)
 async def confirm_import(
     import_id: str,
     body: ImportConfirmRequest,
     request: Request,
+    actor: CurrentActor = Depends(get_current_actor),  # noqa: B008
 ) -> ImportConfirmResponse | JSONResponse:
+    if isinstance(actor, JSONResponse):
+        return actor  # type: ignore[return-value]
     """确认导入。
 
     第二阶段：将预览通过的数据写入数据库。
@@ -369,10 +364,10 @@ async def confirm_import(
         return _m7_error(410, "expired", "导入记录已过期，请重新预览")
 
     # Verify org matches
-    if session.organization_id != body.organization_id:
+    if session.organization_id != actor.organization_id:
         return _m7_error(422, "scope_mismatch", "organization_id 不匹配")
 
-    encounter = await state.encounter_record_repo.find_by_id(body.organization_id, session.encounter_id)
+    encounter = await state.encounter_record_repo.find_by_id(actor.organization_id, session.encounter_id)
     if encounter is None:
         return _m7_error(404, "not_found", "住院记录不存在")
 
@@ -434,7 +429,6 @@ async def confirm_import(
         message=f"成功导入 {written} 条数据",
     )
 
-
 @router.get("/imports/clinical-data/template.csv")
 async def get_csv_template() -> Any:
     """获取 CSV 导入模板。"""
@@ -452,7 +446,6 @@ async def get_csv_template() -> Any:
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=clinical_data_template.csv"},
     )
-
 
 @router.get("/imports/clinical-data/template.json")
 async def get_json_template() -> Any:
@@ -504,3 +497,5 @@ async def get_json_template() -> Any:
         media_type="application/json",
         headers={"Content-Disposition": "attachment; filename=clinical_data_template.json"},
     )
+
+

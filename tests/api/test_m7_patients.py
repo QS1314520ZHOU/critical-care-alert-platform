@@ -460,7 +460,7 @@ class TestImportAPI:
         # Confirm
         confirm_resp = await client.post(
             f"/api/v1/imports/clinical-data/{import_id}/confirm",
-            json={"organization_id": DEMO_ORG_ID},
+            json={},
         )
         assert confirm_resp.status_code == 200
         data = confirm_resp.json()
@@ -503,7 +503,7 @@ class TestImportAPI:
         # First confirm
         resp1 = await client.post(
             f"/api/v1/imports/clinical-data/{import_id}/confirm",
-            json={"organization_id": DEMO_ORG_ID},
+            json={},
         )
         assert resp1.status_code == 200
         assert resp1.json()["written_count"] == 1
@@ -511,7 +511,7 @@ class TestImportAPI:
         # Second confirm should be idempotent
         resp2 = await client.post(
             f"/api/v1/imports/clinical-data/{import_id}/confirm",
-            json={"organization_id": DEMO_ORG_ID},
+            json={},
         )
         assert resp2.status_code == 200
         assert resp2.json()["written_count"] == 0
@@ -521,7 +521,7 @@ class TestImportAPI:
         """Test 404 for non-existent import."""
         resp = await client.post(
             "/api/v1/imports/clinical-data/nonexistent/confirm",
-            json={"organization_id": DEMO_ORG_ID},
+            json={},
         )
         assert resp.status_code == 404
 

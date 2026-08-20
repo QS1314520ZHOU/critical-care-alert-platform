@@ -28,6 +28,7 @@ from ..domain.repository import (
     DuplicateReceiptError,
 )
 from ..domain.risk_event import RiskEvent
+from ..domain.scoring_rule import GoldStandardCase, RuleApprovalRecord, ScoringRuleVersion
 
 # 终态集合，用于过滤活跃事件
 _TERMINAL = frozenset(
@@ -1082,3 +1083,109 @@ class MemoryImportSessionRepository:
             if version is not None:
                 updated = updated.model_copy(update={"version": version})
             self._sessions[import_id] = updated
+
+
+class MemoryScoringRuleRepository:
+    """内存评分规则仓库。"""
+
+    def __init__(self) -> None:
+        self._rules: dict[tuple[str, int], ScoringRuleVersion] = {}  # (rule_id, version) -> rule
+        self._approvals: list[RuleApprovalRecord] = []
+        self._gold_cases: dict[str, GoldStandardCase] = {}
+
+    async def save(self, rule: ScoringRuleVersion) -> str:
+        key = (rule.rule_id, rule.version)
+        self._rules[key] = rule.model_copy(deep=True)
+        return rule.rule_id
+
+    async def find_by_id(self, rule_id: str, version: int) -> ScoringRuleVersion | None:
+        rule = self._rules.get((rule_id, version))
+        return rule.model_copy(deep=True) if rule else None
+
+    async def find_active_version(self, rule_id: str) -> ScoringRuleVersion | None:
+        for rule in self._rules.values():
+            if rule.rule_id == rule_id and rule.is_active:
+                return rule.model_copy(deep=True)
+        return None
+
+    async def list_rules(
+        self,
+        organization_id: str = "",
+        status: str | None = None,
+        rule_type: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[ScoringRuleVersion]:
+        results = []
+        for rule in sorted(self._rules.values(), key=lambda r: (r.rule_id, -r.version)):
+            if organization_id and rule.organization_id != organization_id:
+                continue
+            if status and rule.lifecycle_status.value != status:
+                continue
+            if rule_type and rule.rule_type != rule_type:
+                continue
+            results.append(rule.model_copy(deep=True))
+        return results[offset : offset + limit]
+
+    async def count_rules(
+        self,
+        organization_id: str = "",
+        status: str | None = None,
+    ) -> int:
+        count = 0
+        for rule in self._rules.values():
+            if organization_id and rule.organization_id != organization_id:
+                continue
+            if status and rule.lifecycle_status.value != status:
+                continue
+            count += 1
+        return count
+
+    async def list_versions(self, rule_id: str) -> list[ScoringRuleVersion]:
+        versions = [r.model_copy(deep=True) for r in self._rules.values() if r.rule_id == rule_id]
+        return sorted(versions, key=lambda r: r.version)
+
+
+class MemoryRuleApprovalRepository:
+    """内存规则审批记录仓库。"""
+
+    def __init__(self) -> None:
+        self._records: list[RuleApprovalRecord] = []
+
+    async def save(self, record: RuleApprovalRecord) -> str:
+        self._records.append(record.model_copy(deep=True))
+        return record.record_id
+
+    async def list_by_rule(self, rule_id: str, version: int | None = None) -> list[RuleApprovalRecord]:
+        results = [
+            r.model_copy(deep=True)
+            for r in self._records
+            if r.rule_id == rule_id and (version is None or r.version == version)
+        ]
+        return sorted(results, key=lambda r: r.timestamp)
+
+
+class MemoryGoldStandardCaseRepository:
+    """内存金标准病例仓库。"""
+
+    def __init__(self) -> None:
+        self._cases: dict[str, GoldStandardCase] = {}
+
+    async def save(self, case: GoldStandardCase) -> str:
+        self._cases[case.case_id] = case.model_copy(deep=True)
+        return case.case_id
+
+    async def find_by_id(self, case_id: str) -> GoldStandardCase | None:
+        case = self._cases.get(case_id)
+        return case.model_copy(deep=True) if case else None
+
+    async def list_by_rule(self, rule_id: str) -> list[GoldStandardCase]:
+        return [c.model_copy(deep=True) for c in self._cases.values() if c.rule_id == rule_id]
+
+    async def list_all(self, organization_id: str = "", limit: int = 50) -> list[GoldStandardCase]:
+        results = []
+        for case in self._cases.values():
+            if organization_id and case.organization_id != organization_id:
+                continue
+            results.append(case.model_copy(deep=True))
+        return results[:limit]

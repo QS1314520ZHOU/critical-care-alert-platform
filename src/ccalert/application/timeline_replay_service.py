@@ -17,7 +17,7 @@ from ..domain.timeline.ordering import build_point_in_time_context, sort_timelin
 from .evaluation_service import EvaluationRequest, EvaluationService, MissingDataPolicy
 from .event_generation_models import EventGenerationCommand
 from .event_generation_service import RiskEventService
-from .lifecycle_service import Clock, RiskEventLifecycleService, SystemClock
+from .lifecycle_service import Clock, SystemClock
 from .timeline_replay_models import (
     ReplayCommand,
     ReplayFailurePolicy,
@@ -52,12 +52,10 @@ class TimelineReplayService:
         self,
         evaluation_service: EvaluationService,
         event_service: RiskEventService,
-        lifecycle_service: RiskEventLifecycleService | None = None,
         clock: Clock | None = None,
     ) -> None:
         self._evaluation_service = evaluation_service
         self._event_service = event_service
-        self._lifecycle_service = lifecycle_service
         self._clock = clock or SystemClock()
 
     async def replay(self, command: ReplayCommand) -> TimelineReplayReport:

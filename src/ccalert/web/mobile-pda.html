@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CCERRP 床旁移动端</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📱</text></svg)">
+<style>
+:root {
+  --blue: #2563EB; --blue-dark: #1D4ED8; --blue-light: #EFF6FF;
+  --red: #DC2626; --red-light: #FEF2F2;
+  --orange: #EA580C; --orange-light: #FFF7ED;
+  --green: #16A34A; --green-light: #F0FDF4;
+  --yellow: #D97706; --yellow-light: #FFFBEB;
+  --purple: #7C3AED; --purple-light: #F5F3FF;
+  --gray: #6B7280; --gray-light: #F3F4F6;
+  --bg: #F0F4F8; --card: #FFFFFF; --text: #1A2332;
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --radius: 12px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--font); background:var(--bg); color:var(--text); font-size:14px; min-height:100vh; max-width:430px; margin:0 auto; padding-bottom:70px; }
+
+/* Header */
+.header { background:linear-gradient(135deg,#2563EB 0%,#1D4ED8 100%); color:white; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+.header-left { display:flex; align-items:center; gap:10px; }
+.header-logo { width:36px; height:36px; background:white; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--blue); font-weight:700; }
+.header-title { font-size:15px; font-weight:700; }
+.header-sub { font-size:11px; opacity:0.85; }
+.header-right { display:flex; align-items:center; gap:12px; }
+.header-user { text-align:right; }
+.header-user .name { font-size:13px; font-weight:600; }
+.header-user .role { font-size:10px; opacity:0.8; }
+.header-avatar { width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,0.2); display:flex; align-items:center; justify-content:center; font-size:16px; }
+
+/* Patient Card */
+.patient-card { background:var(--card); margin:12px; border-radius:var(--radius); box-shadow:0 2px 8px rgba(0,0,0,0.06); overflow:hidden; }
+.patient-info { padding:14px 16px; display:flex; align-items:center; gap:14px; }
+.patient-avatar { width:50px; height:50px; border-radius:12px; background:var(--blue-light); display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; }
+.patient-details { flex:1; }
+.patient-details .bed { font-size:12px; color:var(--gray); }
+.patient-details .bed-num { font-size:20px; font-weight:800; color:var(--blue); }
+.patient-details .meta { font-size:11px; color:var(--gray); margin-top:2px; }
+.patient-name { font-size:16px; font-weight:700; }
+.patient-right { text-align:right; }
+.urgency-badge { padding:4px 12px; border-radius:6px; font-size:12px; font-weight:700; background:var(--red); color:white; }
+.urgency-label { font-size:10px; color:var(--gray); margin-bottom:2px; }
+
+/* Quick Actions */
+.quick-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:0 12px; margin-bottom:12px; }
+.quick-btn { background:linear-gradient(135deg,#2563EB,#1D4ED8); color:white; border:none; border-radius:var(--radius); padding:16px; display:flex; align-items:center; gap:12px; cursor:pointer; font-size:14px; font-weight:600; transition:transform 0.15s; }
+.quick-btn:active { transform:scale(0.97); }
+.quick-btn .icon { width:40px; height:40px; background:rgba(255,255,255,0.2); border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+.quick-btn .label { font-size:14px; font-weight:600; }
+.quick-btn .desc { font-size:11px; opacity:0.85; font-weight:400; }
+
+/* Section */
+.section { background:var(--card); margin:0 12px 12px; border-radius:var(--radius); box-shadow:0 2px 8px rgba(0,0,0,0.06); overflow:hidden; }
+.section-header { padding:12px 16px; border-bottom:1px solid #F3F4F6; display:flex; align-items:center; justify-content:space-between; }
+.section-title { font-size:15px; font-weight:700; display:flex; align-items:center; gap:8px; }
+.section-more { font-size:12px; color:var(--blue); cursor:pointer; }
+
+/* Task List */
+.task-item { padding:12px 16px; border-bottom:1px solid #F3F4F6; display:flex; align-items:center; gap:12px; }
+.task-item:last-child { border-bottom:none; }
+.task-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+.task-icon.urgent { background:var(--red-light); color:var(--red); }
+.task-icon.warning { background:var(--orange-light); color:var(--orange); }
+.task-icon.info { background:var(--blue-light); color:var(--blue); }
+.task-icon.success { background:var(--green-light); color:var(--green); }
+.task-body { flex:1; min-width:0; }
+.task-title { font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px; }
+.task-tag { padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700; }
+.task-tag.urgent { background:var(--red); color:white; }
+.task-tag.warning { background:var(--orange); color:white; }
+.task-desc { font-size:12px; color:var(--gray); margin-top:2px; }
+.task-timer { font-family:monospace; font-size:12px; font-weight:600; white-space:nowrap; }
+.task-timer.urgent { color:var(--red); }
+.task-timer.warning { color:var(--orange); }
+.task-timer.normal { color:var(--green); }
+.task-actions { display:flex; gap:6px; }
+.task-btn { padding:6px 14px; border-radius:6px; font-size:12px; font-weight:600; cursor:pointer; border:none; transition:all 0.15s; }
+.task-btn.accept { background:var(--blue); color:white; }
+.task-btn.accept:hover { background:var(--blue-dark); }
+.task-btn.complete { background:var(--green); color:white; }
+.task-btn.complete:hover { background:#15803D; }
+
+/* Alert List */
+.alert-item { padding:10px 16px; border-bottom:1px solid #F3F4F6; display:flex; align-items:center; gap:10px; font-size:13px; }
+.alert-item:last-child { border-bottom:none; }
+.alert-icon { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; flex-shrink:0; }
+.alert-icon.critical { background:var(--red-light); color:var(--red); }
+.alert-icon.high { background:var(--orange-light); color:var(--orange); }
+.alert-icon.medium { background:var(--yellow-light); color:var(--yellow); }
+.alert-icon.low { background:var(--blue-light); color:var(--blue); }
+.alert-body { flex:1; min-width:0; }
+.alert-desc { font-size:13px; line-height:1.4; }
+.alert-meta { font-size:11px; color:var(--gray); margin-top:2px; }
+.alert-badge { padding:2px 8px; border-radius:4px; font-size:10px; font-weight:700; white-space:nowrap; }
+.alert-badge.critical { background:var(--red); color:white; }
+.alert-badge.high { background:var(--orange); color:white; }
+.alert-badge.medium { background:var(--yellow); color:white; }
+.alert-badge.low { background:var(--blue-light); color:var(--blue); }
+.alert-time { font-size:11px; color:var(--gray); white-space:nowrap; }
+
+/* Bottom Nav */
+.bottom-nav { position:fixed; bottom:0; left:50%; transform:translateX(-50%); width:100%; max-width:430px; background:var(--card); border-top:1px solid #E5E7EB; display:flex; z-index:100; }
+.nav-item { flex:1; display:flex; flex-direction:column; align-items:center; padding:8px 0 6px; font-size:10px; color:var(--gray); cursor:pointer; transition:color 0.15s; text-decoration:none; }
+.nav-item.active { color:var(--blue); }
+.nav-item .nav-icon { font-size:20px; margin-bottom:2px; }
+
+/* Quick nav grid */
+.quick-nav { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; padding:0 12px 12px; }
+.nav-grid-item { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 4px; background:var(--card); border-radius:var(--radius); box-shadow:0 1px 4px rgba(0,0,0,0.05); cursor:pointer; transition:transform 0.15s; text-decoration:none; color:var(--text); }
+.nav-grid-item:active { transform:scale(0.96); }
+.nav-grid-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; }
+.nav-grid-icon.red { background:var(--red-light); color:var(--red); }
+.nav-grid-icon.blue { background:var(--blue-light); color:var(--blue); }
+.nav-grid-icon.green { background:var(--green-light); color:var(--green); }
+.nav-grid-icon.orange { background:var(--orange-light); color:var(--orange); }
+.nav-grid-label { font-size:12px; font-weight:500; text-align:center; }
+
+/* Refresh indicator */
+.refresh-bar { text-align:center; padding:6px; font-size:11px; color:var(--gray); background:var(--card); margin:12px 12px 0; border-radius:var(--radius); box-shadow:0 1px 4px rgba(0,0,0,0.05); }
+.refresh-bar .dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--green); margin-right:4px; animation:pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-logo">🏥</div>
+    <div>
+      <div class="header-title">CCERRP 重症信息平台</div>
+      <div class="header-sub">床旁移动端</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="header-user">
+      <div class="name">张医师</div>
+      <div class="role">ICU 医师</div>
+    </div>
+    <div class="header-avatar">👨‍⚕️</div>
+  </div>
+</div>
+
+<!-- Patient Card -->
+<div class="patient-card">
+  <div class="patient-info">
+    <div class="patient-avatar">🛏️</div>
+    <div class="patient-details">
+      <div class="bed">床位</div>
+      <div class="bed-num">ICU-05-03</div>
+      <div class="meta">病案号 202500123456</div>
+    </div>
+    <div style="flex:1;">
+      <div class="patient-name">患者 王XX</div>
+      <div class="meta">入院时间 2025-05-20 08:30</div>
+    </div>
+    <div class="patient-right">
+      <div class="urgency-label">紧急程度</div>
+      <div class="urgency-badge">紧急</div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="quick-actions">
+  <button class="quick-btn" onclick="showToast('打开扫码功能')">
+    <div class="icon">📷</div>
+    <div><div class="label">扫码绑定设备</div><div class="desc">扫描设备二维码<br>快速绑定</div></div>
+  </button>
+  <button class="quick-btn" onclick="showToast('打开患者确认')">
+    <div class="icon">👤</div>
+    <div><div class="label">扫码确认患者</div><div class="desc">扫描腕带/二维码<br>确认患者身份</div></div>
+  </button>
+</div>
+
+<!-- Refresh Bar -->
+<div class="refresh-bar"><span class="dot"></span>数据每30秒自动刷新 · 上次更新 <span id="last-update">09:41</span></div>
+
+<!-- My Tasks -->
+<div class="section">
+  <div class="section-header">
+    <div class="section-title">📋 我的任务</div>
+    <div class="section-more">查看全部 ›</div>
+  </div>
+  <div id="task-list">
+    <div class="task-item">
+      <div class="task-icon urgent">📋</div>
+      <div class="task-body">
+        <div class="task-title">床旁评估 <span class="task-tag urgent">紧急</span></div>
+        <div class="task-desc">对患者进行床旁综合评估</div>
+      </div>
+      <div class="task-timer urgent">00:15:32</div>
+      <div class="task-actions">
+        <button class="task-btn accept" onclick="showToast('已接受任务')">接受</button>
+        <button class="task-btn complete" onclick="showToast('任务已完成')">完成</button>
+      </div>
+    </div>
+    <div class="task-item">
+      <div class="task-icon warning">⏰</div>
+      <div class="task-body">
+        <div class="task-title">定时复核</div>
+        <div class="task-desc">血流动力学定时复核（2小时）</div>
+      </div>
+      <div class="task-timer warning">01:45:30</div>
+      <div class="task-actions">
+        <button class="task-btn accept" onclick="showToast('已接受任务')">接受</button>
+        <button class="task-btn complete" onclick="showToast('任务已完成')">完成</button>
+      </div>
+    </div>
+    <div class="task-item">
+      <div class="task-icon success">🔗</div>
+      <div class="task-body">
+        <div class="task-title">设备绑定</div>
+        <div class="task-desc">呼吸机设备绑定</div>
+      </div>
+      <div class="task-timer normal">03:15:45</div>
+      <div class="task-actions">
+        <button class="task-btn accept" onclick="showToast('已接受任务')">接受</button>
+        <button class="task-btn complete" onclick="showToast('任务已完成')">完成</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Alerts -->
+<div class="section">
+  <div class="section-header">
+    <div class="section-title">🔔 告警提醒</div>
+    <div class="section-more">查看全部 ›</div>
+  </div>
+  <div id="alert-list">
+    <div class="alert-item">
+      <div class="alert-icon critical">⚠️</div>
+      <div class="alert-body">
+        <div class="alert-desc">床位 ICU-05-03 患者心率过速：128次/分</div>
+      </div>
+      <span class="alert-badge critical">紧急</span>
+      <span class="alert-time">09:39</span>
+    </div>
+    <div class="alert-item">
+      <div class="alert-icon high">⚠️</div>
+      <div class="alert-body">
+        <div class="alert-desc">床位 ICU-05-02 呼吸机高压报警</div>
+      </div>
+      <span class="alert-badge high">重要</span>
+      <span class="alert-time">09:37</span>
+    </div>
+    <div class="alert-item">
+      <div class="alert-icon medium">⚠️</div>
+      <div class="alert-body">
+        <div class="alert-desc">床位 ICU-05-01 血氧饱和度偏低：92%</div>
+      </div>
+      <span class="alert-badge medium">警告</span>
+      <span class="alert-time">09:35</span>
+    </div>
+    <div class="alert-item">
+      <div class="alert-icon low">ℹ️</div>
+      <div class="alert-body">
+        <div class="alert-desc">床位 ICU-05-04 输液泵电量低</div>
+      </div>
+      <span class="alert-badge low">提示</span>
+      <span class="alert-time">09:32</span>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Nav Grid -->
+<div class="quick-nav">
+  <a class="nav-grid-item" onclick="showToast('呼叫RRT')">
+    <div class="nav-grid-icon red">📞</div>
+    <div class="nav-grid-label">呼叫RRT</div>
+  </a>
+  <a class="nav-grid-item" href="/consultation-apply">
+    <div class="nav-grid-icon blue">👥</div>
+    <div class="nav-grid-label">申请会诊</div>
+  </a>
+  <a class="nav-grid-item" onclick="showToast('打开相机')">
+    <div class="nav-grid-icon green">📷</div>
+    <div class="nav-grid-label">拍照上传</div>
+  </a>
+  <a class="nav-grid-item" href="/clinical-task-center">
+    <div class="nav-grid-icon orange">📝</div>
+    <div class="nav-grid-label">待办事项</div>
+  </a>
+</div>
+
+<!-- Bottom Nav -->
+<nav class="bottom-nav">
+  <a class="nav-item active" href="/mobile-pda"><span class="nav-icon">🏠</span>首页</a>
+  <a class="nav-item" href="/clinical-task-center"><span class="nav-icon">📋</span>任务</a>
+  <a class="nav-item" href="/notification-center"><span class="nav-icon">🔔</span>告警</a>
+  <a class="nav-item" onclick="showToast('个人中心')"><span class="nav-icon">👤</span>我</a>
+</nav>
+
+<!-- Toast -->
+<div id="toast" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.8);color:white;padding:10px 20px;border-radius:8px;font-size:13px;font-weight:600;z-index:999;display:none;"></div>
+
+<script>
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(function() { t.style.display = 'none'; }, 2000);
+}
+
+// Update time
+function updateTime() {
+  var now = new Date();
+  var h = String(now.getHours()).padStart(2, '0');
+  var m = String(now.getMinutes()).padStart(2, '0');
+  document.getElementById('last-update').textContent = h + ':' + m;
+}
+updateTime();
+setInterval(updateTime, 30000);
+</script>
+</body>
+</html>

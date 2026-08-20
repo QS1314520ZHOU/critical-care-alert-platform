@@ -13,8 +13,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...application.lifecycle_service import OptimisticLockError
+from ...domain.audit import AuditEvent
 from ...domain.clinical_data import ClinicalDataItem
 from ...domain.clinical_task import ClinicalTask
+from ...domain.data_scope import DataScope
 from ...domain.delivery import DeliveryRecord
 from ...domain.enums import NotificationStatus, RiskEventStatus, TaskStatus
 from ...domain.event_generation.receipt import EventGenerationReceipt
@@ -28,39 +30,82 @@ from ...domain.event_history import (
 from ...domain.import_session import ImportRow, ImportRowStatus, ImportSession, ImportStatus
 from ...domain.notification import InAppNotification
 from ...domain.patient_record import EncounterRecord, PatientRecord
+from ...domain.rbac import Permission, Role, UserRole
 from ...domain.repository import (
     DuplicateNotificationError,
     DuplicateReceiptError,
 )
 from ...domain.risk_event import RiskEvent
+from ...domain.rrt import RrtCall, RrtTimelineEntry
+from ...domain.scoring_rule import GoldStandardCase, RuleApprovalRecord, RuleLifecycleStatus, ScoringRuleVersion
 from . import models
 from .converters import (
     ack_to_row,
     action_to_row,
+    audit_to_row,
+    cart_check_record_to_row,
+    cart_item_to_row,
     clinical_data_to_row,
+    consultation_timeline_to_row,
+    consultation_to_row,
+    data_scope_to_row,
     delivery_to_row,
+    emergency_cart_to_row,
     encounter_to_row,
     escalation_to_row,
+    icu_bed_to_row,
+    icu_transfer_timeline_to_row,
+    icu_transfer_to_row,
     notification_to_row,
     patient_to_row,
+    permission_to_row,
     receipt_to_row,
     reopen_to_row,
+    rescue_record_to_row,
+    rescue_team_to_row,
+    rescue_timeline_to_row,
     review_to_row,
     risk_event_to_row,
+    role_to_row,
     row_to_ack,
     row_to_action,
+    row_to_audit,
+    row_to_cart_check_record,
+    row_to_cart_item,
     row_to_clinical_data,
+    row_to_consultation,
+    row_to_consultation_timeline,
+    row_to_data_scope,
     row_to_delivery,
+    row_to_emergency_cart,
     row_to_encounter,
     row_to_escalation,
+    row_to_icu_bed,
+    row_to_icu_transfer,
+    row_to_icu_transfer_timeline,
     row_to_notification,
     row_to_patient,
+    row_to_permission,
     row_to_receipt,
     row_to_reopen,
+    row_to_rescue_record,
+    row_to_rescue_team,
+    row_to_rescue_timeline,
     row_to_review,
     row_to_risk_event,
+    row_to_role,
+    row_to_rrt_call,
+    row_to_rrt_timeline,
     row_to_task,
+    row_to_transfer_assessment,
+    row_to_transfer_assessment_timeline,
+    row_to_user_role,
+    rrt_call_to_row,
+    rrt_timeline_to_row,
     task_to_row,
+    transfer_assessment_timeline_to_row,
+    transfer_assessment_to_row,
+    user_role_to_row,
 )
 
 # Terminal statuses for risk events
@@ -1089,3 +1134,1142 @@ class PGImportSessionRepository:
                 row.confirmed_at = confirmed_at
             if version is not None:
                 row.version = version
+
+
+# ---------------------------------------------------------------------------
+# RBAC PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGDataScopeRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, scope: DataScope) -> str:
+        row = data_scope_to_row(scope)
+        await self._session.merge(row)
+        await self._session.flush()
+        return scope.scope_id
+
+    async def find_by_id(self, scope_id: str) -> DataScope | None:
+        stmt = select(models.DataScopeRow).where(
+            models.DataScopeRow.scope_id == scope_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_data_scope(row) if row else None
+
+    async def list_by_organization(self, org_id: str) -> list[DataScope]:
+        stmt = (
+            select(models.DataScopeRow)
+            .where(
+                models.DataScopeRow.organization_id == org_id,
+            )
+            .order_by(models.DataScopeRow.created_at)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_data_scope(r) for r in result.scalars().all()]
+
+    async def delete(self, scope_id: str) -> bool:
+        stmt = select(models.DataScopeRow).where(
+            models.DataScopeRow.scope_id == scope_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGRoleRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, role: Role) -> str:
+        row = role_to_row(role)
+        await self._session.merge(row)
+        await self._session.flush()
+        return role.role_id
+
+    async def find_by_id(self, role_id: str) -> Role | None:
+        stmt = select(models.RoleRow).where(models.RoleRow.role_id == role_id)
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_role(row) if row else None
+
+    async def list_all(self, org_id: str = "") -> list[Role]:
+        stmt = select(models.RoleRow)
+        if org_id:
+            stmt = stmt.where(models.RoleRow.organization_id == org_id)
+        stmt = stmt.order_by(models.RoleRow.name)
+        result = await self._session.execute(stmt)
+        return [row_to_role(r) for r in result.scalars().all()]
+
+    async def delete(self, role_id: str) -> bool:
+        stmt = select(models.RoleRow).where(models.RoleRow.role_id == role_id)
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGUserRoleRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, assignment: UserRole) -> str:
+        row = user_role_to_row(assignment)
+        await self._session.merge(row)
+        await self._session.flush()
+        return assignment.assignment_id
+
+    async def list_by_user(self, user_id: str) -> list[UserRole]:
+        stmt = select(models.UserRoleRow).where(
+            models.UserRoleRow.user_id == user_id,
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_user_role(r) for r in result.scalars().all()]
+
+    async def list_by_role(self, role_id: str) -> list[UserRole]:
+        stmt = select(models.UserRoleRow).where(
+            models.UserRoleRow.role_id == role_id,
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_user_role(r) for r in result.scalars().all()]
+
+    async def delete(self, assignment_id: str) -> bool:
+        stmt = select(models.UserRoleRow).where(
+            models.UserRoleRow.assignment_id == assignment_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGPermissionRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, perm: Permission) -> str:
+        row = permission_to_row(perm)
+        await self._session.merge(row)
+        await self._session.flush()
+        return perm.permission_id
+
+    async def find_by_id(self, perm_id: str) -> Permission | None:
+        stmt = select(models.PermissionRow).where(
+            models.PermissionRow.permission_id == perm_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_permission(row) if row else None
+
+    async def list_by_role(self, role_id: str) -> list[Permission]:
+        stmt = select(models.PermissionRow).where(
+            models.PermissionRow.role_id == role_id,
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_permission(r) for r in result.scalars().all()]
+
+    async def list_all(self) -> list[Permission]:
+        stmt = select(models.PermissionRow).order_by(models.PermissionRow.code)
+        result = await self._session.execute(stmt)
+        return [row_to_permission(r) for r in result.scalars().all()]
+
+
+class PGAuditRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, event: AuditEvent) -> str:
+        row = audit_to_row(event)
+        await self._session.merge(row)
+        await self._session.flush()
+        return event.event_id
+
+    async def find_by_id(self, event_id: str) -> AuditEvent | None:
+        stmt = select(models.AuditEventRow).where(
+            models.AuditEventRow.event_id == event_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_audit(row) if row else None
+
+    async def list_events(
+        self,
+        organization_id: str = "",
+        actor_id: str = "",
+        action: str = "",
+        resource_type: str = "",
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[AuditEvent]:
+        stmt = select(models.AuditEventRow)
+        if organization_id:
+            stmt = stmt.where(models.AuditEventRow.organization_id == organization_id)
+        if actor_id:
+            stmt = stmt.where(models.AuditEventRow.actor_id == actor_id)
+        if action:
+            stmt = stmt.where(models.AuditEventRow.action == action)
+        if resource_type:
+            stmt = stmt.where(models.AuditEventRow.resource_type == resource_type)
+        stmt = stmt.order_by(models.AuditEventRow.timestamp.desc())
+        stmt = stmt.offset(offset).limit(limit)
+        result = await self._session.execute(stmt)
+        return [row_to_audit(r) for r in result.scalars().all()]
+
+
+# ---------------------------------------------------------------------------
+# M5 RRT/MET PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGRrtCallRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, call: RrtCall) -> str:
+        row = rrt_call_to_row(call)
+        await self._session.merge(row)
+        await self._session.flush()
+        return call.call_id
+
+    async def find_by_id(self, call_id: str) -> RrtCall | None:
+        stmt = select(models.RrtCallRow).where(
+            models.RrtCallRow.call_id == call_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_rrt_call(row) if row else None
+
+    async def list_by_organization(
+        self,
+        org_id: str,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[RrtCall]:
+        stmt = select(models.RrtCallRow).where(
+            models.RrtCallRow.organization_id == org_id,
+        )
+        if status:
+            stmt = stmt.where(models.RrtCallRow.status == status)
+        stmt = stmt.order_by(models.RrtCallRow.created_at.desc())
+        stmt = stmt.offset(offset).limit(limit)
+        result = await self._session.execute(stmt)
+        return [row_to_rrt_call(r) for r in result.scalars().all()]
+
+    async def update(self, call: RrtCall) -> None:
+        row = rrt_call_to_row(call)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, call_id: str) -> bool:
+        stmt = select(models.RrtCallRow).where(
+            models.RrtCallRow.call_id == call_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGRrtTimelineRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, entry: RrtTimelineEntry) -> str:
+        row = rrt_timeline_to_row(entry)
+        await self._session.merge(row)
+        await self._session.flush()
+        return entry.entry_id
+
+    async def list_by_call(self, call_id: str) -> list[RrtTimelineEntry]:
+        stmt = (
+            select(models.RrtTimelineRow)
+            .where(
+                models.RrtTimelineRow.call_id == call_id,
+            )
+            .order_by(models.RrtTimelineRow.timestamp)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_rrt_timeline(r) for r in result.scalars().all()]
+
+    async def delete(self, entry_id: str) -> bool:
+        stmt = select(models.RrtTimelineRow).where(
+            models.RrtTimelineRow.entry_id == entry_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# M5 Consultation PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGConsultationRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, consultation: object) -> str:
+        row = consultation_to_row(consultation)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(consultation, "consultation_id", "")
+
+    async def find_by_id(self, consultation_id: str) -> object | None:
+        stmt = select(models.ConsultationRow).where(
+            models.ConsultationRow.consultation_id == consultation_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_consultation(row) if row else None
+
+    async def list_by_organization(
+        self,
+        org_id: str,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[object]:
+        stmt = select(models.ConsultationRow).where(
+            models.ConsultationRow.organization_id == org_id,
+        )
+        if status:
+            stmt = stmt.where(models.ConsultationRow.status == status)
+        stmt = stmt.order_by(models.ConsultationRow.created_at.desc())
+        stmt = stmt.offset(offset).limit(limit)
+        result = await self._session.execute(stmt)
+        return [row_to_consultation(r) for r in result.scalars().all()]
+
+    async def update(self, consultation: object) -> None:
+        row = consultation_to_row(consultation)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, consultation_id: str) -> bool:
+        stmt = select(models.ConsultationRow).where(
+            models.ConsultationRow.consultation_id == consultation_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGConsultationTimelineRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, entry: object) -> str:
+        row = consultation_timeline_to_row(entry)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(entry, "entry_id", "")
+
+    async def list_by_consultation(self, cid: str) -> list[object]:
+        stmt = (
+            select(models.ConsultationTimelineRow)
+            .where(
+                models.ConsultationTimelineRow.consultation_id == cid,
+            )
+            .order_by(models.ConsultationTimelineRow.timestamp)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_consultation_timeline(r) for r in result.scalars().all()]
+
+    async def delete(self, entry_id: str) -> bool:
+        stmt = select(models.ConsultationTimelineRow).where(
+            models.ConsultationTimelineRow.entry_id == entry_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# M5 ICU Transfer PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGIcuTransferRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, transfer: object) -> str:
+        row = icu_transfer_to_row(transfer)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(transfer, "transfer_id", "")
+
+    async def find_by_id(self, transfer_id: str) -> object | None:
+        stmt = select(models.IcuTransferRow).where(
+            models.IcuTransferRow.transfer_id == transfer_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_icu_transfer(row) if row else None
+
+    async def list_by_organization(
+        self,
+        org_id: str,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[object]:
+        stmt = select(models.IcuTransferRow).where(
+            models.IcuTransferRow.organization_id == org_id,
+        )
+        if status:
+            stmt = stmt.where(models.IcuTransferRow.status == status)
+        stmt = stmt.order_by(models.IcuTransferRow.created_at.desc())
+        stmt = stmt.offset(offset).limit(limit)
+        result = await self._session.execute(stmt)
+        return [row_to_icu_transfer(r) for r in result.scalars().all()]
+
+    async def update(self, transfer: object) -> None:
+        row = icu_transfer_to_row(transfer)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, transfer_id: str) -> bool:
+        stmt = select(models.IcuTransferRow).where(
+            models.IcuTransferRow.transfer_id == transfer_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGIcuTransferTimelineRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, entry: object) -> str:
+        row = icu_transfer_timeline_to_row(entry)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(entry, "entry_id", "")
+
+    async def list_by_transfer(self, tid: str) -> list[object]:
+        stmt = (
+            select(models.IcuTransferTimelineRow)
+            .where(
+                models.IcuTransferTimelineRow.transfer_id == tid,
+            )
+            .order_by(models.IcuTransferTimelineRow.timestamp)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_icu_transfer_timeline(r) for r in result.scalars().all()]
+
+    async def delete(self, entry_id: str) -> bool:
+        stmt = select(models.IcuTransferTimelineRow).where(
+            models.IcuTransferTimelineRow.entry_id == entry_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# M5 ICU Bed Pool PG Repository
+# ---------------------------------------------------------------------------
+
+
+class PGIcuBedRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, bed: object) -> str:
+        row = icu_bed_to_row(bed)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(bed, "bed_id", "")
+
+    async def find_by_id(self, bed_id: str) -> object | None:
+        stmt = select(models.IcuBedRow).where(
+            models.IcuBedRow.bed_id == bed_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_icu_bed(row) if row else None
+
+    async def list_by_facility(
+        self,
+        facility_id: str,
+        status: str | None = None,
+    ) -> list[object]:
+        stmt = select(models.IcuBedRow).where(
+            models.IcuBedRow.facility_id == facility_id,
+        )
+        if status:
+            stmt = stmt.where(models.IcuBedRow.status == status)
+        stmt = stmt.order_by(models.IcuBedRow.bed_number)
+        result = await self._session.execute(stmt)
+        return [row_to_icu_bed(r) for r in result.scalars().all()]
+
+    async def update(self, bed: object) -> None:
+        row = icu_bed_to_row(bed)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, bed_id: str) -> bool:
+        stmt = select(models.IcuBedRow).where(models.IcuBedRow.bed_id == bed_id)
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# M5 Transfer Assessment PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGTransferAssessmentRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, assessment: object) -> str:
+        row = transfer_assessment_to_row(assessment)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(assessment, "assessment_id", "")
+
+    async def find_by_id(self, assessment_id: str) -> object | None:
+        stmt = select(models.TransferAssessmentRow).where(
+            models.TransferAssessmentRow.assessment_id == assessment_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_transfer_assessment(row) if row else None
+
+    async def list_by_organization(
+        self,
+        org_id: str,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[object]:
+        stmt = select(models.TransferAssessmentRow).where(
+            models.TransferAssessmentRow.organization_id == org_id,
+        )
+        if status:
+            stmt = stmt.where(models.TransferAssessmentRow.status == status)
+        stmt = stmt.order_by(models.TransferAssessmentRow.created_at.desc())
+        stmt = stmt.offset(offset).limit(limit)
+        result = await self._session.execute(stmt)
+        return [row_to_transfer_assessment(r) for r in result.scalars().all()]
+
+    async def update(self, assessment: object) -> None:
+        row = transfer_assessment_to_row(assessment)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, assessment_id: str) -> bool:
+        stmt = select(models.TransferAssessmentRow).where(
+            models.TransferAssessmentRow.assessment_id == assessment_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGTransferAssessmentTimelineRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, entry: object) -> str:
+        row = transfer_assessment_timeline_to_row(entry)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(entry, "entry_id", "")
+
+    async def list_by_assessment(self, aid: str) -> list[object]:
+        stmt = (
+            select(models.TransferAssessmentTimelineRow)
+            .where(
+                models.TransferAssessmentTimelineRow.assessment_id == aid,
+            )
+            .order_by(models.TransferAssessmentTimelineRow.timestamp)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_transfer_assessment_timeline(r) for r in result.scalars().all()]
+
+    async def delete(self, entry_id: str) -> bool:
+        stmt = select(models.TransferAssessmentTimelineRow).where(
+            models.TransferAssessmentTimelineRow.entry_id == entry_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# M5 Rescue Record PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGRescueRecordRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, record: object) -> str:
+        row = rescue_record_to_row(record)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(record, "record_id", "")
+
+    async def find_by_id(self, record_id: str) -> object | None:
+        stmt = select(models.RescueRecordRow).where(
+            models.RescueRecordRow.record_id == record_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_rescue_record(row) if row else None
+
+    async def list_by_organization(
+        self,
+        org_id: str,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[object]:
+        stmt = select(models.RescueRecordRow).where(
+            models.RescueRecordRow.organization_id == org_id,
+        )
+        if status:
+            stmt = stmt.where(models.RescueRecordRow.status == status)
+        stmt = stmt.order_by(models.RescueRecordRow.created_at.desc())
+        stmt = stmt.offset(offset).limit(limit)
+        result = await self._session.execute(stmt)
+        return [row_to_rescue_record(r) for r in result.scalars().all()]
+
+    async def update(self, record: object) -> None:
+        row = rescue_record_to_row(record)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, record_id: str) -> bool:
+        stmt = select(models.RescueRecordRow).where(
+            models.RescueRecordRow.record_id == record_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGRescueTimelineRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, entry: object) -> str:
+        row = rescue_timeline_to_row(entry)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(entry, "entry_id", "")
+
+    async def list_by_record(self, record_id: str) -> list[object]:
+        stmt = (
+            select(models.RescueTimelineRow)
+            .where(
+                models.RescueTimelineRow.record_id == record_id,
+            )
+            .order_by(models.RescueTimelineRow.timestamp)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_rescue_timeline(r) for r in result.scalars().all()]
+
+    async def delete(self, entry_id: str) -> bool:
+        stmt = select(models.RescueTimelineRow).where(
+            models.RescueTimelineRow.entry_id == entry_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGRescueTeamRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, member: object) -> str:
+        row = rescue_team_to_row(member)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(member, "member_id", "")
+
+    async def list_by_record(self, record_id: str) -> list[object]:
+        stmt = (
+            select(models.RescueTeamRow)
+            .where(
+                models.RescueTeamRow.record_id == record_id,
+            )
+            .order_by(models.RescueTeamRow.joined_at)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_rescue_team(r) for r in result.scalars().all()]
+
+    async def delete(self, member_id: str) -> bool:
+        stmt = select(models.RescueTeamRow).where(
+            models.RescueTeamRow.member_id == member_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# M5 Emergency Cart PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGEmergencyCartRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, cart: object) -> str:
+        row = emergency_cart_to_row(cart)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(cart, "cart_id", "")
+
+    async def find_by_id(self, cart_id: str) -> object | None:
+        stmt = select(models.EmergencyCartRow).where(
+            models.EmergencyCartRow.cart_id == cart_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return row_to_emergency_cart(row) if row else None
+
+    async def list_by_facility(
+        self,
+        facility_id: str,
+        status: str | None = None,
+    ) -> list[object]:
+        stmt = select(models.EmergencyCartRow).where(
+            models.EmergencyCartRow.facility_id == facility_id,
+        )
+        if status:
+            stmt = stmt.where(models.EmergencyCartRow.status == status)
+        stmt = stmt.order_by(models.EmergencyCartRow.cart_number)
+        result = await self._session.execute(stmt)
+        return [row_to_emergency_cart(r) for r in result.scalars().all()]
+
+    async def update(self, cart: object) -> None:
+        row = emergency_cart_to_row(cart)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, cart_id: str) -> bool:
+        stmt = select(models.EmergencyCartRow).where(
+            models.EmergencyCartRow.cart_id == cart_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGCartItemRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, item: object) -> str:
+        row = cart_item_to_row(item)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(item, "item_id", "")
+
+    async def list_by_cart(self, cart_id: str) -> list[object]:
+        stmt = (
+            select(models.CartItemRow)
+            .where(
+                models.CartItemRow.cart_id == cart_id,
+            )
+            .order_by(models.CartItemRow.item_name)
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_cart_item(r) for r in result.scalars().all()]
+
+    async def update(self, item: object) -> None:
+        row = cart_item_to_row(item)
+        await self._session.merge(row)
+        await self._session.flush()
+
+    async def delete(self, item_id: str) -> bool:
+        stmt = select(models.CartItemRow).where(
+            models.CartItemRow.item_id == item_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+class PGCartCheckRecordRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, record: object) -> str:
+        row = cart_check_record_to_row(record)
+        await self._session.merge(row)
+        await self._session.flush()
+        return getattr(record, "record_id", "")
+
+    async def list_by_cart(self, cart_id: str) -> list[object]:
+        stmt = (
+            select(models.CartCheckRecordRow)
+            .where(
+                models.CartCheckRecordRow.cart_id == cart_id,
+            )
+            .order_by(models.CartCheckRecordRow.checked_at.desc())
+        )
+        result = await self._session.execute(stmt)
+        return [row_to_cart_check_record(r) for r in result.scalars().all()]
+
+    async def delete(self, record_id: str) -> bool:
+        stmt = select(models.CartCheckRecordRow).where(
+            models.CartCheckRecordRow.record_id == record_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self._session.delete(row)
+        return True
+
+
+# ---------------------------------------------------------------------------
+# M8 Scoring Rule PG Repositories
+# ---------------------------------------------------------------------------
+
+
+class PGScoringRuleRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, rule: ScoringRuleVersion) -> str:
+        row = models.ScoringRuleRow(
+            rule_id=rule.rule_id,
+            version=rule.version,
+            rule_name=rule.rule_name,
+            rule_type=rule.rule_type,
+            score_system=rule.score_system,
+            config_json=rule.config_json,
+            content_hash=rule.content_hash,
+            description=rule.description,
+            authority=rule.authority,
+            authority_reference=rule.authority_reference,
+            clinical_evidence=rule.clinical_evidence,
+            methodology=rule.methodology,
+            organization_id=rule.organization_id,
+            facility_ids=rule.facility_ids,
+            lifecycle_status=rule.lifecycle_status.value,
+            is_active=rule.is_active,
+            created_by=rule.created_by,
+            created_at=rule.created_at,
+            submitted_by=rule.submitted_by,
+            submitted_at=rule.submitted_at,
+            reviewed_by=rule.reviewed_by,
+            reviewed_at=rule.reviewed_at,
+            approved_by=rule.approved_by,
+            approved_at=rule.approved_at,
+            retired_by=rule.retired_by,
+            retired_at=rule.retired_at,
+            review_comment=rule.review_comment,
+            rejection_reason=rule.rejection_reason,
+            verification_status=rule.verification_status,
+            blocked_reasons=rule.blocked_reasons,
+        )
+        await self._session.merge(row)
+        await self._session.flush()
+        return rule.rule_id
+
+    async def find_by_id(
+        self,
+        rule_id: str,
+        version: int,
+    ) -> ScoringRuleVersion | None:
+        stmt = select(models.ScoringRuleRow).where(
+            models.ScoringRuleRow.rule_id == rule_id,
+            models.ScoringRuleRow.version == version,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return _row_to_scoring_rule(row) if row else None
+
+    async def find_active_version(
+        self,
+        rule_id: str,
+    ) -> ScoringRuleVersion | None:
+        stmt = select(models.ScoringRuleRow).where(
+            models.ScoringRuleRow.rule_id == rule_id,
+            models.ScoringRuleRow.is_active,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return _row_to_scoring_rule(row) if row else None
+
+    async def list_rules(
+        self,
+        organization_id: str = "",
+        status: str | None = None,
+        rule_type: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[ScoringRuleVersion]:
+        stmt = select(models.ScoringRuleRow)
+        if organization_id:
+            stmt = stmt.where(
+                models.ScoringRuleRow.organization_id == organization_id,
+            )
+        if status:
+            stmt = stmt.where(models.ScoringRuleRow.lifecycle_status == status)
+        if rule_type:
+            stmt = stmt.where(models.ScoringRuleRow.rule_type == rule_type)
+        stmt = (
+            stmt.order_by(
+                models.ScoringRuleRow.created_at.desc(),
+                models.ScoringRuleRow.version.desc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+        result = await self._session.execute(stmt)
+        return [_row_to_scoring_rule(r) for r in result.scalars().all()]
+
+    async def count_rules(
+        self,
+        organization_id: str = "",
+        status: str | None = None,
+    ) -> int:
+        stmt = select(func.count()).select_from(models.ScoringRuleRow)
+        if organization_id:
+            stmt = stmt.where(
+                models.ScoringRuleRow.organization_id == organization_id,
+            )
+        if status:
+            stmt = stmt.where(models.ScoringRuleRow.lifecycle_status == status)
+        result = await self._session.execute(stmt)
+        return result.scalar_one()
+
+    async def list_versions(self, rule_id: str) -> list[ScoringRuleVersion]:
+        stmt = (
+            select(models.ScoringRuleRow)
+            .where(models.ScoringRuleRow.rule_id == rule_id)
+            .order_by(models.ScoringRuleRow.version)
+        )
+        result = await self._session.execute(stmt)
+        return [_row_to_scoring_rule(r) for r in result.scalars().all()]
+
+
+class PGRuleApprovalRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, record: RuleApprovalRecord) -> str:
+        row = models.RuleApprovalRow(
+            record_id=record.record_id,
+            rule_id=record.rule_id,
+            version=record.version,
+            action=record.action,
+            actor_id=record.actor_id,
+            actor_name=record.actor_name,
+            comment=record.comment,
+            timestamp=record.timestamp,
+        )
+        await self._session.merge(row)
+        await self._session.flush()
+        return record.record_id
+
+    async def list_by_rule(
+        self,
+        rule_id: str,
+        version: int | None = None,
+    ) -> list[RuleApprovalRecord]:
+        stmt = select(models.RuleApprovalRow).where(
+            models.RuleApprovalRow.rule_id == rule_id,
+        )
+        if version is not None:
+            stmt = stmt.where(models.RuleApprovalRow.version == version)
+        stmt = stmt.order_by(models.RuleApprovalRow.timestamp)
+        result = await self._session.execute(stmt)
+        return [_row_to_approval(r) for r in result.scalars().all()]
+
+
+class PGGoldStandardCaseRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def save(self, case: GoldStandardCase) -> str:
+        row = models.GoldStandardCaseRow(
+            case_id=case.case_id,
+            organization_id=case.organization_id,
+            rule_id=case.rule_id,
+            rule_version=case.rule_version,
+            patient_snapshot=case.patient_snapshot,
+            clinical_data=case.clinical_data,
+            evaluation_time=case.evaluation_time,
+            expected_score=case.expected_score,
+            expected_severity=case.expected_severity,
+            expected_priority=case.expected_priority,
+            expected_event_generated=case.expected_event_generated,
+            description=case.description,
+            source=case.source,
+            created_by=case.created_by,
+            created_at=case.created_at,
+            last_verified_at=case.last_verified_at,
+            last_verified_result=case.last_verified_result,
+        )
+        await self._session.merge(row)
+        await self._session.flush()
+        return case.case_id
+
+    async def find_by_id(self, case_id: str) -> GoldStandardCase | None:
+        stmt = select(models.GoldStandardCaseRow).where(
+            models.GoldStandardCaseRow.case_id == case_id,
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalar_one_or_none()
+        return _row_to_gold_case(row) if row else None
+
+    async def list_by_rule(self, rule_id: str) -> list[GoldStandardCase]:
+        stmt = (
+            select(models.GoldStandardCaseRow)
+            .where(models.GoldStandardCaseRow.rule_id == rule_id)
+            .order_by(models.GoldStandardCaseRow.created_at)
+        )
+        result = await self._session.execute(stmt)
+        return [_row_to_gold_case(r) for r in result.scalars().all()]
+
+    async def list_all(
+        self,
+        organization_id: str = "",
+        limit: int = 50,
+    ) -> list[GoldStandardCase]:
+        stmt = select(models.GoldStandardCaseRow)
+        if organization_id:
+            stmt = stmt.where(
+                models.GoldStandardCaseRow.organization_id == organization_id,
+            )
+        stmt = stmt.order_by(
+            models.GoldStandardCaseRow.created_at.desc(),
+        ).limit(limit)
+        result = await self._session.execute(stmt)
+        return [_row_to_gold_case(r) for r in result.scalars().all()]
+
+
+def _row_to_scoring_rule(row: models.ScoringRuleRow) -> ScoringRuleVersion:
+    return ScoringRuleVersion(
+        rule_id=row.rule_id,
+        version=row.version,
+        rule_name=row.rule_name,
+        rule_type=row.rule_type,
+        score_system=row.score_system,
+        config_json=row.config_json or {},
+        content_hash=row.content_hash,
+        description=row.description or "",
+        authority=row.authority or "",
+        authority_reference=row.authority_reference or "",
+        clinical_evidence=row.clinical_evidence or "",
+        methodology=row.methodology or "",
+        organization_id=row.organization_id or "",
+        facility_ids=row.facility_ids or [],
+        lifecycle_status=RuleLifecycleStatus(row.lifecycle_status),
+        is_active=row.is_active,
+        created_by=row.created_by or "",
+        created_at=row.created_at,
+        submitted_by=row.submitted_by or "",
+        submitted_at=row.submitted_at,
+        reviewed_by=row.reviewed_by or "",
+        reviewed_at=row.reviewed_at,
+        approved_by=row.approved_by or "",
+        approved_at=row.approved_at,
+        retired_by=row.retired_by or "",
+        retired_at=row.retired_at,
+        review_comment=row.review_comment or "",
+        rejection_reason=row.rejection_reason or "",
+        verification_status=row.verification_status or "verified",
+        blocked_reasons=row.blocked_reasons or [],
+    )
+
+
+def _row_to_approval(row: models.RuleApprovalRow) -> RuleApprovalRecord:
+    return RuleApprovalRecord(
+        record_id=row.record_id,
+        rule_id=row.rule_id,
+        version=row.version,
+        action=row.action,
+        actor_id=row.actor_id,
+        actor_name=row.actor_name or "",
+        comment=row.comment or "",
+        timestamp=row.timestamp,
+    )
+
+
+def _row_to_gold_case(row: models.GoldStandardCaseRow) -> GoldStandardCase:
+    return GoldStandardCase(
+        case_id=row.case_id,
+        organization_id=row.organization_id,
+        rule_id=row.rule_id,
+        rule_version=row.rule_version,
+        patient_snapshot=row.patient_snapshot or {},
+        clinical_data=row.clinical_data or [],
+        evaluation_time=row.evaluation_time,
+        expected_score=row.expected_score,
+        expected_severity=row.expected_severity or "",
+        expected_priority=row.expected_priority or "",
+        expected_event_generated=row.expected_event_generated,
+        description=row.description or "",
+        source=row.source or "",
+        created_by=row.created_by or "",
+        created_at=row.created_at,
+        last_verified_at=row.last_verified_at,
+        last_verified_result=row.last_verified_result or "",
+    )

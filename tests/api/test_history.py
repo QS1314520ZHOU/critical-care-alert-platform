@@ -33,7 +33,7 @@ async def test_history_after_lifecycle(replayed_client: AsyncClient):
     eid = event["event_id"]
 
     # Perform full lifecycle
-    body = {"organization_id": ORG_ID, "actor_id": ACTOR, "occurred_at": _now_iso()}
+    body = {"occurred_at": _now_iso()}
 
     res = await replayed_client.post(
         f"/api/v1/risk-events/{eid}/acknowledge",

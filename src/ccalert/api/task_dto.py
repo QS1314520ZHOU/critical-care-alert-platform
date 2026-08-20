@@ -116,19 +116,11 @@ class UnreadCountDTO(BaseModel):
 class AssignTaskRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    organization_id: str
-    assigned_actor_id: str
+    assigned_actor_id: str = ""
     assigned_role: str = ""
     expected_version: int
     occurred_at: str = ""
     correlation_id: str = ""
-
-    @field_validator("organization_id", "assigned_actor_id")
-    @classmethod
-    def _non_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Field cannot be empty")
-        return v
 
 
 class NotificationActionRequest(BaseModel):
@@ -140,38 +132,22 @@ class NotificationActionRequest(BaseModel):
 class ReassignTaskRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    organization_id: str
     new_actor_id: str
     new_role: str = ""
     expected_version: int
     occurred_at: str = ""
     correlation_id: str = ""
 
-    @field_validator("organization_id", "new_actor_id")
-    @classmethod
-    def _non_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Field cannot be empty")
-        return v
-
 
 class HandoffTaskRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    organization_id: str
     handoff_to_actor_id: str
     handoff_to_role: str = ""
     handoff_reason: str = ""
     expected_version: int
     occurred_at: str = ""
     correlation_id: str = ""
-
-    @field_validator("organization_id", "handoff_to_actor_id")
-    @classmethod
-    def _non_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Field cannot be empty")
-        return v
 
 
 class ClockAdvanceRequest(BaseModel):
@@ -194,18 +170,9 @@ class CompleteTaskRequest(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    organization_id: str
-    assigned_actor_id: str = ""
     expected_version: int
     # 临床操作字段（根据 task_type 可能需要）
     action_type: str = ""
     description: str = ""
     note: str = ""
     correlation_id: str = ""
-
-    @field_validator("organization_id")
-    @classmethod
-    def _non_empty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Field cannot be empty")
-        return v
